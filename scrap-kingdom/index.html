@@ -1,0 +1,1423 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready">
+  <title>垃圾王國：磁鐵大亂鬥 — V4 廢鐵探險隊</title>
+  <script type="importmap">
+  {"imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }}
+  </script>
+  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <style>
+    @font-face {
+      font-family: 'Lilita One';
+      src: url('assets/fonts/LilitaOne-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Varela Round';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --font-display: 'Lilita One', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+      --font-body: 'Varela Round', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+      --cream: #FFF8E7;
+      --cream-deep: #F3E5C8;
+      --mustard: #F2B705;
+      --mustard-dark: #C99100;
+      --teal: #1F8A8C;
+      --teal-bright: #34B5B8;
+      --plum: #4A2545;
+      --plum-deep: #2E152B;
+      --coral: #D94E5A;
+      --shadow-hard: 0 4px 0 #4A2545;
+      --shadow-lg: 0 7px 0 #4A2545, 0 14px 28px rgba(46, 21, 43, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #ffba7a;
+      font-family: var(--font-body);
+      color: var(--plum);
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* === TOY-WORKSHOP CUTOUT HUD LAYER === */
+    #ui-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(10px, 1.6vw, 16px);
+      z-index: 10;
+    }
+
+    #ui-layer.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .hud-left, .hud-right {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .hud-right {
+      align-items: flex-end;
+    }
+
+    .hud-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex: 0 1 380px;
+      min-width: 0;
+    }
+
+    /* Cutout Cream Workshop Card */
+    .workshop-plate {
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 18px;
+      padding: 7px 11px;
+      box-shadow: var(--shadow-hard);
+      color: var(--plum);
+    }
+
+    .stat-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .stamp-lbl {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--plum);
+      color: var(--cream);
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+
+    .hp-pips {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .hp-pip {
+      width: 16px;
+      height: 12px;
+      border-radius: 4px;
+      background: var(--cream-deep);
+      border: 2px solid var(--plum);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .hp-pip.filled {
+      background: var(--coral);
+    }
+
+    .armor-pips {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .armor-pip {
+      pointer-events: auto;
+      cursor: pointer;
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--cream-deep);
+      border: 2.5px solid var(--plum);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+
+    .armor-pip.filled {
+      background: var(--cream);
+    }
+
+    .armor-pip.selected {
+      transform: scale(1.16);
+      background: var(--mustard);
+      box-shadow: 0 2px 0 var(--plum);
+    }
+
+    .next-shot-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 2px dashed rgba(74, 37, 69, 0.25);
+      flex-wrap: wrap;
+    }
+
+    .next-shot-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      border: 2.5px solid var(--plum);
+      background: var(--mustard);
+      color: var(--plum);
+      white-space: nowrap;
+    }
+
+    .next-shot-pill.empty {
+      background: #F6D8D8;
+      color: #8A1F2A;
+    }
+
+    .touch-chip-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      min-height: 44px;
+      min-width: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 14px;
+      border: 3px solid var(--plum);
+      background: var(--cream);
+      color: var(--plum);
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 3px 0 var(--plum);
+      transition: transform 0.08s ease, background 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .touch-chip-btn.teal {
+      background: var(--teal);
+      color: var(--cream);
+    }
+
+    .touch-chip-btn.mustard {
+      background: var(--mustard);
+      color: var(--plum);
+    }
+
+    .touch-chip-btn.plum {
+      background: var(--plum);
+      color: var(--cream);
+    }
+
+    .touch-chip-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--plum);
+    }
+
+    .mini-inline-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      min-height: 36px;
+      padding: 4px 10px;
+      border-radius: 11px;
+      border: 2.5px solid var(--plum);
+      background: var(--teal);
+      color: var(--cream);
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 2px 0 var(--plum);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mini-inline-btn.mustard {
+      background: var(--mustard);
+      color: var(--plum);
+    }
+
+    .mini-inline-btn:active {
+      transform: translateY(1px);
+    }
+
+    .shield-tag {
+      display: none;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--teal);
+      color: var(--cream);
+      border: 2px solid var(--plum);
+    }
+
+    .shield-tag.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .score-strip {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 5px 12px;
+    }
+
+    .val-num {
+      font-family: var(--font-display);
+      font-size: 18px;
+      color: var(--plum);
+    }
+
+    .version-pill-hud {
+      background: var(--plum);
+      color: var(--mustard);
+      border: 2.5px solid var(--cream);
+      border-radius: 999px;
+      padding: 3px 13px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      box-shadow: 0 3px 0 rgba(46, 21, 43, 0.7);
+      white-space: nowrap;
+    }
+
+    .ow-location-bar {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      padding: 5px 14px;
+      box-shadow: var(--shadow-hard);
+    }
+
+    .ow-loc-top {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .ow-zone-pill {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 2px solid var(--plum);
+    }
+
+    .ow-zone-pill.core {
+      background: var(--teal);
+      color: var(--cream);
+    }
+
+    .ow-zone-pill.frontier {
+      background: var(--mustard);
+      color: var(--plum);
+    }
+
+    .ow-area-name {
+      font-family: var(--font-display);
+      font-size: 16px;
+      color: var(--plum);
+    }
+
+    .ow-chunk-coord {
+      font-size: 11.5px;
+      color: #6B4466;
+      font-weight: 800;
+    }
+
+    .ow-objective-pill {
+      display: none;
+      pointer-events: auto;
+      cursor: pointer;
+      min-height: 44px;
+      align-items: center;
+      gap: 7px;
+      background: var(--mustard);
+      border: 3px solid var(--plum);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--plum);
+      box-shadow: var(--shadow-hard);
+      max-width: 100%;
+    }
+
+    .wave-badge {
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 999px;
+      padding: 5px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: var(--shadow-hard);
+      white-space: nowrap;
+    }
+
+    .wave-title {
+      font-family: var(--font-display);
+      font-size: 15px;
+      color: var(--teal);
+    }
+
+    .wave-sub {
+      font-size: 13px;
+      color: var(--plum);
+      font-weight: 800;
+    }
+
+    /* Boss bar */
+    #boss-bar-wrap {
+      width: 100%;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 15px;
+      padding: 6px 12px;
+      box-shadow: var(--shadow-hard);
+    }
+
+    #boss-bar-wrap.visible {
+      display: flex;
+    }
+
+    .boss-bar-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--coral);
+    }
+
+    .boss-bar-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--cream-deep);
+      border: 2px solid var(--plum);
+      overflow: hidden;
+    }
+
+    #boss-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #D94E5A 0%, #F2B705 100%);
+      transition: width 0.12s linear;
+    }
+
+    .hud-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      max-width: 290px;
+    }
+
+    .minimap-card {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      padding: 6px;
+      box-shadow: var(--shadow-hard);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    #minimap-canvas {
+      display: block;
+      width: 128px;
+      height: 128px;
+      border-radius: 10px;
+      border: 2.5px solid var(--plum);
+    }
+
+    .minimap-stat {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--teal);
+      text-align: center;
+      line-height: 1.25;
+      max-width: 132px;
+    }
+
+    .minimap-stat.frontier-sub {
+      color: var(--plum);
+    }
+
+    /* Bottom center toasts */
+    .hud-bottom-center {
+      align-self: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      max-width: min(520px, 66vw);
+      margin-bottom: 4px;
+    }
+
+    #status-toast {
+      display: none;
+      background: var(--plum);
+      border: 3px solid var(--mustard);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--cream);
+      box-shadow: 0 4px 0 rgba(46, 21, 43, 0.7);
+      text-align: center;
+    }
+
+    #status-toast.visible {
+      display: block;
+    }
+
+    #active-effect-badge {
+      display: none;
+      background: var(--teal);
+      border: 2.5px solid var(--cream);
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--cream);
+      box-shadow: var(--shadow-hard);
+    }
+
+    #active-effect-badge.visible {
+      display: block;
+    }
+
+    #no-scrap-alert {
+      display: none;
+      background: var(--coral);
+      border: 3px solid var(--cream);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--cream);
+      box-shadow: var(--shadow-hard);
+    }
+
+    #no-scrap-alert.visible {
+      display: block;
+    }
+
+    #boss-status-banner {
+      display: none;
+      background: var(--mustard);
+      color: var(--plum);
+      border: 3px solid var(--plum);
+      border-radius: 999px;
+      padding: 5px 16px;
+      font-size: 13.5px;
+      font-weight: 800;
+      box-shadow: var(--shadow-hard);
+    }
+
+    #boss-status-banner.visible {
+      display: block;
+    }
+
+    #tutorial-banner {
+      display: none;
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 18px;
+      padding: 10px 16px;
+      text-align: center;
+      box-shadow: var(--shadow-hard);
+      pointer-events: auto;
+    }
+
+    #tutorial-banner.visible {
+      display: block;
+    }
+
+    .tut-step {
+      font-size: 12px;
+      color: var(--teal);
+      font-weight: 800;
+      margin-bottom: 2px;
+    }
+
+    .tut-text {
+      font-size: 14px;
+      color: var(--plum);
+      font-weight: 800;
+    }
+
+    .tut-actions {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    /* === MODAL OVERLAYS (TOY-WORKSHOP CUTOUT SYSTEM) === */
+    .modal-screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      pointer-events: auto;
+      z-index: 25;
+    }
+
+    .modal-screen.visible {
+      display: flex;
+    }
+
+    #title-screen {
+      align-items: flex-end;
+      padding-bottom: clamp(14px, 3.5vh, 30px);
+      background: linear-gradient(180deg, rgba(74, 37, 69, 0) 0%, rgba(74, 37, 69, 0.16) 55%, rgba(46, 21, 43, 0.56) 100%);
+    }
+
+    .title-card {
+      position: relative;
+      background: var(--cream);
+      border: 4px solid var(--plum);
+      border-radius: 26px;
+      padding: clamp(14px, 2vw, 22px) clamp(18px, 3vw, 28px);
+      max-width: min(640px, 95vw);
+      width: 100%;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .title-hero-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .mascot-wrap {
+      flex: 0 0 auto;
+      width: 86px;
+      height: 86px;
+      background: var(--cream-deep);
+      border: 3px solid var(--plum);
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 0 var(--plum);
+    }
+
+    .title-copy {
+      flex: 1 1 auto;
+      text-align: left;
+      min-width: 0;
+    }
+
+    .badge-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+
+    .version-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--plum);
+      color: var(--mustard);
+      border: 2px solid var(--plum);
+      font-weight: 800;
+      font-size: 12px;
+      padding: 3px 11px;
+      border-radius: 999px;
+      letter-spacing: 0.5px;
+    }
+
+    .game-badge {
+      display: inline-block;
+      background: var(--teal);
+      color: var(--cream);
+      font-weight: 800;
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    h1.game-title {
+      font-family: var(--font-display);
+      margin: 0;
+      font-size: clamp(24px, 4.2vw, 38px);
+      line-height: 1.12;
+      color: var(--plum);
+      text-shadow: 0 3px 0 var(--mustard);
+    }
+
+    .game-subtitle {
+      margin: 4px 0 0 0;
+      font-size: 13px;
+      color: #5E3B59;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
+    .controls-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .ctrl-chip {
+      background: var(--cream-deep);
+      border: 2px solid var(--plum);
+      border-radius: 10px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--plum);
+    }
+
+    .ctrl-chip strong {
+      color: var(--teal);
+    }
+
+    .title-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .primary-cta {
+      cursor: pointer;
+      flex: 1 1 180px;
+      min-height: 50px;
+      font-family: var(--font-display);
+      font-size: clamp(19px, 2.6vw, 24px);
+      color: var(--plum);
+      background: var(--mustard);
+      border: 3.5px solid var(--plum);
+      border-radius: 18px;
+      padding: 10px 22px;
+      box-shadow: 0 5px 0 var(--plum);
+      transition: transform 0.08s ease;
+    }
+
+    .primary-cta:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--plum);
+    }
+
+    .secondary-cta {
+      cursor: pointer;
+      flex: 1 1 150px;
+      min-height: 50px;
+      font-family: var(--font-display);
+      font-size: clamp(17px, 2.2vw, 21px);
+      color: var(--cream);
+      background: var(--teal);
+      border: 3.5px solid var(--plum);
+      border-radius: 18px;
+      padding: 10px 20px;
+      box-shadow: 0 5px 0 var(--plum);
+      transition: transform 0.08s ease;
+    }
+
+    .secondary-cta:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--plum);
+    }
+
+    .title-footer-meta {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #6B4466;
+      border-top: 2px dashed rgba(74, 37, 69, 0.2);
+      padding-top: 7px;
+    }
+
+    /* === UNIFIED COMMAND BINDER (QUESTS / MAP / CODEX / SETTINGS) === */
+    #world-modal, #quick-wheel-modal, #upgrade-screen, #gameover-screen {
+      background: rgba(46, 21, 43, 0.72);
+      backdrop-filter: blur(4px);
+      z-index: 30;
+    }
+
+    .binder-panel {
+      background: var(--cream);
+      border: 4px solid var(--plum);
+      border-radius: 24px;
+      padding: 16px 18px;
+      max-width: min(860px, 95vw);
+      max-height: 88dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+
+    .binder-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .binder-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      color: var(--plum);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tab-bar {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      cursor: pointer;
+      min-height: 44px;
+      padding: 7px 14px;
+      border-radius: 14px;
+      border: 3px solid var(--plum);
+      background: var(--cream-deep);
+      color: var(--plum);
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 3px 0 var(--plum);
+    }
+
+    .tab-btn.active {
+      background: var(--mustard);
+    }
+
+    .binder-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding-right: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .story-banner {
+      background: var(--plum);
+      color: var(--cream);
+      border-radius: 16px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .story-pill {
+      background: var(--mustard);
+      color: var(--plum);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-chip {
+      cursor: pointer;
+      min-height: 38px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 2.5px solid var(--plum);
+      background: var(--cream);
+      color: var(--plum);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .filter-chip.active {
+      background: var(--teal);
+      color: var(--cream);
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 9px;
+    }
+
+    .codex-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 9px;
+    }
+
+    .item-card {
+      cursor: pointer;
+      text-align: left;
+      background: #FFFFFF;
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      padding: 10px 12px;
+      color: var(--plum);
+      font-family: var(--font-body);
+      box-shadow: 0 3px 0 var(--plum);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .item-card.tracked {
+      background: #FFF2C2;
+      border-color: var(--plum);
+    }
+
+    .item-card.done {
+      background: #E2F5F4;
+      opacity: 0.8;
+    }
+
+    .item-card.locked {
+      background: var(--cream-deep);
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 13.5px;
+      font-weight: 800;
+    }
+
+    .card-tag {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--teal);
+      color: var(--cream);
+      white-space: nowrap;
+    }
+
+    .card-tag.mustard {
+      background: var(--mustard);
+      color: var(--plum);
+    }
+
+    .card-sub {
+      font-size: 12px;
+      color: #5E3B59;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .codex-card {
+      background: #FFFFFF;
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      box-shadow: 0 3px 0 var(--plum);
+    }
+
+    .codex-card.undiscovered {
+      background: var(--cream-deep);
+      opacity: 0.7;
+    }
+
+    .codex-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .fav-btn {
+      cursor: pointer;
+      min-width: 34px;
+      min-height: 34px;
+      border: 2px solid var(--plum);
+      border-radius: 10px;
+      background: var(--cream);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .area-summary-box {
+      background: var(--cream-deep);
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 1.5;
+      font-weight: 700;
+    }
+
+    /* === QUICK WHEEL MODAL === */
+    .wheel-panel {
+      background: var(--cream);
+      border: 4px solid var(--plum);
+      border-radius: 26px;
+      padding: 16px 20px;
+      max-width: min(560px, 94vw);
+      width: 100%;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .wheel-slots {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 8px;
+    }
+
+    .wheel-slot-btn {
+      cursor: pointer;
+      min-height: 76px;
+      background: #FFFFFF;
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      box-shadow: 0 3px 0 var(--plum);
+      color: var(--plum);
+      font-family: var(--font-body);
+      font-weight: 800;
+      font-size: 12.5px;
+    }
+
+    .wheel-slot-btn.active {
+      background: var(--mustard);
+    }
+
+    /* Classic Upgrade & End Screens */
+    .upgrade-panel, .end-card {
+      background: var(--cream);
+      border: 4px solid var(--plum);
+      border-radius: 24px;
+      padding: clamp(16px, 3vw, 28px);
+      max-width: min(740px, 95vw);
+      width: 100%;
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .end-card {
+      max-width: min(460px, 92vw);
+    }
+
+    .upgrade-heading, .end-title {
+      font-family: var(--font-display);
+      font-size: clamp(24px, 3.8vw, 34px);
+      color: var(--plum);
+      margin: 0 0 6px 0;
+    }
+
+    .upgrade-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .upgrade-card {
+      cursor: pointer;
+      background: #FFFFFF;
+      border: 3px solid var(--plum);
+      border-radius: 18px;
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      color: var(--plum);
+      box-shadow: 0 4px 0 var(--plum);
+    }
+
+    .upgrade-card:hover {
+      background: #FFF3CC;
+    }
+
+    .up-name {
+      font-family: var(--font-display);
+      font-size: 18px;
+    }
+
+    .up-desc {
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: #5E3B59;
+      font-weight: 700;
+    }
+
+    .end-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+      margin: 14px 0 18px 0;
+    }
+
+    .end-stat-box {
+      background: var(--cream-deep);
+      border: 2.5px solid var(--plum);
+      border-radius: 14px;
+      padding: 9px;
+    }
+
+    .end-stat-lbl {
+      font-size: 12px;
+      font-weight: 800;
+      color: #6B4466;
+    }
+
+    .end-stat-val {
+      font-family: var(--font-display);
+      font-size: 24px;
+      color: var(--plum);
+    }
+
+    @media (max-width: 780px) {
+      #minimap-canvas {
+        width: 96px;
+        height: 96px;
+      }
+      .mascot-wrap {
+        width: 64px;
+        height: 64px;
+      }
+      .upgrade-grid {
+        grid-template-columns: 1fr;
+      }
+      .hud-btn-row {
+        max-width: 220px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- In-game HUD -->
+    <div id="ui-layer" class="hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="workshop-plate">
+            <div class="stat-row">
+              <span class="stamp-lbl">耐久</span>
+              <div id="hp-pips" class="hp-pips"></div>
+              <span id="door-shield-tag" class="shield-tag">護盾</span>
+            </div>
+            <div class="stat-row" style="margin-top:6px;">
+              <span class="stamp-lbl">庫存</span>
+              <div id="armor-pips" class="armor-pips"></div>
+              <span id="speed-tag" style="font-size:11.5px;font-weight:800;color:#1F8A8C;">100%</span>
+            </div>
+            <div class="next-shot-row">
+              <span id="next-shot-pill" class="next-shot-pill empty">無彈藥</span>
+              <button id="btn-cycle" class="mini-inline-btn" type="button">Q 切換</button>
+              <button id="btn-wheel" class="mini-inline-btn mustard" type="button">E 輪盤</button>
+            </div>
+          </div>
+          <div class="workshop-plate score-strip">
+            <div>
+              <span class="stamp-lbl">積分</span>
+              <span id="hud-score" class="val-num" style="margin-left:4px;">0</span>
+            </div>
+            <div>
+              <span class="stamp-lbl" style="background:#1F8A8C;">最高</span>
+              <span id="hud-best" class="val-num" style="margin-left:4px;">0</span>
+            </div>
+            <div id="hud-codex-count" style="font-size:12px;font-weight:800;color:#1F8A8C;">圖鑑 3/19</div>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div id="hud-version-pill" class="version-pill-hud">開放世界 V4 廢鐵探險隊</div>
+          <div id="classic-wave-badge" class="wave-badge">
+            <span id="hud-wave" class="wave-title">第 1 / 3 波</span>
+            <span id="hud-enemies" class="wave-sub">剩餘 0</span>
+          </div>
+          <div id="ow-location-bar" class="ow-location-bar">
+            <div class="ow-loc-top">
+              <span id="ow-zone-pill" class="ow-zone-pill core">核心區</span>
+              <span id="ow-area-name" class="ow-area-name">修理工坊</span>
+            </div>
+            <div id="ow-chunk-coord" class="ow-chunk-coord">區塊 (1, 2) · 距離工坊 0m</div>
+          </div>
+          <button id="ow-objective-pill" class="ow-objective-pill" type="button">
+            <span id="ow-objective-text">主線中繼 0/3 · 追蹤任務</span>
+          </button>
+          <div id="boss-bar-wrap">
+            <div class="boss-bar-head">
+              <span id="boss-bar-name">裝甲壓碎機霸王</span>
+              <span id="boss-hp-text">100%</span>
+            </div>
+            <div class="boss-bar-track">
+              <div id="boss-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="hud-btn-row">
+            <button id="btn-world-map" class="touch-chip-btn mustard" type="button" aria-label="地圖與任務"></button>
+            <button id="btn-codex" class="touch-chip-btn teal" type="button" aria-label="廢鐵圖鑑"></button>
+            <button id="btn-workshop" class="touch-chip-btn" type="button" aria-label="返回工坊"></button>
+            <button id="btn-pause" class="touch-chip-btn plum" type="button" aria-label="暫停設定"></button>
+          </div>
+          <div id="minimap-card" class="minimap-card" title="點擊開啟地圖與任務">
+            <canvas id="minimap-canvas" width="144" height="144"></canvas>
+            <div id="minimap-core-ratio" class="minimap-stat">核心可行走面積：20.7× 經典戰場</div>
+            <div id="minimap-frontier-label" class="minimap-stat frontier-sub">程序邊境：全方向無限延伸</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-bottom-center">
+        <div id="active-effect-badge"></div>
+        <div id="status-toast"></div>
+        <div id="boss-status-banner"></div>
+        <div id="no-scrap-alert">無廢鐵彈藥！按住【空白鍵 / 吸鐵】吸收場上廢鐵</div>
+        <div id="tutorial-banner">
+          <div id="tut-step-label" class="tut-step">新手教學 1 / 3</div>
+          <div id="tut-step-text" class="tut-text">使用 WASD / 方向鍵移動機器人</div>
+          <div class="tut-actions">
+            <button id="btn-tut-skip" class="mini-inline-btn" type="button">跳過教學</button>
+            <button id="btn-tut-restart" class="mini-inline-btn mustard" type="button">重設教學</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="title-screen" class="modal-screen visible">
+      <div class="title-card">
+        <div class="title-hero-row">
+          <div id="title-mascot" class="mascot-wrap"></div>
+          <div class="title-copy">
+            <div class="badge-row">
+              <span class="version-badge">開放世界 V4 廢鐵探險隊</span>
+              <span class="game-badge">6大區域・19種廢鐵・12種新敵機</span>
+            </div>
+            <h1 class="game-title">垃圾王國：磁鐵大亂鬥</h1>
+            <p class="game-subtitle">修復三座區域中繼站、挑戰非戰鬥磁力解謎，或隨時切回經典三波戰場。</p>
+          </div>
+        </div>
+        <div class="controls-strip">
+          <div class="ctrl-chip"><strong>WASD</strong> 移動</div>
+          <div class="ctrl-chip"><strong>空白鍵</strong> 吸鐵 / 解謎</div>
+          <div class="ctrl-chip"><strong>Q / E</strong> 切換 / 輪盤</div>
+          <div class="ctrl-chip"><strong>F</strong> 發射使用</div>
+          <div class="ctrl-chip"><strong>M</strong> 探險手冊</div>
+        </div>
+        <div class="title-cta-row">
+          <button id="btn-open-world" class="primary-cta" type="button" aria-label="Start 開始探險">開始探險（開放世界）</button>
+          <button id="btn-classic" class="secondary-cta" type="button">經典戰場（三波）</button>
+        </div>
+        <div class="title-footer-meta">
+          <span id="title-save-note">6 大主題區域 + 22 項任務解謎 + 無限程序邊境</span>
+          <span id="title-best">最高紀錄：0 分</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unified V4 Toy-Workshop Command Binder Modal -->
+    <div id="world-modal" class="modal-screen">
+      <div class="binder-panel">
+        <div class="binder-head">
+          <h2 class="binder-title">廢鐵探險手冊</h2>
+          <div class="tab-bar">
+            <button class="tab-btn active" data-tab="quests" type="button">任務與主線</button>
+            <button class="tab-btn" data-tab="map" type="button">地圖與信標</button>
+            <button class="tab-btn" data-tab="codex" type="button">廢鐵圖鑑</button>
+            <button class="tab-btn" data-tab="settings" type="button">暫停與設定</button>
+          </div>
+          <button id="btn-world-close" class="touch-chip-btn plum" type="button">關閉</button>
+        </div>
+        <div id="binder-body" class="binder-body"></div>
+      </div>
+    </div>
+
+    <!-- V4 Quick Wheel Modal -->
+    <div id="quick-wheel-modal" class="modal-screen">
+      <div class="wheel-panel">
+        <div class="binder-head">
+          <h2 class="binder-title">快捷廢鐵輪盤</h2>
+          <button id="btn-wheel-close" class="touch-chip-btn plum" type="button">關閉 (E)</button>
+        </div>
+        <div id="wheel-family-filters" class="filter-row"></div>
+        <div id="wheel-slots" class="wheel-slots"></div>
+        <div id="wheel-detail-box" class="area-summary-box" style="font-size:12.5px;">點擊任一庫存廢鐵切換為下一發，或用分類過濾 Q 鍵循環順序。</div>
+      </div>
+    </div>
+
+    <!-- Between-wave Upgrade Screen (Classic V2 Mode) -->
+    <div id="upgrade-screen" class="modal-screen">
+      <div class="upgrade-panel">
+        <h2 id="upgrade-wave-title" class="upgrade-heading">第 1 波完成！選擇改造零件</h2>
+        <div class="upgrade-grid">
+          <button class="upgrade-card" data-upgrade="radius" type="button">
+            <div id="up-icon-radius"></div>
+            <div class="up-name">強力磁圈</div>
+            <div class="up-desc">磁力吸取半徑 +45%，吸鐵拉扯速度大幅加快</div>
+          </button>
+          <button class="upgrade-card" data-upgrade="light" type="button">
+            <div id="up-icon-light"></div>
+            <div class="up-name">輕量化護甲</div>
+            <div class="up-desc">裝備廢鐵減速減少 60%，基礎移動速度 +15%</div>
+          </button>
+          <button class="upgrade-card" data-upgrade="throw" type="button">
+            <div id="up-icon-throw"></div>
+            <div class="up-name">重砲彈射</div>
+            <div class="up-desc">投擲傷害 +45%，飛行更高速且附帶範圍震退</div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over / Victory Screen (Classic V2 Mode) -->
+    <div id="gameover-screen" class="modal-screen">
+      <div class="end-card">
+        <h2 id="end-title" class="end-title">大勝利！垃圾王國守住了！</h2>
+        <p id="end-desc" class="game-subtitle" style="margin-bottom:8px;">成功擊敗裝甲壓碎機霸王！</p>
+        <div class="end-stats">
+          <div class="end-stat-box">
+            <div class="end-stat-lbl">最終積分</div>
+            <div id="end-score" class="end-stat-val">0</div>
+          </div>
+          <div class="end-stat-box">
+            <div class="end-stat-lbl">歷史最高</div>
+            <div id="end-best" class="end-stat-val">0</div>
+          </div>
+          <div class="end-stat-box">
+            <div class="end-stat-lbl">抵達波次</div>
+            <div id="end-wave" class="end-stat-val">3 / 3</div>
+          </div>
+          <div class="end-stat-box">
+            <div class="end-stat-lbl">擊毀敵機</div>
+            <div id="end-kills" class="end-stat-val">0</div>
+          </div>
+        </div>
+        <div class="title-cta-row">
+          <button id="btn-retry" class="primary-cta" type="button">再玩一次</button>
+          <button id="btn-end-menu" class="secondary-cta" type="button">主選單</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>

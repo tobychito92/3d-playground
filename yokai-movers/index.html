@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="pillowfort:mobile-ready">
+  <title>幽境搬家行｜百鬼貨運誌 V4</title>
+  <style>
+    @font-face {
+      font-family: 'LilitaOne';
+      src: url('assets/fonts/LilitaOne-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'VarelaRound';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+
+    :root {
+      --bg-night: #1d1526;
+      --cream: #FFF6E6;
+      --cream-warm: #F9EAD0;
+      --plum-ink: #4A284B;
+      --plum-deep: #341A36;
+      --plum-soft: #734475;
+      --mint: #7CE3C8;
+      --mint-deep: #2BA389;
+      --mint-pale: #DFF9F1;
+      --honey: #FFB948;
+      --honey-deep: #DF881D;
+      --coral: #F27C63;
+      --ice: #7ED9F8;
+      --font-display: 'LilitaOne', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      --font-ui: 'VarelaRound', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg-night);
+      font-family: var(--font-ui);
+      color: var(--plum-ink);
+    }
+
+    button:focus-visible {
+      outline: 3.5px solid var(--mint);
+      outline-offset: 2px;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Sticker Base Primitives */
+    .sticker-card {
+      background: linear-gradient(180deg, var(--cream) 0%, var(--cream-warm) 100%);
+      border: 3px solid var(--plum-ink);
+      border-radius: 28px 18px 26px 20px;
+      box-shadow: 0 7px 0 var(--plum-ink), 0 16px 32px rgba(24, 12, 30, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+      color: var(--plum-ink);
+    }
+
+    .sticker-pill {
+      pointer-events: auto;
+      background: var(--cream);
+      border: 2.5px solid var(--plum-ink);
+      border-radius: 18px 13px 17px 14px;
+      padding: 4px 10px;
+      color: var(--plum-ink);
+      box-shadow: 0 3.5px 0 var(--plum-ink), 0 6px 14px rgba(24, 12, 30, 0.3);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .sticker-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      background: var(--cream);
+      color: var(--plum-ink);
+      border: 2.5px solid var(--plum-ink);
+      border-radius: 18px 12px 16px 14px;
+      padding: 8px 14px;
+      min-height: 44px;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 4px 0 var(--plum-ink), 0 8px 16px rgba(24, 12, 30, 0.28), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.12s ease;
+      white-space: nowrap;
+    }
+    .sticker-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.03);
+    }
+    .sticker-btn:active,
+    .sticker-btn.pressed {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--plum-ink), inset 0 2px 0 rgba(255, 255, 255, 0.6);
+    }
+
+    .sticker-btn.primary {
+      background: linear-gradient(180deg, #FFD269 0%, var(--honey) 100%);
+    }
+    .sticker-btn.mint {
+      background: linear-gradient(180deg, #A3F1DC 0%, var(--mint) 100%);
+    }
+    .sticker-btn.plum {
+      background: linear-gradient(180deg, #6E4172 0%, var(--plum-ink) 100%);
+      color: var(--cream);
+      border-color: var(--plum-deep);
+      box-shadow: 0 4px 0 #261129, 0 8px 16px rgba(24, 12, 30, 0.35), inset 0 2px 0 rgba(255, 246, 230, 0.25);
+    }
+    .sticker-btn.compact {
+      padding: 6px 11px;
+      min-height: 40px;
+      font-size: 12px;
+      border-radius: 15px 10px 14px 11px;
+    }
+
+    /* Overlay Root */
+    #ui-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+
+    /* Top HUD */
+    #hud-top {
+      display: none;
+      width: 100%;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    #hud-top.active {
+      display: flex;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .level-pill {
+      background: var(--mint-pale);
+    }
+
+    .truck-pill {
+      background: #FFF0D4;
+    }
+
+    .batch-tag {
+      background: var(--plum-ink);
+      color: var(--cream);
+      border-radius: 10px 7px 9px 8px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .batch-tag.hidden {
+      display: none;
+    }
+
+    .badge-val {
+      font-family: var(--font-display);
+      font-size: 16px;
+      color: var(--plum-ink);
+      letter-spacing: 0.3px;
+    }
+
+    .care-bar-wrap {
+      width: 48px;
+      height: 9px;
+      background: #E8D7C3;
+      border-radius: 99px;
+      overflow: hidden;
+      border: 2px solid var(--plum-ink);
+    }
+    .care-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--mint-deep);
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+
+    #ice-badge {
+      display: none;
+      background: #DFF5FF;
+    }
+    #ice-badge.visible {
+      display: inline-flex;
+    }
+    #ice-badge.chilled {
+      background: #B9EEFF;
+      box-shadow: 0 3.5px 0 var(--plum-ink), 0 0 14px rgba(126, 217, 248, 0.7);
+    }
+
+    /* Next Cargo Tile + Arrow (Top Center) */
+    #hud-center {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 7;
+    }
+    #hud-center.active {
+      display: flex;
+    }
+
+    #next-cargo-tile {
+      background: var(--cream);
+      border: 2.5px solid var(--plum-ink);
+      border-radius: 20px 13px 18px 14px;
+      padding: 4px 12px 4px 8px;
+      box-shadow: 0 3.5px 0 var(--plum-ink), 0 6px 14px rgba(24, 12, 30, 0.32);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    #next-cargo-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px 7px 9px 8px;
+      background: var(--mint-pale);
+      border: 2px solid var(--plum-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .next-meta {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+    .next-kicker {
+      font-size: 10px;
+      color: var(--plum-soft);
+      font-weight: 800;
+    }
+    .next-name {
+      font-size: 13px;
+      color: var(--plum-ink);
+      font-weight: 900;
+    }
+    #next-arrow-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--honey);
+      border: 2px solid var(--plum-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #next-arrow-icon {
+      display: inline-flex;
+      transform-origin: center center;
+    }
+    #next-dist {
+      font-family: var(--font-display);
+      font-size: 13px;
+      color: var(--plum-ink);
+    }
+
+    #feedback-toast {
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      background: var(--plum-ink);
+      color: var(--cream);
+      border: 2px solid var(--honey);
+      border-radius: 16px 11px 15px 12px;
+      padding: 5px 13px;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
+      max-width: 84vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #feedback-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Minimap Panel (Right Edge) */
+    #minimap-panel {
+      display: none;
+      position: absolute;
+      top: max(62px, calc(env(safe-area-inset-top) + 52px));
+      right: max(12px, env(safe-area-inset-right));
+      background: var(--cream);
+      border: 2.5px solid var(--plum-ink);
+      border-radius: 18px 13px 16px 14px;
+      padding: 5px;
+      box-shadow: 0 4px 0 var(--plum-ink), 0 8px 18px rgba(24, 12, 30, 0.35);
+      pointer-events: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      z-index: 5;
+    }
+    #minimap-panel.active {
+      display: flex;
+    }
+    #minimap-canvas {
+      display: block;
+      width: 138px;
+      height: 100px;
+      border-radius: 10px;
+      border: 2px solid var(--plum-ink);
+      background: #2d1c30;
+    }
+
+    /* Touch & Click Sticker Action Buttons (Bottom-Right, >=44px!) */
+    #hud-action-pad {
+      display: none;
+      position: absolute;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(14px, env(safe-area-inset-bottom));
+      gap: 8px;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 8;
+    }
+    #hud-action-pad.active {
+      display: flex;
+    }
+
+    .touch-sticker-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      min-width: 54px;
+      min-height: 54px;
+      padding: 6px 10px;
+      border: 2.5px solid var(--plum-ink);
+      border-radius: 20px 14px 18px 15px;
+      background: var(--cream);
+      color: var(--plum-ink);
+      box-shadow: 0 4.5px 0 var(--plum-ink), 0 8px 16px rgba(24, 12, 30, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 900;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .touch-sticker-btn.primary {
+      min-width: 62px;
+      min-height: 62px;
+      background: linear-gradient(180deg, #FFD269 0%, var(--honey) 100%);
+    }
+    .touch-sticker-btn.assist {
+      display: none;
+      background: linear-gradient(180deg, #A3F1DC 0%, var(--mint) 100%);
+    }
+    .touch-sticker-btn.assist.visible {
+      display: flex;
+    }
+    .touch-sticker-btn:active,
+    .touch-sticker-btn.pressed {
+      transform: translateY(3px);
+      box-shadow: 0 1.5px 0 var(--plum-ink);
+    }
+
+    /* Bottom-center desktop key strip */
+    #hud-bottom {
+      display: none;
+      justify-content: center;
+      align-items: flex-end;
+      width: 100%;
+      pointer-events: none;
+    }
+    #hud-bottom.active {
+      display: flex;
+    }
+    #controls-strip {
+      background: rgba(255, 246, 230, 0.92);
+      border: 2px solid var(--plum-ink);
+      border-radius: 16px 11px 15px 12px;
+      padding: 4px 12px;
+      color: var(--plum-ink);
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      box-shadow: 0 3px 0 var(--plum-ink);
+    }
+    .kbd {
+      display: inline-block;
+      background: var(--honey);
+      border: 1.5px solid var(--plum-ink);
+      border-radius: 6px;
+      padding: 0 5px;
+      margin-right: 3px;
+      font-family: var(--font-display);
+      font-size: 11px;
+      color: var(--plum-ink);
+    }
+
+    /* Title Screen */
+    #title-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, rgba(29, 21, 38, 0.14) 0%, rgba(22, 14, 30, 0.62) 100%);
+      pointer-events: auto;
+      padding: 16px;
+      z-index: 20;
+    }
+    #title-screen.hidden {
+      display: none;
+      pointer-events: none;
+    }
+
+    .title-sticker {
+      padding: 22px 28px 20px;
+      max-width: min(92vw, 430px);
+      width: 100%;
+      text-align: center;
+      position: relative;
+    }
+
+    .v4-ribbon {
+      display: inline-block;
+      background: var(--mint);
+      color: var(--plum-ink);
+      border: 2.5px solid var(--plum-ink);
+      border-radius: 14px 9px 13px 10px;
+      padding: 3px 13px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      box-shadow: 0 3px 0 var(--plum-ink);
+      transform: rotate(-1.5deg);
+      margin-bottom: 8px;
+    }
+
+    .game-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(30px, 5.8vw, 44px);
+      color: var(--plum-ink);
+      letter-spacing: 3px;
+      line-height: 1.15;
+    }
+
+    .mascot-stage {
+      margin: 10px auto 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .campaign-chip {
+      display: inline-block;
+      margin-bottom: 14px;
+      padding: 3px 12px;
+      border-radius: 12px 9px 11px 10px;
+      background: var(--plum-ink);
+      color: var(--cream);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .title-actions {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Level / Chapter Select Screen */
+    #select-screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      background: rgba(29, 21, 38, 0.88);
+      backdrop-filter: blur(4px);
+      pointer-events: auto;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      z-index: 24;
+    }
+    #select-screen.active {
+      display: flex;
+    }
+
+    .select-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 2.5px dashed rgba(255, 246, 230, 0.25);
+      flex-wrap: wrap;
+    }
+    .select-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .select-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--cream);
+      letter-spacing: 1px;
+    }
+
+    .select-grid {
+      flex: 1;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(226px, 1fr));
+      gap: 13px;
+      padding: 14px 4px 10px;
+      align-content: start;
+    }
+
+    .level-card {
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, var(--cream) 0%, var(--cream-warm) 100%);
+      border: 3px solid var(--plum-ink);
+      border-radius: 22px 15px 20px 16px;
+      padding: 10px;
+      color: var(--plum-ink);
+      text-align: left;
+      box-shadow: 0 5px 0 var(--plum-ink), 0 10px 20px rgba(18, 9, 24, 0.4);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .level-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 var(--plum-ink), 0 14px 26px rgba(18, 9, 24, 0.5);
+    }
+    .level-card.completed {
+      background: linear-gradient(180deg, #F5FFF9 0%, #E0F7EE 100%);
+    }
+    .level-card.current {
+      border-color: var(--honey-deep);
+      box-shadow: 0 0 0 3px var(--honey), 0 6px 0 var(--plum-ink);
+    }
+
+    .card-thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 13px 9px 12px 10px;
+      overflow: hidden;
+      border: 2px solid var(--plum-ink);
+      background: #1a1829;
+      margin-bottom: 8px;
+    }
+    .card-thumb {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .card-grade-tag {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 2px 8px;
+      border-radius: 11px 8px 10px 8px;
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--cream);
+      border: 2px solid var(--plum-ink);
+      color: var(--plum-ink);
+    }
+    .card-grade-tag.done {
+      background: var(--mint);
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .card-name {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--plum-ink);
+      line-height: 1.2;
+    }
+    .card-count-pill {
+      font-family: var(--font-display);
+      font-size: 13px;
+      background: var(--honey);
+      border: 2px solid var(--plum-ink);
+      border-radius: 11px 8px 10px 8px;
+      padding: 1px 8px;
+      white-space: nowrap;
+    }
+
+    .card-cargo-guide {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-bottom: 7px;
+    }
+    .guide-icon-chip {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px 6px 8px 7px;
+      background: rgba(255, 255, 255, 0.88);
+      border: 1.8px solid var(--plum-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .guide-stage-chip {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 900;
+      background: var(--plum-ink);
+      color: var(--cream);
+      border-radius: 8px;
+      padding: 2px 7px;
+    }
+
+    .card-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--plum-soft);
+      border-top: 2px dashed rgba(74, 40, 75, 0.22);
+      padding-top: 6px;
+      margin-top: auto;
+    }
+
+    /* Modal Backdrop (Settings/Help, Pause, Success) */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(22, 14, 30, 0.72);
+      pointer-events: auto;
+      padding: 16px;
+      z-index: 26;
+    }
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .modal-card {
+      padding: 20px 24px;
+      width: min(92vw, 430px);
+      text-align: center;
+    }
+    .modal-title {
+      margin: 0 0 10px;
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--plum-ink);
+    }
+
+    .help-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 12px 0 14px;
+      text-align: left;
+    }
+    .help-tile {
+      background: rgba(255, 255, 255, 0.75);
+      border: 2px solid var(--plum-ink);
+      border-radius: 14px 10px 13px 11px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .grade-seal {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 68px;
+      height: 68px;
+      margin: 4px auto 8px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #FFD269 0%, var(--honey) 100%);
+      border: 3.5px solid var(--plum-ink);
+      font-family: var(--font-display);
+      font-size: 40px;
+      color: var(--plum-ink);
+      box-shadow: 0 4px 0 var(--plum-ink);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0 14px;
+      text-align: left;
+    }
+    .stat-box {
+      background: rgba(255, 255, 255, 0.78);
+      border: 2px solid var(--plum-ink);
+      border-radius: 14px 10px 13px 10px;
+      padding: 7px 10px;
+    }
+    .stat-box-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--plum-soft);
+    }
+    .stat-box-value {
+      font-family: var(--font-display);
+      font-size: 17px;
+      color: var(--plum-ink);
+      margin-top: 2px;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 9px;
+    }
+
+    /* Compact mobile / landscape adjustments */
+    @media (max-height: 500px), (max-width: 760px) {
+      .sticker-pill {
+        padding: 3px 8px;
+        font-size: 11px;
+        gap: 4px;
+      }
+      .badge-val {
+        font-size: 14px;
+      }
+      .sticker-btn.compact {
+        padding: 4px 9px;
+        min-height: 44px;
+        min-width: 44px;
+        font-size: 11px;
+      }
+      #hud-center {
+        top: max(54px, calc(env(safe-area-inset-top) + 48px));
+      }
+      #minimap-panel {
+        top: max(54px, calc(env(safe-area-inset-top) + 48px));
+        padding: 4px;
+      }
+      #minimap-canvas {
+        width: 102px;
+        height: 74px;
+      }
+      #controls-strip {
+        display: none;
+      }
+      .touch-sticker-btn {
+        min-width: 50px;
+        min-height: 50px;
+      }
+      .touch-sticker-btn.primary {
+        min-width: 56px;
+        min-height: 56px;
+      }
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+      #controls-strip {
+        display: none;
+      }
+    }
+  </style>
+  <script type="importmap">
+  {"imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }}
+  </script>
+  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="ui-overlay">
+      <!-- Top HUD -->
+      <div id="hud-top">
+        <div class="hud-group">
+          <div class="sticker-pill level-pill" aria-label="目前關卡">
+            <span id="hud-level">01 町屋</span>
+          </div>
+          <div class="sticker-pill truck-pill" aria-label="貨車裝載進度">
+            <span id="hud-truck-icon"></span>
+            <span class="badge-val" id="hud-progress">0 / 4</span>
+            <span class="batch-tag hidden" id="hud-batch">第1/3車</span>
+          </div>
+          <div class="sticker-pill" aria-label="細心度">
+            <span id="hud-care-icon"></span>
+            <div class="care-bar-wrap"><div class="care-bar-fill" id="hud-care-bar"></div></div>
+            <span class="badge-val" id="hud-care">100</span>
+          </div>
+          <div class="sticker-pill" aria-label="時間">
+            <span id="hud-clock-icon"></span>
+            <span class="badge-val" id="hud-time">00:00</span>
+          </div>
+          <div class="sticker-pill" id="ice-badge" aria-label="低溫倒數">
+            <span id="hud-ice-icon"></span>
+            <span class="badge-val" id="hud-ice">90s</span>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <button class="sticker-btn compact" id="btn-reset-cargo" type="button" title="歸位未裝車貨物" aria-label="歸位"></button>
+          <button class="sticker-btn compact" id="btn-mute" type="button" title="切換音效" aria-label="音效"></button>
+          <button class="sticker-btn compact plum" id="btn-pause" type="button" title="暫停" aria-label="暫停"></button>
+        </div>
+      </div>
+
+      <!-- Top-Center Next Cargo Tile + Direction Arrow -->
+      <div id="hud-center">
+        <div id="next-cargo-tile" aria-label="下一件貨物指引">
+          <span id="next-cargo-icon"></span>
+          <div class="next-meta">
+            <span class="next-kicker" id="next-kicker">下一件</span>
+            <span class="next-name" id="next-name">塌塌米捲</span>
+          </div>
+          <span id="next-arrow-badge"><span id="next-arrow-icon"></span></span>
+          <span id="next-dist">4m</span>
+        </div>
+        <div id="feedback-toast"></div>
+      </div>
+
+      <!-- Right-Edge Minimap -->
+      <div id="minimap-panel">
+        <canvas id="minimap-canvas" width="138" height="100"></canvas>
+      </div>
+
+      <!-- Bottom-Right Bespoke 44px+ Touch/Click Sticker Buttons -->
+      <div id="hud-action-pad">
+        <button class="touch-sticker-btn assist" id="btn-touch-fold" type="button" aria-label="推車或縮邊"></button>
+        <button class="touch-sticker-btn" id="btn-touch-rot-l" type="button" aria-label="左轉 Q"></button>
+        <button class="touch-sticker-btn" id="btn-touch-rot-r" type="button" aria-label="右轉 R"></button>
+        <button class="touch-sticker-btn primary" id="btn-touch-pick" type="button" aria-label="拿取或放下 E"></button>
+      </div>
+
+      <!-- Bottom-Center Desktop Key Hints -->
+      <div id="hud-bottom">
+        <div id="controls-strip">
+          <span><span class="kbd">WASD</span>移動</span>
+          <span><span class="kbd">E</span>拿放</span>
+          <span><span class="kbd">Q</span><span class="kbd">R</span>轉 15°</span>
+          <span id="hint-fold"><span class="kbd">F</span>推車</span>
+          <span><span class="kbd">Esc</span>暫停</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Title Screen (Play / Map / Settings only) -->
+    <div id="title-screen">
+      <div class="sticker-card title-sticker">
+        <div class="v4-ribbon">百鬼貨運誌 V4</div>
+        <h1 class="game-title">幽境搬家行</h1>
+        <div class="mascot-stage" id="title-mascot"></div>
+        <div class="campaign-chip" id="title-campaign-progress">已完成 0 / 12 關</div>
+        <div class="title-actions">
+          <button class="sticker-btn primary" id="btn-start" type="button" aria-label="Start 出發"></button>
+          <button class="sticker-btn mint" id="btn-open-select" type="button" aria-label="地圖"></button>
+          <button class="sticker-btn" id="btn-open-settings" type="button" aria-label="設定"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Select Screen -->
+    <div id="select-screen" aria-label="貨運地圖">
+      <div class="select-header">
+        <div class="select-title-wrap">
+          <h2 class="select-title">貨運地圖</h2>
+          <span class="sticker-pill" style="background:var(--mint);">百鬼貨運誌 V4</span>
+          <span class="sticker-pill" id="select-progress-pill" style="background:var(--honey);">0 / 12</span>
+        </div>
+        <button class="sticker-btn compact" id="btn-select-back" type="button">返回</button>
+      </div>
+      <div class="select-grid" id="select-grid"></div>
+    </div>
+
+    <!-- Settings & Optional Help Modal -->
+    <div class="modal-backdrop" id="settings-screen" aria-label="設定與說明">
+      <div class="sticker-card modal-card">
+        <h2 class="modal-title">設定與玩法</h2>
+        <div class="modal-actions" style="margin-bottom:12px;">
+          <button class="sticker-btn mint" id="btn-settings-mute" type="button"></button>
+        </div>
+        <div class="help-grid">
+          <div class="help-tile"><span class="kbd">WASD</span> 移動</div>
+          <div class="help-tile"><span class="kbd">E</span> 拿放 / 開門</div>
+          <div class="help-tile"><span class="kbd">Q</span><span class="kbd">R</span> 轉 15°</div>
+          <div class="help-tile"><span class="kbd">F</span> 工作台推車</div>
+          <div class="help-tile" id="help-stack-tile">輕件可連疊 3 件</div>
+          <div class="help-tile" id="help-cold-tile">寒氣區緩減融冰</div>
+        </div>
+        <div class="modal-actions">
+          <button class="sticker-btn primary" id="btn-settings-close" type="button">關閉</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div class="modal-backdrop" id="pause-screen" aria-label="暫停選單">
+      <div class="sticker-card modal-card">
+        <h2 class="modal-title">小休一會</h2>
+        <div class="modal-actions" style="margin-top:14px;">
+          <button class="sticker-btn primary" id="btn-pause-resume" type="button">繼續</button>
+          <button class="sticker-btn mint" id="btn-pause-restart" type="button">重玩</button>
+          <button class="sticker-btn" id="btn-pause-reset" type="button">歸位貨物</button>
+          <button class="sticker-btn" id="btn-pause-select" type="button">地圖</button>
+          <button class="sticker-btn" id="btn-pause-settings" type="button">設定</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- End / Success Screen -->
+    <div class="modal-backdrop" id="end-screen" aria-label="關卡完成">
+      <div class="sticker-card modal-card">
+        <div id="end-mascot" style="margin-bottom:4px;"></div>
+        <h2 class="modal-title" id="end-title">01 町屋・送達！</h2>
+        <div class="grade-seal" id="end-grade">S</div>
+        <div id="end-comment" style="font-size:13px;font-weight:800;color:var(--plum-soft);margin-bottom:8px;">
+          屋主好滿意！
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-box-label">時間</div>
+            <div class="stat-box-value" id="end-time">S・00:45</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">細心</div>
+            <div class="stat-box-value" id="end-care">S・100/100</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">獎勵加分</div>
+            <div class="stat-box-value" id="end-ice">+0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">總分</div>
+            <div class="stat-box-value" id="end-score">1000</div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="sticker-btn primary" id="btn-next-level" type="button">下一關</button>
+          <button class="sticker-btn mint" id="btn-restart" type="button">再搬一次</button>
+          <button class="sticker-btn" id="btn-end-select" type="button">地圖</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
