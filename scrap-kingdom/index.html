@@ -12,7 +12,6 @@
     "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
   }}
   </script>
-  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
   <style>
     @font-face {
       font-family: 'Lilita One';
@@ -1204,6 +1203,8 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="mobile-controls.css">
+  <script src="mobile-controls.js" defer></script>
 </head>
 <body>
   <div id="app">
@@ -1285,6 +1286,15 @@
         </div>
       </div>
 
+    <div id="touch-kit" hidden>
+      <button type="button" class="touch-key" id="touch-menu" aria-label="更多操作" aria-haspopup="dialog" aria-controls="touch-drawer" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="touch-dpad" role="group" aria-label="方向"><button type="button" class="touch-key" aria-label="向上" data-code="ArrowUp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button><button type="button" class="touch-key" aria-label="向左" data-code="ArrowLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="touch-key" aria-label="向下" data-code="ArrowDown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button><button type="button" class="touch-key" aria-label="向右" data-code="ArrowRight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+      <div class="touch-actions" role="group" aria-label="戰鬥">
+        <button type="button" class="touch-key" data-code="KeyQ" aria-label="切換彈藥">切換</button>
+        <button type="button" class="touch-key" data-code="Space" aria-label="吸鐵（按住）">吸鐵</button>
+        <button type="button" class="touch-key" data-code="KeyF" aria-label="發射">發射</button>
+      </div>
+    </div>
       <div class="hud-bottom-center">
         <div id="active-effect-badge"></div>
         <div id="status-toast"></div>
@@ -1300,6 +1310,20 @@
         </div>
       </div>
     </div>
+
+    <dialog id="touch-drawer" aria-labelledby="touch-drawer-title">
+      <div class="touch-drawer-head"><h2 id="touch-drawer-title">更多操作</h2><button type="button" class="touch-drawer-button" id="touch-menu-close" aria-label="關閉更多操作">關閉</button></div>
+      <div id="touch-drawer-grid">
+        <button type="button" class="touch-drawer-button" data-proxy="btn-world-map" data-world>地圖</button>
+        <button type="button" class="touch-drawer-button" data-proxy="ow-objective-pill" data-world>任務</button>
+        <button type="button" class="touch-drawer-button" data-proxy="btn-codex" data-world>圖鑑</button>
+        <button type="button" class="touch-drawer-button" data-proxy="btn-workshop" data-world>返回工坊</button>
+        <button type="button" class="touch-drawer-button" data-proxy="btn-wheel">彈藥輪盤</button>
+        <button type="button" class="touch-drawer-button" data-proxy="btn-pause">暫停／設定</button>
+        <button type="button" class="touch-drawer-button" data-proxy="btn-tut-skip" data-tutorial>跳過教學</button>
+        <button type="button" class="touch-drawer-button" data-proxy="btn-tut-restart" data-tutorial>重設教學</button>
+      </div>
+    </dialog>
 
     <!-- Title Screen -->
     <div id="title-screen" class="modal-screen visible">
