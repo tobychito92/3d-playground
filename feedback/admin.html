@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"><title>回饋管理 · 3D遊樂場</title><link rel="stylesheet" href="./style.css"><script type="module" src="./admin.mjs"></script></head>
+<body><main><nav><a href="../">← 3D遊樂場</a><button id="logout" hidden>登出</button></nav><h1>回饋管理</h1><p id="message" role="status">載入中…</p>
+<section id="signin" class="panel" hidden><h2>管理員登入</h2><form id="login"><label>電郵<input id="email" type="email" required autocomplete="username"></label><label>密碼<input id="password" type="password" required autocomplete="current-password"></label><button>繼續</button></form></section>
+<section id="mfa" class="panel" hidden><h2>雙重驗證</h2><div id="enroll"></div><form id="verify"><label>驗證器 6 位數字<input id="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label><button>驗證</button></form></section>
+<div id="dashboard" hidden>
+<section class="panel"><h2>遊戲評分</h2><div id="stats"></div></section>
+<section class="panel"><h2>過去 7 日</h2><div id="daily"></div></section>
+<section class="panel"><h2>留言</h2><label>狀態<select id="filter"><option value="pending">待審</option><option value="published">已公開</option><option value="hidden">已隱藏</option></select></label><div id="queue"></div><button id="more" hidden>較早留言</button></section>
+</div></main></body></html>
