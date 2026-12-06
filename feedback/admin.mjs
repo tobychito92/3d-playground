@@ -96,7 +96,8 @@ q('filter').addEventListener('change',()=>void run(()=>load()));
 q('more').addEventListener('click',()=>void run(()=>load(true)));
 try{client=await connect();if(client){q('signin').hidden=false;note('');
  if(config.captchaSiteKey){const script=el('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
- script.onload=()=>window.turnstile.ready(()=>{widget=window.turnstile.render(q('admin-captcha'),{sitekey:config.captchaSiteKey,callback:value=>{captcha=value;},'expired-callback':()=>{captcha='';}});});
+ script.onerror=()=>note('防洗版驗證暫時未能載入，請重新整理。');
+ script.onload=()=>{widget=window.turnstile.render(q('admin-captcha'),{sitekey:config.captchaSiteKey,callback:value=>{captcha=value;},'expired-callback':()=>{captcha='';}});};
  document.head.append(script);}
 }else note('管理頁未連接資料庫。');}
 catch{note('管理頁暫時未能載入。');}

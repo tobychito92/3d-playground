@@ -70,9 +70,10 @@ async function init(){
   message('');enable(true);
   if(config.captchaSiteKey){
    const script=el('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-   script.onload=()=>{window.turnstile.ready(()=>{widget=window.turnstile.render(q('captcha'),{
+   script.onerror=()=>{message('防洗版驗證暫時未能載入，請重新整理。');};
+   script.onload=()=>{widget=window.turnstile.render(q('captcha'),{
      sitekey:config.captchaSiteKey,callback:value=>{token=value;},'expired-callback':()=>{token='';}
-   });});};document.head.append(script);
+   });};document.head.append(script);
   }
  }catch{message('回饋暫時未能載入，遊戲可以照玩。');}
 }
