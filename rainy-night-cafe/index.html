@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <meta name="pillowfort:mobile-ready">
-  <title>落雨茶記</title>
+  <title>港式茶記</title>
   <style>
     @font-face {
       font-family: 'LilitaOne';
@@ -465,8 +465,12 @@
     }
 
     .title-card {
-      max-width: min(90vw, 370px);
+      max-width: min(92vw, 410px);
       background: var(--paper);
+    }
+
+    .title-card .btn-cartoon {
+      padding: 11px 22px;
     }
 
     .title-badge {
@@ -834,6 +838,58 @@
       margin-top: 2px;
     }
 
+    .icon-btn.lang-btn {
+      width: auto;
+      padding: 0 10px;
+      font-family: var(--cartoon-font);
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      background: #dff4ff;
+      white-space: nowrap;
+    }
+
+    .icon-btn.lang-btn:hover {
+      background: var(--gold);
+    }
+
+    .lang-pill-active {
+      background: var(--ink);
+      color: var(--paper);
+      border-radius: 6px;
+      padding: 1px 4px;
+      font-size: 11px;
+      line-height: 1.2;
+    }
+
+    .lang-pill-inactive {
+      opacity: 0.62;
+      font-size: 11px;
+      padding: 1px 3px;
+      line-height: 1.2;
+    }
+
+    .title-top-row {
+      display: flex;
+      justify-content: flex-end;
+      margin: -6px -4px 6px 0;
+    }
+
+    .modal-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 12px;
+    }
+
+    .modal-head-row .modal-title {
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
     .help-tag.checkout { background: #8ef2a9; }
 
     @media (max-width: 720px) {
@@ -847,6 +903,10 @@
       .icon-btn {
         width: 38px;
         height: 38px;
+      }
+      .icon-btn.lang-btn {
+        padding: 0 8px;
+        font-size: 12px;
       }
       .shop-grid,
       .menu-grid {

@@ -36,6 +36,49 @@ export type KitchenStationId =
   | 'curry'
   | 'prep';
 
+export type Language = 'zh-HK' | 'en';
+
+export type CounterSpotId = 'cashier' | 'packing' | 'pickup' | 'discard' | 'exit_register';
+
+export type StationOptionId =
+  | 'take_bun'
+  | 'brew_tea'
+  | 'pull_coffee'
+  | 'pour_hot_tea'
+  | 'pour_cold_tea'
+  | 'mix_yuenyeung'
+  | 'ice_milk_tea'
+  | 'ice_lemon_tea'
+  | 'boil_noodles'
+  | 'simmer_fishballs'
+  | 'toast_bread'
+  | 'fry_luncheon_egg'
+  | 'fry_french_toast'
+  | 'dip_egg_bread'
+  | 'butter_bun'
+  | 'muddle_lemon'
+  | 'scoop_noodles'
+  | 'plate_syrup'
+  | 'assemble_club'
+  | 'slice_club'
+  | 'skewer_fishballs';
+
+export type LocalizedParamValue =
+  | string
+  | number
+  | { recipe: RecipeId }
+  | { intermediate: IntermediateId }
+  | { intermediateHint: IntermediateId }
+  | { held: HeldItem }
+  | { tableId: number };
+
+export type LocalizedText =
+  | { kind: 'key'; key: string; params?: Record<string, LocalizedParamValue> }
+  | { kind: 'group_order_pair'; items: [RecipeId, RecipeId] }
+  | { kind: 'group_partial'; recipe: RecipeId }
+  | { kind: 'takeaway_ticket'; code: string; recipe: RecipeId }
+  | { kind: 'intermediate_hint'; item: IntermediateId };
+
 export type OrderKind = 'dine_in' | 'takeaway' | 'group';
 
 export type GameScreen = 'title' | 'playing' | 'paused' | 'night_summary' | 'gameover';
@@ -238,6 +281,7 @@ export interface NightConfig {
 export interface FloatingPopup {
   id: number;
   text: string;
+  textSpec?: LocalizedText;
   color: string;
   worldX: number;
   worldY: number;
@@ -252,6 +296,8 @@ export interface InteractableTarget {
   tableId?: number;
   stationId?: KitchenStationId;
   actionChip: string;
+  hasKeycap: boolean;
+  actionText: string;
   worldX: number;
   worldY: number;
   worldZ: number;
@@ -267,6 +313,7 @@ export interface CafeRenderer {
   resize(): void;
   render(dt: number): void;
   getCameraBasisXZ(): { right: THREE.Vector2; forward: THREE.Vector2 };
+  refreshLocalizedSigns(): void;
 }
 
 export interface WalkableAreaMetrics {
@@ -290,6 +337,7 @@ export interface WalkableAreaMetrics {
 export interface GameHandle {
   state: {
     screen: GameScreen;
+    language: Language;
     score: number;
     lives: number;
     night: number;
@@ -348,6 +396,7 @@ export interface GameHandle {
   moveTo(x: number, z: number): void;
   interact(optionIndex?: number): void;
   toggleMenu(): void;
+  setLanguage(lang: Language): void;
 }
 
 declare global {

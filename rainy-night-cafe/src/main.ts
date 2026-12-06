@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import { AudioManager } from './audio';
 import { CafeScene } from './cafeScene';
+import {
+  applyDocumentLanguage,
+  getLanguage,
+  hydrateLanguage,
+  onLanguageChange,
+  setLanguage,
+  t,
+} from './i18n';
 import { STATION_IDS } from './layout';
 import { updateTouchControls } from './platform';
 import { GameSimulation } from './simulation';
 import { SoftwareCafeScene } from './softwareCafeScene';
-import { CafeRenderer, KitchenStationId } from './types';
+import { CafeRenderer, KitchenStationId, Language } from './types';
 import { GameUI } from './ui';
 
 function replaceCanvasElement(oldCanvas: HTMLCanvasElement): HTMLCanvasElement {
@@ -49,6 +57,8 @@ function createCafeRenderer(initialCanvas: HTMLCanvasElement, sim: GameSimulatio
 }
 
 function bootstrap(): void {
+  applyDocumentLanguage();
+
   const initialCanvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const audio = new AudioManager();
 
@@ -57,7 +67,7 @@ function bootstrap(): void {
   let syncUI = () => {};
 
   const sim = new GameSimulation(audio, (s) => {
-    updateTouchControls(s.screen === 'playing');
+    updateTouchControls(s.screen === 'playing', t('touch.interact'));
     syncWindowGameState();
     syncUI();
   });
@@ -77,6 +87,15 @@ function bootstrap(): void {
     const { w, h } = getViewportSize();
     ui.update(cafeRenderer.camera, w, h);
   };
+
+  onLanguageChange(() => {
+    cafeRenderer.refreshLocalizedSigns();
+    updateTouchControls(sim.screen === 'playing', t('touch.interact'));
+    ui?.onLanguageChanged();
+    syncWindowGameState();
+    syncUI();
+    cafeRenderer.render(0);
+  });
 
   const keys = new Set<string>();
   let interactQueued = false;
@@ -184,13 +203,14 @@ function bootstrap(): void {
       stationsSummary[sid] = {
         status: st.status,
         progress: Number(st.progress.toFixed(2)),
-        activeLabel: st.activeLabel,
+        activeLabel: sim.getStationActiveLabel(st),
       };
     }
 
     window.game = {
       state: {
         screen: sim.screen,
+        language: getLanguage(),
         score: sim.totalRevenue,
         lives: sim.night,
         night: sim.night,
@@ -274,14 +294,19 @@ function bootstrap(): void {
       toggleMenu: () => {
         ui?.toggleMenu();
       },
+      setLanguage: (lang: Language) => {
+        setLanguage(lang, true);
+      },
     };
   };
 
   syncWindowGameState();
-  updateTouchControls(false);
+  updateTouchControls(false, t('touch.interact'));
   cafeRenderer.resize();
   cafeRenderer.render(0);
   syncUI();
+
+  void hydrateLanguage().catch(() => {});
 
   void cafeRenderer.loadAssets().catch((err) => {
     console.warn('Asset loading error:', err);

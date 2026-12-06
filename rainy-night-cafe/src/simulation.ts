@@ -13,10 +13,19 @@ import {
   WALK_BOUNDS,
 } from './layout';
 import {
-  getHeldLabel,
+  formatLocalized,
+  getGroupTableLabel,
+  getHeldItemLabel,
+  getIntermediateNextHint,
+  getIntermediateShort,
+  getRecipeShort,
+  getTableLabel,
+  t,
+  TranslationKey,
+} from './i18n';
+import {
   getNextStepForRecipe,
   getStationOptions,
-  INTERMEDIATES,
   RECIPE_LIST,
   RECIPES,
   StationActionOption,
@@ -30,6 +39,8 @@ import {
   HeldItem,
   InteractableTarget,
   KitchenStationId,
+  LocalizedParamValue,
+  LocalizedText,
   NightArrivalEntry,
   NightConfig,
   NightStats,
@@ -163,10 +174,21 @@ export class GameSimulation {
   public counters: Record<'cashier' | 'packing' | 'pickup' | 'discard' | 'exit_register', CounterSpotState>;
 
   public popups: FloatingPopup[] = [];
-  public feedbackMessage = '';
+  public feedbackSpec: LocalizedText | null = null;
   public feedbackKind: 'info' | 'warn' | 'cue' = 'info';
   public feedbackTimer = 0;
   public rushAnnounced = false;
+
+  public get feedbackMessage(): string {
+    return formatLocalized(this.feedbackSpec);
+  }
+
+  public getStationActiveLabel(st: StationState): string {
+    if (st.outputItem) {
+      return getHeldItemLabel(st.outputItem);
+    }
+    return st.activeLabel;
+  }
 
   public selectedOrderKey: string | null = null;
   public stationChoiceOverride: Partial<Record<KitchenStationId, number>> = {};
@@ -302,7 +324,7 @@ export class GameSimulation {
     this.screen = 'playing';
     this.audio.unlock();
     this.audio.playSfx('ui_click');
-    this.showMessage('開舖！', 'info', 2.0);
+    this.showMessageKey('toast.openShop', 'info', 2.0);
     this.onStateChange?.(this);
   }
 
@@ -316,7 +338,7 @@ export class GameSimulation {
     this.screen = 'playing';
     this.audio.unlock();
     this.audio.playSfx('ui_click');
-    this.showMessage(`第 ${next} 晚 開舖！`, 'info', 2.2);
+    this.showMessageKey('toast.openNight', 'info', 2.2, { n: next });
     this.onStateChange?.(this);
   }
 
@@ -360,7 +382,7 @@ export class GameSimulation {
 
     this.popups = [];
     this.feedbackTimer = 0;
-    this.feedbackMessage = '';
+    this.feedbackSpec = null;
   }
 
   public buyUpgrade(kind: 'fastPrep' | 'extraTable'): boolean {
@@ -476,7 +498,7 @@ export class GameSimulation {
       if (c && c.status === 'ordered') {
         list.push({
           key: `table_${t.id}`,
-          label: t.label,
+          label: getTableLabel(t.id),
           recipe: c.recipe,
           urgency: c.patience / Math.max(0.01, c.maxPatience),
         });
@@ -488,7 +510,7 @@ export class GameSimulation {
         if (!g.delivered[i]) {
           list.push({
             key: `group_${i}`,
-            label: '多人枱',
+            label: getGroupTableLabel(),
             recipe: g.items[i],
             urgency: g.patience / Math.max(0.01, g.maxPatience),
           });
@@ -582,7 +604,7 @@ export class GameSimulation {
     if (this.feedbackTimer > 0) {
       this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
       if (this.feedbackTimer === 0) {
-        this.feedbackMessage = '';
+        this.feedbackSpec = null;
       }
     }
 
@@ -672,7 +694,14 @@ export class GameSimulation {
           st.progress = 1;
           st.status = 'ready';
           this.audio.playSfx('ready');
-          this.addPopup(`${st.activeLabel} 整好！`, '#6ee79c', st.pos.x, 1.9, st.pos.z);
+          this.addPopupKey(
+            'popup.ready',
+            '#6ee79c',
+            st.pos.x,
+            1.9,
+            st.pos.z,
+            st.outputItem ? { item: { held: st.outputItem } } : { item: st.activeLabel }
+          );
         }
       }
     }
@@ -687,12 +716,12 @@ export class GameSimulation {
 
       if (!this.rushAnnounced && this.nightTimer <= 25) {
         this.rushAnnounced = true;
-        this.showMessage('尾市高峰！', 'warn', 2.6);
+        this.showMessageKey('toast.rush', 'warn', 2.6);
       }
 
       if (this.nightTimer <= 0) {
         this.clearing = true;
-        this.showMessage('截單清場！收齊尾單', 'info', 3.0);
+        this.showMessageKey('toast.clearing', 'info', 3.0);
       }
     }
 
@@ -780,9 +809,9 @@ export class GameSimulation {
     };
 
     this.audio.playSfx('bell');
-    this.addPopup('堂食！', '#ffe69a', ENTRANCE_POS.x + 0.5, 1.9, ENTRANCE_POS.z - 0.3);
+    this.addPopupKey('popup.dineIn', '#ffe69a', ENTRANCE_POS.x + 0.5, 1.9, ENTRANCE_POS.z - 0.3);
     if (isTutorial) {
-      this.showMessage('堂食：落單 → 上菜 → 出口收銀埋單', 'cue', 4.8);
+      this.showMessageKey('toast.tutDineIn', 'cue', 4.8);
     }
   }
 
@@ -813,9 +842,9 @@ export class GameSimulation {
     });
 
     this.audio.playSfx('bell');
-    this.addPopup('外賣！', '#9be2ff', ENTRANCE_POS.x + 0.5, 1.9, ENTRANCE_POS.z - 0.3);
+    this.addPopupKey('popup.takeaway', '#9be2ff', ENTRANCE_POS.x + 0.5, 1.9, ENTRANCE_POS.z - 0.3);
     if (isTutorial) {
-      this.showMessage('外賣：落單 → 打包 → 取餐即收錢', 'cue', 4.8);
+      this.showMessageKey('toast.tutTakeaway', 'cue', 4.8);
     }
   }
 
@@ -857,9 +886,9 @@ export class GameSimulation {
     };
 
     this.audio.playSfx('bell');
-    this.addPopup('多人套餐！', '#ffb8ec', ENTRANCE_POS.x + 0.5, 1.9, ENTRANCE_POS.z - 0.3);
+    this.addPopupKey('popup.group', '#ffb8ec', ENTRANCE_POS.x + 0.5, 1.9, ENTRANCE_POS.z - 0.3);
     if (isTutorial) {
-      this.showMessage('多人：兩道上齊 → 出口收銀埋單', 'cue', 4.8);
+      this.showMessageKey('toast.tutGroup', 'cue', 4.8);
     }
   }
 
@@ -898,7 +927,7 @@ export class GameSimulation {
 
     if (!this.seenFlows.checkout) {
       this.seenFlows.checkout = true;
-      this.showMessage('客人去出口收銀排隊，按 E 埋單！', 'cue', 4.8);
+      this.showMessageKey('toast.tutCheckout', 'cue', 4.8);
     }
   }
 
@@ -949,8 +978,8 @@ export class GameSimulation {
           this.nightStats.lost++;
           this.totalLost++;
           this.audio.playSfx('angry_leave');
-          this.addPopup('走咗！', '#ff6b6b', table.pos.x, 2.0, table.pos.z);
-          this.showMessage(`${table.label} 等唔切！`, 'warn', 2.4);
+          this.addPopupKey('popup.left', '#ff6b6b', table.pos.x, 2.0, table.pos.z);
+          this.showMessageKey('toast.tableLeft', 'warn', 2.4, { table: { tableId: table.id } });
         }
       } else if (cust.status === 'eating') {
         cust.eatingTimer -= dt;
@@ -964,7 +993,7 @@ export class GameSimulation {
           };
           this.enqueueCheckoutBill({
             sourceKind: 'dine_in',
-            sourceLabel: table.label,
+            sourceLabel: getTableLabel(table.id),
             basePrice: bill.basePrice,
             tip: bill.tip,
             totalPay: bill.totalPay,
@@ -972,7 +1001,7 @@ export class GameSimulation {
             members: [{ shirtColor: cust.shirtColor, hairColor: cust.hairColor, offsetX: 0 }],
           });
           table.customer = null;
-          this.addPopup('執枱＋埋單！', '#ffd166', table.pos.x, 1.85, table.pos.z);
+          this.addPopupKey('popup.clearAndPay', '#ffd166', table.pos.x, 1.85, table.pos.z);
           this.onStateChange?.(this);
         }
       } else if (cust.status === 'leaving_happy' || cust.status === 'leaving_angry') {
@@ -1006,8 +1035,8 @@ export class GameSimulation {
         this.nightStats.lost++;
         this.totalLost++;
         this.audio.playSfx('angry_leave');
-        this.addPopup('多人枱走咗！', '#ff6b6b', this.groupTable.pos.x, 2.0, this.groupTable.pos.z);
-        this.showMessage('多人枱 等唔切！', 'warn', 2.4);
+        this.addPopupKey('popup.groupLeft', '#ff6b6b', this.groupTable.pos.x, 2.0, this.groupTable.pos.z);
+        this.showMessageKey('toast.groupLeft', 'warn', 2.4);
       }
     } else if (grp.status === 'eating') {
       grp.eatingTimer -= dt;
@@ -1019,7 +1048,7 @@ export class GameSimulation {
         };
         this.enqueueCheckoutBill({
           sourceKind: 'group',
-          sourceLabel: '多人枱',
+          sourceLabel: getGroupTableLabel(),
           basePrice: bill.basePrice,
           tip: bill.tip,
           totalPay: bill.totalPay,
@@ -1031,7 +1060,7 @@ export class GameSimulation {
           })),
         });
         this.groupTable.group = null;
-        this.addPopup('去出口埋單！', '#ffd166', this.groupTable.pos.x, 1.9, this.groupTable.pos.z);
+        this.addPopupKey('popup.goPay', '#ffd166', this.groupTable.pos.x, 1.9, this.groupTable.pos.z);
         this.onStateChange?.(this);
       }
     } else if (grp.status === 'leaving_happy' || grp.status === 'leaving_angry') {
@@ -1062,8 +1091,8 @@ export class GameSimulation {
           this.nightStats.lost++;
           this.totalLost++;
           this.audio.playSfx('angry_leave');
-          this.addPopup('走單！', '#ff6b6b', bill.pos.x, 2.0, bill.pos.z);
-          this.showMessage('收銀排隊等唔切！', 'warn', 2.4);
+          this.addPopupKey('popup.walkout', '#ff6b6b', bill.pos.x, 2.0, bill.pos.z);
+          this.showMessageKey('toast.checkoutLeft', 'warn', 2.4);
           this.reassignCheckoutSlots();
         }
       } else if (bill.status === 'leaving_happy' || bill.status === 'leaving_angry') {
@@ -1105,9 +1134,13 @@ export class GameSimulation {
           this.nightStats.lost++;
           this.totalLost++;
           this.audio.playSfx('angry_leave');
-          const tag = tw.orderNumber ? `#${String(tw.orderNumber).padStart(2, '0')} 走咗！` : '外賣走咗！';
-          this.addPopup(tag, '#ff6b6b', tw.pos.x, 2.0, tw.pos.z);
-          this.showMessage('外賣客 等唔切！', 'warn', 2.4);
+          if (tw.orderNumber) {
+            const code = `#${String(tw.orderNumber).padStart(2, '0')}`;
+            this.addPopupKey('popup.takeawayNumLeft', '#ff6b6b', tw.pos.x, 2.0, tw.pos.z, { code });
+          } else {
+            this.addPopupKey('popup.takeawayLeft', '#ff6b6b', tw.pos.x, 2.0, tw.pos.z);
+          }
+          this.showMessageKey('toast.takeawayLeft', 'warn', 2.4);
         }
       } else if (tw.status === 'leaving_happy' || tw.status === 'leaving_angry') {
         const left = this.moveEntityToward(tw, tw.targetPos, dt, CUSTOMER_WALK_SPEED * 1.05);
@@ -1177,26 +1210,32 @@ export class GameSimulation {
       }
     };
 
+    const makeChip = (hasKeycap: boolean, actionText: string) => ({
+      hasKeycap,
+      actionText,
+      actionChip: hasKeycap ? `E ${actionText}` : actionText,
+    });
+
     // 1. Dining tables
     for (const table of this.tables) {
       if (!table.unlocked) continue;
       const d = distToBox(table.pos.x, table.pos.z, table.halfSize.x, table.halfSize.z);
-      let actionChip = '';
+      let chip: { hasKeycap: boolean; actionText: string; actionChip: string } | null = null;
       const c = table.customer;
       if (table.dirty && (!c || c.status === 'leaving_happy' || c.status === 'leaving_angry')) {
-        actionChip = 'E 執枱';
+        chip = makeChip(true, t('action.clearTable'));
       } else if (c) {
-        if (c.status === 'waiting_order') actionChip = 'E 落單';
+        if (c.status === 'waiting_order') chip = makeChip(true, t('action.takeOrder'));
         else if (c.status === 'ordered' && this.player.heldItem) {
-          actionChip = 'E 上菜';
+          chip = makeChip(true, t('action.serve'));
         }
       }
-      if (actionChip) {
+      if (chip) {
         consider(d, {
           kind: 'table',
           id: `table_${table.id}`,
           tableId: table.id,
-          actionChip,
+          ...chip,
           worldX: table.pos.x,
           worldY: 2.35,
           worldZ: table.pos.z,
@@ -1210,16 +1249,16 @@ export class GameSimulation {
       const gt = this.groupTable;
       const d = distToBox(gt.pos.x, gt.pos.z, gt.halfSize.x, gt.halfSize.z);
       const g = gt.group;
-      let actionChip = '';
+      let chip: { hasKeycap: boolean; actionText: string; actionChip: string } | null = null;
       if (g) {
-        if (g.status === 'waiting_order') actionChip = 'E 落單';
-        else if (g.status === 'ordered' && this.player.heldItem) actionChip = 'E 上菜';
+        if (g.status === 'waiting_order') chip = makeChip(true, t('action.takeOrder'));
+        else if (g.status === 'ordered' && this.player.heldItem) chip = makeChip(true, t('action.serve'));
       }
-      if (actionChip) {
+      if (chip) {
         consider(d, {
           kind: 'group',
           id: 'group_table',
-          actionChip,
+          ...chip,
           worldX: gt.pos.x,
           worldY: 2.45,
           worldZ: gt.pos.z,
@@ -1228,7 +1267,7 @@ export class GameSimulation {
       }
     }
 
-    // 3. Exit Cash Register (出口收銀處)
+    // 3. Exit Cash Register
     {
       const reg = this.counters.exit_register;
       const d = distToBox(reg.pos.x, reg.pos.z, reg.halfSize.x, reg.halfSize.z);
@@ -1238,7 +1277,7 @@ export class GameSimulation {
         consider(d, {
           kind: 'exit_register',
           id: 'counter_exit_register',
-          actionChip: `E 埋單 $${oldestWaiting.totalPay}`,
+          ...makeChip(true, t('action.checkoutPay', { amount: oldestWaiting.totalPay })),
           worldX: reg.pos.x,
           worldY: 2.25,
           worldZ: reg.pos.z,
@@ -1248,7 +1287,7 @@ export class GameSimulation {
         consider(d, {
           kind: 'exit_register',
           id: 'counter_exit_register',
-          actionChip: '等客埋單',
+          ...makeChip(false, t('action.waitCheckout')),
           worldX: reg.pos.x,
           worldY: 2.25,
           worldZ: reg.pos.z,
@@ -1261,27 +1300,30 @@ export class GameSimulation {
     for (const sid of STATION_IDS) {
       const st = this.stations[sid];
       const d = distToBox(st.pos.x, st.pos.z, st.halfSize.x, st.halfSize.z);
-      let actionChip = '';
+      let chip: { hasKeycap: boolean; actionText: string; actionChip: string } | null = null;
+      const activeLabel = this.getStationActiveLabel(st);
       if (st.status === 'ready') {
-        actionChip = this.player.heldItem ? '雙手已滿' : `E 攞${st.activeLabel}`;
+        chip = this.player.heldItem
+          ? makeChip(false, t('action.handsFull'))
+          : makeChip(true, t('action.pickupItem', { item: activeLabel }));
       } else if (st.status === 'cooking') {
-        actionChip = `${st.activeLabel} ${Math.round(st.progress * 100)}%`;
+        chip = makeChip(false, `${activeLabel} ${Math.round(st.progress * 100)}%`);
       } else {
         const opts = getStationOptions(sid, this.player.heldItem);
         if (opts.length === 1) {
-          actionChip = `E ${opts[0].verb}`;
+          chip = makeChip(true, opts[0].verb);
         } else if (opts.length > 1) {
           const pref = opts[this.getPreferredOptionIndex(sid, opts)];
-          actionChip = `E ${pref.verb}`;
+          chip = makeChip(true, pref.verb);
         }
       }
 
-      if (actionChip) {
+      if (chip) {
         consider(d, {
           kind: 'station',
           id: `station_${sid}`,
           stationId: sid,
-          actionChip,
+          ...chip,
           worldX: st.pos.x,
           worldY: 2.28,
           worldZ: st.pos.z,
@@ -1299,7 +1341,7 @@ export class GameSimulation {
         consider(d, {
           kind: 'cashier',
           id: 'counter_cashier',
-          actionChip: 'E 外賣落單',
+          ...makeChip(true, t('action.takeawayOrder')),
           worldX: c.pos.x,
           worldY: 2.25,
           worldZ: c.pos.z,
@@ -1316,7 +1358,7 @@ export class GameSimulation {
         consider(d, {
           kind: 'packing',
           id: 'counter_packing',
-          actionChip: 'E 打包',
+          ...makeChip(true, t('action.pack')),
           worldX: p.pos.x,
           worldY: 2.25,
           worldZ: p.pos.z,
@@ -1336,7 +1378,9 @@ export class GameSimulation {
         consider(d, {
           kind: 'pickup',
           id: 'counter_pickup',
-          actionChip: this.player.heldItem.kind === 'bag' ? 'E 交餐' : '要先打包',
+          ...(this.player.heldItem.kind === 'bag'
+            ? makeChip(true, t('action.handoff'))
+            : makeChip(false, t('action.packFirst'))),
           worldX: pk.pos.x,
           worldY: 2.25,
           worldZ: pk.pos.z,
@@ -1353,7 +1397,7 @@ export class GameSimulation {
         consider(d, {
           kind: 'discard',
           id: 'discard',
-          actionChip: 'E 棄置重整',
+          ...makeChip(true, t('action.discard')),
           worldX: disc.pos.x,
           worldY: 1.9,
           worldZ: disc.pos.z,
@@ -1408,7 +1452,7 @@ export class GameSimulation {
     if (table.dirty && (!cust || cust.status === 'leaving_happy' || cust.status === 'leaving_angry')) {
       table.dirty = false;
       this.audio.playSfx('pickup');
-      this.addPopup('執乾淨！', '#7df09e', table.pos.x, 1.95, table.pos.z);
+      this.addPopupKey('popup.cleaned', '#7df09e', table.pos.x, 1.95, table.pos.z);
       this.onStateChange?.(this);
       return;
     }
@@ -1423,7 +1467,9 @@ export class GameSimulation {
       this.selectedOrderKey = `table_${table.id}`;
       this.stationChoiceOverride = {};
       this.audio.playSfx('order');
-      this.addPopup(`${RECIPES[cust.recipe].short}！`, '#ffe484', table.pos.x, 1.95, table.pos.z);
+      this.addPopupKey('popup.orderItem', '#ffe484', table.pos.x, 1.95, table.pos.z, {
+        item: { recipe: cust.recipe },
+      });
       this.onStateChange?.(this);
       return;
     }
@@ -1432,17 +1478,20 @@ export class GameSimulation {
       const held = this.player.heldItem;
       if (!held) {
         this.audio.playSfx('wrong');
-        this.showMessage('空手！', 'warn', 1.6);
+        this.showMessageKey('toast.emptyHands', 'warn', 1.6);
         return;
       }
       if (held.kind === 'bag') {
         this.audio.playSfx('wrong');
-        this.showMessage('外賣袋要去取餐！', 'warn', 2.0);
+        this.showMessageKey('toast.bagToPickup', 'warn', 2.0);
         return;
       }
       if (held.kind === 'prep') {
         this.audio.playSfx('wrong');
-        this.showMessage(`${INTERMEDIATES[held.item].short} 未整好！${INTERMEDIATES[held.item].nextHint}`, 'warn', 2.4);
+        this.showMessageKey('toast.prepNotReady', 'warn', 2.4, {
+          item: { intermediate: held.item },
+          hint: { intermediateHint: held.item },
+        });
         return;
       }
 
@@ -1459,10 +1508,12 @@ export class GameSimulation {
 
         if (quickBonus > 0) {
           this.audio.playSfx('serve_tip');
-          this.addPopup(`開餐 ★+$${quickBonus}`, '#8effa4', table.pos.x, 2.05, table.pos.z);
+          this.addPopupKey('popup.serveTip', '#8effa4', table.pos.x, 2.05, table.pos.z, {
+            tip: quickBonus,
+          });
         } else {
           this.audio.playSfx('serve_good');
-          this.addPopup('開餐！', '#ffe680', table.pos.x, 2.05, table.pos.z);
+          this.addPopupKey('popup.serveGood', '#ffe680', table.pos.x, 2.05, table.pos.z);
         }
         this.onStateChange?.(this);
         return;
@@ -1472,14 +1523,13 @@ export class GameSimulation {
       const isHotColdMismatch =
         (held.recipe === 'hot_milk_tea' && cust.recipe === 'iced_milk_tea') ||
         (held.recipe === 'iced_milk_tea' && cust.recipe === 'hot_milk_tea');
-      this.showMessage(
-        isHotColdMismatch
-          ? `錯冷熱！要 ${RECIPES[cust.recipe].short}`
-          : `送錯餐！要 ${RECIPES[cust.recipe].short}`,
+      this.showMessageKey(
+        isHotColdMismatch ? 'toast.wrongTemp' : 'toast.wrongDish',
         'warn',
-        2.2
+        2.2,
+        { recipe: { recipe: cust.recipe } }
       );
-      this.addPopup('錯餐！', '#ff8270', table.pos.x, 1.95, table.pos.z);
+      this.addPopupKey('popup.wrongDish', '#ff8270', table.pos.x, 1.95, table.pos.z);
     }
   }
 
@@ -1495,8 +1545,8 @@ export class GameSimulation {
       this.selectedOrderKey = 'group_0';
       this.stationChoiceOverride = {};
       this.audio.playSfx('order');
-      this.addPopup(
-        `${RECIPES[grp.items[0]].short}＋${RECIPES[grp.items[1]].short}`,
+      this.addPopupSpec(
+        { kind: 'group_order_pair', items: [grp.items[0], grp.items[1]] },
         '#ffb8ec',
         this.groupTable.pos.x,
         2.05,
@@ -1514,12 +1564,14 @@ export class GameSimulation {
       }
       if (held.kind === 'bag') {
         this.audio.playSfx('wrong');
-        this.showMessage('外賣袋要去取餐！', 'warn', 2.0);
+        this.showMessageKey('toast.bagToPickup', 'warn', 2.0);
         return;
       }
       if (held.kind === 'prep') {
         this.audio.playSfx('wrong');
-        this.showMessage(`${INTERMEDIATES[held.item].short} 未整好！`, 'warn', 2.0);
+        this.showMessageKey('toast.prepNotReadyShort', 'warn', 2.0, {
+          item: { intermediate: held.item },
+        });
         return;
       }
 
@@ -1527,11 +1579,13 @@ export class GameSimulation {
       if (matchIdx === -1) {
         const alreadyDelivered = grp.items.some((item, idx) => item === held.recipe && grp.delivered[idx]);
         this.audio.playSfx('wrong');
-        this.showMessage(
-          alreadyDelivered ? `已有${RECIPES[held.recipe].short}！` : '送錯餐！睇清套餐項目',
-          'warn',
-          2.0
-        );
+        if (alreadyDelivered) {
+          this.showMessageKey('toast.alreadyServed', 'warn', 2.0, {
+            recipe: { recipe: held.recipe },
+          });
+        } else {
+          this.showMessageKey('toast.wrongGroupDish', 'warn', 2.0);
+        }
         return;
       }
 
@@ -1550,16 +1604,18 @@ export class GameSimulation {
 
         if (quickBonus > 0) {
           this.audio.playSfx('serve_tip');
-          this.addPopup(`套餐齊 ★+$${quickBonus}`, '#8effa4', this.groupTable.pos.x, 2.15, this.groupTable.pos.z);
+          this.addPopupKey('popup.comboDoneTip', '#8effa4', this.groupTable.pos.x, 2.15, this.groupTable.pos.z, {
+            tip: quickBonus,
+          });
         } else {
           this.audio.playSfx('serve_good');
-          this.addPopup('套餐齊！', '#ffe680', this.groupTable.pos.x, 2.15, this.groupTable.pos.z);
+          this.addPopupKey('popup.comboDone', '#ffe680', this.groupTable.pos.x, 2.15, this.groupTable.pos.z);
         }
       } else {
         grp.patience = Math.min(grp.maxPatience, grp.patience + 12);
         this.audio.playSfx('order');
-        this.addPopup(
-          `✓ ${RECIPES[held.recipe].short} (1/2)`,
+        this.addPopupSpec(
+          { kind: 'group_partial', recipe: held.recipe },
           '#9be2ff',
           this.groupTable.pos.x,
           2.1,
@@ -1593,10 +1649,14 @@ export class GameSimulation {
     const reg = this.counters.exit_register;
     if (oldest.tip > 0) {
       this.audio.playSfx('serve_tip');
-      this.addPopup(`+$${oldest.totalPay} 埋單★`, '#8effa4', reg.pos.x, 2.15, reg.pos.z);
+      this.addPopupKey('popup.paidTip', '#8effa4', reg.pos.x, 2.15, reg.pos.z, {
+        amount: oldest.totalPay,
+      });
     } else {
       this.audio.playSfx('serve_good');
-      this.addPopup(`+$${oldest.totalPay} 埋單`, '#ffe680', reg.pos.x, 2.15, reg.pos.z);
+      this.addPopupKey('popup.paid', '#ffe680', reg.pos.x, 2.15, reg.pos.z, {
+        amount: oldest.totalPay,
+      });
     }
     this.onStateChange?.(this);
   }
@@ -1625,8 +1685,8 @@ export class GameSimulation {
 
     this.audio.playSfx('order');
     const code = `#${String(orderNum).padStart(2, '0')}`;
-    this.addPopup(
-      `${code} ${RECIPES[waiting.recipe].short}`,
+    this.addPopupSpec(
+      { kind: 'takeaway_ticket', code, recipe: waiting.recipe },
       '#9be2ff',
       this.counters.cashier.pos.x,
       2.0,
@@ -1648,7 +1708,7 @@ export class GameSimulation {
 
     if (!match || match.orderNumber === null) {
       this.audio.playSfx('wrong');
-      this.showMessage('無對應外賣單！', 'warn', 2.0);
+      this.showMessageKey('toast.noMatchingTakeaway', 'warn', 2.0);
       return;
     }
 
@@ -1659,7 +1719,9 @@ export class GameSimulation {
     };
     this.audio.playSfx('pickup');
     const code = `#${String(match.orderNumber).padStart(2, '0')}`;
-    this.addPopup(`${code} 打包好！`, '#7df09e', this.counters.packing.pos.x, 2.0, this.counters.packing.pos.z);
+    this.addPopupKey('popup.packed', '#7df09e', this.counters.packing.pos.x, 2.0, this.counters.packing.pos.z, {
+      code,
+    });
     this.onStateChange?.(this);
   }
 
@@ -1669,7 +1731,7 @@ export class GameSimulation {
 
     if (held.kind !== 'bag') {
       this.audio.playSfx('wrong');
-      this.showMessage('去打包枱打包先！', 'warn', 2.2);
+      this.showMessageKey('toast.packFirst', 'warn', 2.2);
       return;
     }
 
@@ -1688,7 +1750,7 @@ export class GameSimulation {
 
     if (!target) {
       this.audio.playSfx('wrong');
-      this.showMessage('客人已離開！', 'warn', 2.0);
+      this.showMessageKey('toast.customerGone', 'warn', 2.0);
       return;
     }
 
@@ -1710,10 +1772,14 @@ export class GameSimulation {
 
     if (quickBonus > 0) {
       this.audio.playSfx('serve_tip');
-      this.addPopup(`+$${totalPay} 外賣★`, '#8effa4', this.counters.pickup.pos.x, 2.1, this.counters.pickup.pos.z);
+      this.addPopupKey('popup.takeawayPaidTip', '#8effa4', this.counters.pickup.pos.x, 2.1, this.counters.pickup.pos.z, {
+        amount: totalPay,
+      });
     } else {
       this.audio.playSfx('serve_good');
-      this.addPopup(`+$${totalPay} 外賣`, '#ffe680', this.counters.pickup.pos.x, 2.1, this.counters.pickup.pos.z);
+      this.addPopupKey('popup.takeawayPaid', '#ffe680', this.counters.pickup.pos.x, 2.1, this.counters.pickup.pos.z, {
+        amount: totalPay,
+      });
     }
     this.onStateChange?.(this);
   }
@@ -1724,7 +1790,7 @@ export class GameSimulation {
     if (st.status === 'ready') {
       if (this.player.heldItem !== null) {
         this.audio.playSfx('wrong');
-        this.showMessage('雙手已滿！先放低或棄置', 'warn', 1.8);
+        this.showMessageKey('toast.handsFull', 'warn', 1.8);
         return;
       }
       const out = st.outputItem;
@@ -1736,7 +1802,9 @@ export class GameSimulation {
       if (out) {
         this.player.heldItem = out;
         this.audio.playSfx('pickup');
-        this.addPopup(`攞起 ${getHeldLabel(out)}`, '#ffe794', st.pos.x, 1.9, st.pos.z);
+        this.addPopupKey('popup.pickedUp', '#ffe794', st.pos.x, 1.9, st.pos.z, {
+          item: { held: out },
+        });
       }
       this.onStateChange?.(this);
       return;
@@ -1751,9 +1819,9 @@ export class GameSimulation {
     if (options.length === 0) {
       this.audio.playSfx('wrong');
       if (this.player.heldItem?.kind === 'prep') {
-        this.showMessage(INTERMEDIATES[this.player.heldItem.item].nextHint, 'warn', 2.2);
+        this.showMessageSpec({ kind: 'intermediate_hint', item: this.player.heldItem.item }, 'warn', 2.2);
       } else {
-        this.showMessage('材料唔啱，去棄置區重整', 'warn', 2.0);
+        this.showMessageKey('toast.wrongIngredient', 'warn', 2.0);
       }
       return;
     }
@@ -1769,10 +1837,12 @@ export class GameSimulation {
     this.player.heldItem = null;
 
     if (opt.duration <= 0) {
-      // Instant pickup (e.g. 菠蘿包 from bakery display)
+      // Instant pickup (e.g. Pineapple Bun from bakery display)
       this.player.heldItem = opt.output;
       this.audio.playSfx('pickup');
-      this.addPopup(`攞起 ${opt.label}`, '#ffe794', st.pos.x, 1.9, st.pos.z);
+      this.addPopupKey('popup.pickedUp', '#ffe794', st.pos.x, 1.9, st.pos.z, {
+        item: { held: opt.output },
+      });
       this.onStateChange?.(this);
       return;
     }
@@ -1791,7 +1861,7 @@ export class GameSimulation {
     if (!this.player.heldItem) return;
     this.player.heldItem = null;
     this.audio.playSfx('discard');
-    this.addPopup('已棄置重整', '#ffaa88', this.counters.discard.pos.x, 1.7, this.counters.discard.pos.z);
+    this.addPopupKey('popup.discarded', '#ffaa88', this.counters.discard.pos.x, 1.7, this.counters.discard.pos.z);
     this.onStateChange?.(this);
   }
 
@@ -1801,7 +1871,7 @@ export class GameSimulation {
     if (focused) {
       const hint = getNextStepForRecipe(focused.recipe, held);
       return {
-        recipeShort: RECIPES[focused.recipe].short,
+        recipeShort: getRecipeShort(focused.recipe),
         stationLabel: hint.stationLabel,
         verb: hint.verb,
         iconKey: hint.iconKey,
@@ -1809,8 +1879,8 @@ export class GameSimulation {
     }
     if (held?.kind === 'prep') {
       return {
-        recipeShort: INTERMEDIATES[held.item].short,
-        stationLabel: INTERMEDIATES[held.item].nextHint,
+        recipeShort: getIntermediateShort(held.item),
+        stationLabel: getIntermediateNextHint(held.item),
         verb: '',
         iconKey: held.item,
       };
@@ -1818,16 +1888,37 @@ export class GameSimulation {
     return null;
   }
 
-  private showMessage(text: string, kind: 'info' | 'warn' | 'cue', duration: number): void {
-    this.feedbackMessage = text;
+  private showMessageKey(
+    key: TranslationKey,
+    kind: 'info' | 'warn' | 'cue',
+    duration: number,
+    params?: Record<string, LocalizedParamValue>
+  ): void {
+    this.showMessageSpec({ kind: 'key', key, params }, kind, duration);
+  }
+
+  private showMessageSpec(spec: LocalizedText, kind: 'info' | 'warn' | 'cue', duration: number): void {
+    this.feedbackSpec = spec;
     this.feedbackKind = kind;
     this.feedbackTimer = duration;
   }
 
-  private addPopup(text: string, color: string, x: number, y: number, z: number): void {
+  private addPopupKey(
+    key: TranslationKey,
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    params?: Record<string, LocalizedParamValue>
+  ): void {
+    this.addPopupSpec({ kind: 'key', key, params }, color, x, y, z);
+  }
+
+  private addPopupSpec(spec: LocalizedText, color: string, x: number, y: number, z: number): void {
     this.popups.push({
       id: this.nextPopupId++,
-      text,
+      text: formatLocalized(spec),
+      textSpec: spec,
       color,
       worldX: x,
       worldY: y,

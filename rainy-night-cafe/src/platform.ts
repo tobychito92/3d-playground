@@ -1,11 +1,11 @@
 const memStorage = new Map<string, string>();
 
-export function updateTouchControls(isPlaying: boolean): void {
+export function updateTouchControls(isPlaying: boolean, interactLabel = '互動'): void {
   try {
     if (isPlaying) {
       window.pillowfort?.gamepad?.setControls({
         dpad: 'wasd',
-        a: { label: '互動', key: 'E' },
+        a: { label: interactLabel, key: 'E' },
       });
     } else {
       window.pillowfort?.gamepad?.setControls(null);

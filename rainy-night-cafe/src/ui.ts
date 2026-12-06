@@ -1,13 +1,18 @@
 import * as THREE from 'three';
 import { AudioManager } from './audio';
-import { STATION_IDS } from './layout';
 import {
-  getHeldLabel,
-  getStationOptions,
-  RECIPE_LIST,
-  RECIPES,
-  STATION_LABELS,
-} from './recipes';
+  formatLocalized,
+  getCounterLabel,
+  getLanguage,
+  getRecipeName,
+  getRecipeShort,
+  getRecipeStepSummary,
+  getStationLabel,
+  t,
+  toggleLanguage,
+} from './i18n';
+import { STATION_IDS } from './layout';
+import { getHeldLabel, getStationOptions, RECIPE_LIST } from './recipes';
 import { GameSimulation, ORDER_GOAL, UPGRADE_COST } from './simulation';
 import { KitchenStationId } from './types';
 
@@ -86,10 +91,13 @@ export class GameUI {
   private lastOverlayKey = '';
   private lastMuted = false;
 
+  private hudNightPill!: HTMLElement;
   private hudNightEl!: HTMLElement;
   private hudTimerPill!: HTMLElement;
   private hudTimerEl!: HTMLElement;
+  private hudCashPill!: HTMLElement;
   private hudCashEl!: HTMLElement;
+  private hudOrdersPill!: HTMLElement;
   private hudOrdersEl!: HTMLElement;
   private hudCheckoutEl!: HTMLElement;
   private hudCheckoutValEl!: HTMLElement;
@@ -98,10 +106,12 @@ export class GameUI {
   private hudHeldPill!: HTMLElement;
   private hudHeldEl!: HTMLElement;
   private hudNextStepEl!: HTMLElement;
+  private hudLangBtn!: HTMLButtonElement;
   private hudMuteBtn!: HTMLButtonElement;
   private hudPauseBtn!: HTMLButtonElement;
   private hudHelpBtn!: HTMLButtonElement;
   private hudMenuBtn!: HTMLButtonElement;
+  private hudMenuLabelEl!: HTMLElement;
   private hudCueEl!: HTMLElement;
 
   private projVec = new THREE.Vector3();
@@ -113,7 +123,14 @@ export class GameUI {
     this.overlayLayer = document.getElementById('overlay-layer')!;
     this.worldLayer = document.getElementById('world-layer')!;
     this.buildHudDom();
+    this.syncHudStaticLabels();
     this.bindWorldDelegation();
+  }
+
+  public onLanguageChanged(): void {
+    this.syncHudStaticLabels();
+    this.lastOverlayKey = '';
+    this.renderOverlayIfChanged();
   }
 
   public toggleMenu(): void {
@@ -127,6 +144,25 @@ export class GameUI {
       this.sim.resume();
     }
     this.renderOverlayIfChanged();
+  }
+
+  private renderLangToggleInner(): string {
+    const lang = getLanguage();
+    const zhCls = lang === 'zh-HK' ? 'lang-pill-active' : 'lang-pill-inactive';
+    const enCls = lang === 'en' ? 'lang-pill-active' : 'lang-pill-inactive';
+    return `<span class="${zhCls}">繁</span><span class="${enCls}">EN</span>`;
+  }
+
+  private renderLangToggleBtn(id: string): string {
+    return `<button class="icon-btn lang-btn" id="${id}" type="button" aria-label="${t('lang.switchAria')}" title="${t('lang.switchTitle')}">${this.renderLangToggleInner()}</button>`;
+  }
+
+  private bindLangToggle(id: string): void {
+    document.getElementById(id)?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playSfx('ui_click');
+      toggleLanguage();
+    });
   }
 
   private bindWorldDelegation(): void {
@@ -158,30 +194,31 @@ export class GameUI {
       <div class="hud-top-stack">
         <div class="hud-top">
           <div class="hud-group">
-            <div class="hud-pill night-pill" aria-label="營業晚數">
-              <span id="hud-night">第1晚</span>
+            <div class="hud-pill night-pill" id="hud-night-pill">
+              <span id="hud-night"></span>
             </div>
-            <div class="hud-pill" id="hud-timer-pill" aria-label="時間">
+            <div class="hud-pill" id="hud-timer-pill">
               ${SVG.clock}<span id="hud-timer">02:25</span>
             </div>
-            <div class="hud-pill cash-pill" aria-label="現金">
+            <div class="hud-pill cash-pill" id="hud-cash-pill">
               ${SVG.coin}<span id="hud-cash">$0</span>
             </div>
-            <div class="hud-pill" aria-label="訂單進度">
+            <div class="hud-pill" id="hud-orders-pill">
               ${SVG.receipt}<span id="hud-orders">0/${ORDER_GOAL}</span>
             </div>
-            <div class="hud-pill checkout-pill" id="hud-checkout" style="display:none;" aria-label="出口收銀排隊">
+            <div class="hud-pill checkout-pill" id="hud-checkout" style="display:none;">
               ${SVG.register}<span id="hud-checkout-val">×0</span>
             </div>
-            <div class="hud-pill queue-pill" id="hud-queue" style="display:none;" aria-label="門外等位">
+            <div class="hud-pill queue-pill" id="hud-queue" style="display:none;">
               ${SVG.person}<span id="hud-queue-val">×0</span>
             </div>
           </div>
           <div class="hud-group">
-            <button class="icon-btn menu-btn" id="btn-hud-menu" type="button" aria-label="餐牌">${SVG.menu}<span>餐牌</span></button>
-            <button class="icon-btn" id="btn-hud-help" type="button" aria-label="玩法說明">?</button>
-            <button class="icon-btn" id="btn-mute" type="button" aria-label="聲效">${SVG.soundOn}</button>
-            <button class="icon-btn" id="btn-pause" type="button" aria-label="暫停">${SVG.pause}</button>
+            ${this.renderLangToggleBtn('btn-hud-lang')}
+            <button class="icon-btn menu-btn" id="btn-hud-menu" type="button">${SVG.menu}<span id="hud-menu-label"></span></button>
+            <button class="icon-btn" id="btn-hud-help" type="button">?</button>
+            <button class="icon-btn" id="btn-mute" type="button">${SVG.soundOn}</button>
+            <button class="icon-btn" id="btn-pause" type="button">${SVG.pause}</button>
           </div>
         </div>
         <div class="hud-center-cues">
@@ -190,18 +227,21 @@ export class GameUI {
       </div>
       <div class="hud-bottom-center">
         <div class="hud-bottom-row">
-          <div class="tray-pill" id="hud-held-pill" aria-label="手上食物">
-            ${SVG.tray}<span id="hud-held">空手</span>
+          <div class="tray-pill" id="hud-held-pill">
+            ${SVG.tray}<span id="hud-held"></span>
           </div>
           <div class="next-step-pill" id="hud-next-step" style="display:none;"></div>
         </div>
       </div>
     `;
 
+    this.hudNightPill = document.getElementById('hud-night-pill')!;
     this.hudNightEl = document.getElementById('hud-night')!;
     this.hudTimerPill = document.getElementById('hud-timer-pill')!;
     this.hudTimerEl = document.getElementById('hud-timer')!;
+    this.hudCashPill = document.getElementById('hud-cash-pill')!;
     this.hudCashEl = document.getElementById('hud-cash')!;
+    this.hudOrdersPill = document.getElementById('hud-orders-pill')!;
     this.hudOrdersEl = document.getElementById('hud-orders')!;
     this.hudCheckoutEl = document.getElementById('hud-checkout')!;
     this.hudCheckoutValEl = document.getElementById('hud-checkout-val')!;
@@ -210,11 +250,19 @@ export class GameUI {
     this.hudHeldPill = document.getElementById('hud-held-pill')!;
     this.hudHeldEl = document.getElementById('hud-held')!;
     this.hudNextStepEl = document.getElementById('hud-next-step')!;
+    this.hudLangBtn = document.getElementById('btn-hud-lang') as HTMLButtonElement;
     this.hudMuteBtn = document.getElementById('btn-mute') as HTMLButtonElement;
     this.hudPauseBtn = document.getElementById('btn-pause') as HTMLButtonElement;
     this.hudHelpBtn = document.getElementById('btn-hud-help') as HTMLButtonElement;
     this.hudMenuBtn = document.getElementById('btn-hud-menu') as HTMLButtonElement;
+    this.hudMenuLabelEl = document.getElementById('hud-menu-label')!;
     this.hudCueEl = document.getElementById('hud-cue')!;
+
+    this.hudLangBtn.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playSfx('ui_click');
+      toggleLanguage();
+    });
 
     this.hudMuteBtn.addEventListener('click', () => {
       this.audio.unlock();
@@ -249,9 +297,42 @@ export class GameUI {
     });
   }
 
+  private syncHudStaticLabels(): void {
+    this.hudNightPill.setAttribute('aria-label', t('hud.nightAria'));
+    this.hudTimerPill.setAttribute('aria-label', t('hud.timerAria'));
+    this.hudCashPill.setAttribute('aria-label', t('hud.cashAria'));
+    this.hudOrdersPill.setAttribute('aria-label', t('hud.ordersAria'));
+    this.hudCheckoutEl.setAttribute('aria-label', t('hud.checkoutAria'));
+    this.hudQueueEl.setAttribute('aria-label', t('hud.queueAria'));
+    this.hudHeldPill.setAttribute('aria-label', t('hud.heldAria'));
+
+    this.hudLangBtn.innerHTML = this.renderLangToggleInner();
+    this.hudLangBtn.setAttribute('aria-label', t('lang.switchAria'));
+    this.hudLangBtn.setAttribute('title', t('lang.switchTitle'));
+
+    this.hudMenuLabelEl.textContent = t('hud.menu');
+    this.hudMenuBtn.setAttribute('aria-label', t('hud.menuAria'));
+    this.hudMenuBtn.setAttribute('title', t('hud.menuAria'));
+
+    this.hudHelpBtn.setAttribute('aria-label', t('hud.helpAria'));
+    this.hudHelpBtn.setAttribute('title', t('hud.helpAria'));
+
+    this.syncMuteIcon(this.audio.isMuted());
+    this.hudPauseBtn.setAttribute(
+      'aria-label',
+      this.sim.screen === 'paused' ? t('hud.resumeAria') : t('hud.pauseAria')
+    );
+    this.hudPauseBtn.setAttribute(
+      'title',
+      this.sim.screen === 'paused' ? t('hud.resumeAria') : t('hud.pauseAria')
+    );
+  }
+
   private syncMuteIcon(muted: boolean): void {
     this.hudMuteBtn.innerHTML = muted ? SVG.soundOff : SVG.soundOn;
-    this.hudMuteBtn.setAttribute('aria-label', muted ? '靜音中' : '聲效');
+    const label = muted ? t('hud.soundOffAria') : t('hud.soundOnAria');
+    this.hudMuteBtn.setAttribute('aria-label', label);
+    this.hudMuteBtn.setAttribute('title', label);
     this.hudMuteBtn.className = muted ? 'icon-btn muted' : 'icon-btn';
   }
 
@@ -261,9 +342,9 @@ export class GameUI {
     this.worldLayer.style.display = isPlaying ? 'block' : 'none';
 
     if (this.sim.screen !== 'title') {
-      this.hudNightEl.textContent = `第${this.sim.night}晚`;
+      this.hudNightEl.textContent = t('hud.night', { n: this.sim.night });
       if (this.sim.clearing) {
-        this.hudTimerEl.textContent = '清場';
+        this.hudTimerEl.textContent = t('hud.clearing');
         this.hudTimerPill.className = 'hud-pill rush-pill';
       } else {
         const secs = Math.ceil(this.sim.nightTimer);
@@ -296,13 +377,13 @@ export class GameUI {
         if (held.kind === 'bag') {
           this.hudHeldEl.innerHTML = `${SVG.bag} ${getHeldLabel(held)}`;
         } else if (held.kind === 'dish') {
-          this.hudHeldEl.innerHTML = `${iconFor(held.recipe)} ${RECIPES[held.recipe].short}`;
+          this.hudHeldEl.innerHTML = `${iconFor(held.recipe)} ${getRecipeShort(held.recipe)}`;
         } else {
           this.hudHeldEl.innerHTML = `${iconFor(held.item)} ${getHeldLabel(held)}`;
         }
       } else {
         this.hudHeldPill.className = 'tray-pill';
-        this.hudHeldEl.textContent = '空手';
+        this.hudHeldEl.textContent = t('hud.emptyHands');
       }
 
       // Compact next-step indicator
@@ -321,11 +402,14 @@ export class GameUI {
         this.syncMuteIcon(muted);
       }
       this.hudPauseBtn.innerHTML = this.sim.screen === 'paused' ? SVG.play : SVG.pause;
-      this.hudPauseBtn.setAttribute('aria-label', this.sim.screen === 'paused' ? '繼續' : '暫停');
+      const pauseLabel = this.sim.screen === 'paused' ? t('hud.resumeAria') : t('hud.pauseAria');
+      this.hudPauseBtn.setAttribute('aria-label', pauseLabel);
+      this.hudPauseBtn.setAttribute('title', pauseLabel);
 
-      if (this.sim.feedbackMessage && this.sim.feedbackTimer > 0) {
+      const feedback = this.sim.feedbackMessage;
+      if (feedback && this.sim.feedbackTimer > 0) {
         this.hudCueEl.style.display = 'inline-flex';
-        this.hudCueEl.textContent = this.sim.feedbackMessage;
+        this.hudCueEl.textContent = feedback;
         this.hudCueEl.className = `cue-chip ${this.sim.feedbackKind}`;
       } else {
         this.hudCueEl.style.display = 'none';
@@ -342,7 +426,8 @@ export class GameUI {
   }
 
   private renderOverlayIfChanged(): void {
-    const key = `${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}`;
+    const lang = getLanguage();
+    const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}`;
     if (key === this.lastOverlayKey) return;
     this.lastOverlayKey = key;
 
@@ -354,7 +439,7 @@ export class GameUI {
 
     this.overlayLayer.className = 'active';
 
-    // Compact visual 10-recipe 餐牌 modal
+    // Compact visual 10-recipe Menu modal
     if (this.menuOpen) {
       const rows = RECIPE_LIST.map(
         (r) => `
@@ -362,10 +447,10 @@ export class GameUI {
           ${iconFor(r.id)}
           <div class="menu-row-body">
             <div class="menu-row-head">
-              <span>${r.index}. ${r.name}</span>
+              <span>${r.index}. ${getRecipeName(r.id)}</span>
               <span class="menu-price">$${r.price}</span>
             </div>
-            <div class="menu-steps">${r.stepSummary}</div>
+            <div class="menu-steps">${getRecipeStepSummary(r.id)}</div>
           </div>
         </div>
       `
@@ -373,11 +458,15 @@ export class GameUI {
 
       this.overlayLayer.innerHTML = `
         <div class="sticker-card menu-card">
-          <h2 class="modal-title">${SVG.menu} 茶記餐牌 (10款)</h2>
+          <div class="modal-head-row">
+            <h2 class="modal-title">${SVG.menu} ${t('menu.title')}</h2>
+            ${this.renderLangToggleBtn('btn-menu-lang')}
+          </div>
           <div class="menu-grid">${rows}</div>
-          <button class="btn-cartoon mint" id="btn-close-menu" type="button">收起餐牌</button>
+          <button class="btn-cartoon mint" id="btn-close-menu" type="button">${t('menu.close')}</button>
         </div>
       `;
+      this.bindLangToggle('btn-menu-lang');
       document.getElementById('btn-close-menu')?.addEventListener('click', () => {
         this.audio.playSfx('ui_click');
         this.menuOpen = false;
@@ -393,32 +482,36 @@ export class GameUI {
     if (this.helpOpen) {
       this.overlayLayer.innerHTML = `
         <div class="sticker-card">
-          <h2 class="modal-title">點玩？</h2>
+          <div class="modal-head-row">
+            <h2 class="modal-title">${t('help.title')}</h2>
+            ${this.renderLangToggleBtn('btn-help-lang')}
+          </div>
           <div class="help-list">
             <div class="help-item">
-              <span class="help-tag ctrl">操控</span>
-              <span>WASD走動 ・ <b>E</b> 互動 ・ <b>1/2</b> 揀冷熱 ・ <b>C</b> 餐牌</span>
+              <span class="help-tag ctrl">${t('help.ctrlTag')}</span>
+              <span>${t('help.ctrlBody')}</span>
             </div>
             <div class="help-item">
-              <span class="help-tag dine">${SVG.dine} 堂食</span>
-              <span>落單 → 依步驟煮餐 → 上菜 → <b>執枱</b></span>
+              <span class="help-tag dine">${SVG.dine} ${t('help.dineTag')}</span>
+              <span>${t('help.dineBody')}</span>
             </div>
             <div class="help-item">
-              <span class="help-tag checkout">${SVG.register} 出口收銀</span>
-              <span>堂食/多人食完排隊，行去出口按 <b>E 埋單</b>先收錢</span>
+              <span class="help-tag checkout">${SVG.register} ${t('help.checkoutTag')}</span>
+              <span>${t('help.checkoutBody')}</span>
             </div>
             <div class="help-item">
-              <span class="help-tag takeaway">${SVG.bag} 外賣</span>
-              <span>外賣落單 → 打包枱 → 取餐交餐即收錢</span>
+              <span class="help-tag takeaway">${SVG.bag} ${t('help.takeawayTag')}</span>
+              <span>${t('help.takeawayBody')}</span>
             </div>
             <div class="help-item">
-              <span class="help-tag group">${SVG.group} 多人</span>
-              <span>2 款餐上齊 → 出口收銀埋單一次</span>
+              <span class="help-tag group">${SVG.group} ${t('help.groupTag')}</span>
+              <span>${t('help.groupBody')}</span>
             </div>
           </div>
-          <button class="btn-cartoon mint" id="btn-close-help" type="button">明晒</button>
+          <button class="btn-cartoon mint" id="btn-close-help" type="button">${t('help.close')}</button>
         </div>
       `;
+      this.bindLangToggle('btn-help-lang');
       document.getElementById('btn-close-help')?.addEventListener('click', () => {
         this.audio.playSfx('ui_click');
         this.helpOpen = false;
@@ -434,14 +527,18 @@ export class GameUI {
     if (this.sim.screen === 'title') {
       this.overlayLayer.innerHTML = `
         <div class="sticker-card title-card">
-          <div class="title-badge">落雨茶記</div>
+          <div class="title-top-row">
+            ${this.renderLangToggleBtn('btn-title-lang')}
+          </div>
+          <div class="title-badge">${t('game.title')}</div>
           <div class="cta-row">
-            <button class="btn-cartoon" id="btn-start" type="button">開舖</button>
-            <button class="btn-cartoon secondary" id="btn-title-menu" type="button">餐牌</button>
-            <button class="btn-help-circle" id="btn-title-help" type="button" aria-label="玩法說明">?</button>
+            <button class="btn-cartoon" id="btn-start" type="button">${t('title.start')}</button>
+            <button class="btn-cartoon secondary" id="btn-title-menu" type="button">${t('title.menu')}</button>
+            <button class="btn-help-circle" id="btn-title-help" type="button" aria-label="${t('title.helpAria')}" title="${t('title.helpAria')}">?</button>
           </div>
         </div>
       `;
+      this.bindLangToggle('btn-title-lang');
       document.getElementById('btn-start')?.addEventListener('click', () => {
         this.helpOpen = false;
         this.menuOpen = false;
@@ -465,13 +562,17 @@ export class GameUI {
     if (this.sim.screen === 'paused') {
       this.overlayLayer.innerHTML = `
         <div class="sticker-card title-card">
-          <h2 class="modal-title">暫停</h2>
+          <div class="modal-head-row">
+            <h2 class="modal-title">${t('pause.title')}</h2>
+            ${this.renderLangToggleBtn('btn-pause-lang')}
+          </div>
           <div class="cta-row">
-            <button class="btn-cartoon" id="btn-resume" type="button">繼續</button>
-            <button class="btn-cartoon secondary" id="btn-restart" type="button">重玩</button>
+            <button class="btn-cartoon" id="btn-resume" type="button">${t('pause.resume')}</button>
+            <button class="btn-cartoon secondary" id="btn-restart" type="button">${t('pause.restart')}</button>
           </div>
         </div>
       `;
+      this.bindLangToggle('btn-pause-lang');
       document.getElementById('btn-resume')?.addEventListener('click', () => {
         this.audio.playSfx('ui_click');
         this.sim.resume();
@@ -491,22 +592,25 @@ export class GameUI {
 
       this.overlayLayer.innerHTML = `
         <div class="sticker-card">
-          <h2 class="modal-title">第 ${this.sim.night} 晚結算</h2>
+          <div class="modal-head-row">
+            <h2 class="modal-title">${t('summary.title', { n: this.sim.night })}</h2>
+            ${this.renderLangToggleBtn('btn-summary-lang')}
+          </div>
           <div class="stats-grid">
             <div class="stat-sticker">
-              <div class="k">${SVG.receipt} 訂單</div>
+              <div class="k">${SVG.receipt} ${t('summary.orders')}</div>
               <div class="v">${this.sim.nightStats.served}</div>
             </div>
             <div class="stat-sticker">
-              <div class="k">${SVG.person} 流失</div>
+              <div class="k">${SVG.person} ${t('summary.lost')}</div>
               <div class="v">${this.sim.nightStats.lost}</div>
             </div>
             <div class="stat-sticker">
-              <div class="k">${SVG.coin} 今晚</div>
+              <div class="k">${SVG.coin} ${t('summary.tonight')}</div>
               <div class="v">$${this.sim.nightStats.revenue}</div>
             </div>
             <div class="stat-sticker">
-              <div class="k">${SVG.coin} 現金</div>
+              <div class="k">${SVG.coin} ${t('summary.cash')}</div>
               <div class="v">$${this.sim.cash}</div>
             </div>
           </div>
@@ -514,30 +618,31 @@ export class GameUI {
           <div class="shop-grid">
             <div class="upg-card ${fastOwned ? 'owned' : ''}">
               <div>
-                <div class="upg-name">快手爐頭</div>
-                <div class="upg-sub">製作快 38%</div>
+                <div class="upg-name">${t('upg.fastPrep.name')}</div>
+                <div class="upg-sub">${t('upg.fastPrep.sub')}</div>
               </div>
               <button class="upg-btn" id="btn-upg-fast" type="button" ${canBuyFast ? '' : 'disabled'}>
-                ${fastOwned ? '已升級 ✓' : `$${UPGRADE_COST.fastPrep}`}
+                ${fastOwned ? t('upg.owned') : `$${UPGRADE_COST.fastPrep}`}
               </button>
             </div>
             <div class="upg-card ${tableOwned ? 'owned' : ''}">
               <div>
-                <div class="upg-name">加開 5 號枱</div>
-                <div class="upg-sub">多 1 張卡位</div>
+                <div class="upg-name">${t('upg.extraTable.name')}</div>
+                <div class="upg-sub">${t('upg.extraTable.sub')}</div>
               </div>
               <button class="upg-btn" id="btn-upg-table" type="button" ${canBuyTable ? '' : 'disabled'}>
-                ${tableOwned ? '已升級 ✓' : `$${UPGRADE_COST.extraTable}`}
+                ${tableOwned ? t('upg.owned') : `$${UPGRADE_COST.extraTable}`}
               </button>
             </div>
           </div>
 
           <button class="btn-cartoon mint" id="btn-next-night" type="button">
-            第 ${nextNight} 晚 →
+            ${t('summary.nextNight', { n: nextNight })}
           </button>
         </div>
       `;
 
+      this.bindLangToggle('btn-summary-lang');
       document.getElementById('btn-upg-fast')?.addEventListener('click', () => {
         this.sim.buyUpgrade('fastPrep');
       });
@@ -554,30 +659,34 @@ export class GameUI {
       const reachedGoal = this.sim.totalOrders >= ORDER_GOAL;
       this.overlayLayer.innerHTML = `
         <div class="sticker-card">
+          <div class="title-top-row">
+            ${this.renderLangToggleBtn('btn-gameover-lang')}
+          </div>
           <div class="title-badge" style="font-size:28px;margin-bottom:14px;">
-            ${reachedGoal ? '大旺市！' : '營業完結'}
+            ${reachedGoal ? t('gameover.win') : t('gameover.done')}
           </div>
           <div class="stats-grid">
             <div class="stat-sticker">
-              <div class="k">${SVG.receipt} 目標</div>
+              <div class="k">${SVG.receipt} ${t('gameover.goal')}</div>
               <div class="v">${this.sim.totalOrders}/${ORDER_GOAL}</div>
             </div>
             <div class="stat-sticker">
-              <div class="k">${SVG.coin} 總額</div>
+              <div class="k">${SVG.coin} ${t('gameover.revenue')}</div>
               <div class="v">$${this.sim.totalRevenue}</div>
             </div>
             <div class="stat-sticker">
-              <div class="k">${SVG.person} 流失</div>
+              <div class="k">${SVG.person} ${t('gameover.lost')}</div>
               <div class="v">${this.sim.totalLost}</div>
             </div>
             <div class="stat-sticker">
-              <div class="k">${SVG.coin} 現金</div>
+              <div class="k">${SVG.coin} ${t('gameover.cash')}</div>
               <div class="v">$${this.sim.cash}</div>
             </div>
           </div>
-          <button class="btn-cartoon" id="btn-replay" type="button">再玩一次</button>
+          <button class="btn-cartoon" id="btn-replay" type="button">${t('gameover.replay')}</button>
         </div>
       `;
+      this.bindLangToggle('btn-gameover-lang');
       document.getElementById('btn-replay')?.addEventListener('click', () => {
         this.sim.startNewGame();
       });
@@ -619,15 +728,17 @@ export class GameUI {
       const pt = this.projectToScreen(st.pos.x, 1.82, st.pos.z, camera, width, height);
       if (st.status === 'idle') {
         parts.push(
-          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(`st_${sid}`)}<span>${STATION_LABELS[sid]}</span></div></div>`
+          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(`st_${sid}`)}<span>${getStationLabel(sid)}</span></div></div>`
         );
       } else if (st.status === 'cooking') {
+        const activeLabel = this.sim.getStationActiveLabel(st);
         parts.push(
-          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${st.activeLabel} ${Math.round(st.progress * 100)}%</span></div>${this.meterHtml(st.progress, '#ffd24c')}</div>`
+          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${activeLabel} ${Math.round(st.progress * 100)}%</span></div>${this.meterHtml(st.progress, '#ffd24c')}</div>`
         );
       } else {
+        const activeLabel = this.sim.getStationActiveLabel(st);
         parts.push(
-          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>✓ ${st.activeLabel}</span></div></div>`
+          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>✓ ${activeLabel}</span></div></div>`
         );
       }
     }
@@ -641,7 +752,7 @@ export class GameUI {
         const reg = this.sim.counters.exit_register;
         const pt = this.projectToScreen(reg.pos.x, 1.72, reg.pos.z, camera, width, height);
         parts.push(
-          `<div class="sticker-tag counter-exit" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.register}<span>出口收銀</span></div></div>`
+          `<div class="sticker-tag counter-exit" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.register}<span>${getCounterLabel('exit_register')}</span></div></div>`
         );
       }
     }
@@ -651,7 +762,7 @@ export class GameUI {
         const c = this.sim.counters.cashier;
         const pt = this.projectToScreen(c.pos.x, 1.72, c.pos.z, camera, width, height);
         parts.push(
-          `<div class="sticker-tag counter-cashier" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>外賣落單</span></div></div>`
+          `<div class="sticker-tag counter-cashier" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>${getCounterLabel('cashier')}</span></div></div>`
         );
       }
     }
@@ -659,7 +770,7 @@ export class GameUI {
       const p = this.sim.counters.packing;
       const pt = this.projectToScreen(p.pos.x, 1.72, p.pos.z, camera, width, height);
       parts.push(
-        `<div class="sticker-tag counter-packing" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>打包枱</span></div></div>`
+        `<div class="sticker-tag counter-packing" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>${getCounterLabel('packing')}</span></div></div>`
       );
     }
     {
@@ -670,7 +781,7 @@ export class GameUI {
         const pk = this.sim.counters.pickup;
         const pt = this.projectToScreen(pk.pos.x, 1.72, pk.pos.z, camera, width, height);
         parts.push(
-          `<div class="sticker-tag counter-pickup" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>外賣取餐</span></div></div>`
+          `<div class="sticker-tag counter-pickup" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>${getCounterLabel('pickup')}</span></div></div>`
         );
       }
     }
@@ -678,7 +789,7 @@ export class GameUI {
       const d = this.sim.counters.discard;
       const pt = this.projectToScreen(d.pos.x, 1.35, d.pos.z, camera, width, height);
       parts.push(
-        `<div class="sticker-tag discard" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.trash}<span>棄置</span></div></div>`
+        `<div class="sticker-tag discard" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.trash}<span>${t('badge.discard')}</span></div></div>`
       );
     }
 
@@ -690,7 +801,7 @@ export class GameUI {
       if (table.dirty && (!c || c.status === 'leaving_happy' || c.status === 'leaving_angry')) {
         const pt = this.projectToScreen(table.pos.x, 1.65, table.pos.z, camera, width, height);
         parts.push(
-          `<div class="sticker-tag ticket-dirty" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.broom}<span>執枱</span></div></div>`
+          `<div class="sticker-tag ticket-dirty" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.broom}<span>${t('badge.clearTable')}</span></div></div>`
         );
         continue;
       }
@@ -704,17 +815,17 @@ export class GameUI {
 
       if (c.status === 'waiting_order') {
         parts.push(
-          `<div class="sticker-tag ticket-dine" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.dine}<span>落單</span></div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-dine" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.dine}<span>${t('badge.order')}</span></div>${this.meterHtml(ratio, col)}</div>`
         );
       } else if (c.status === 'ordered') {
         const tipHtml = ratio >= 0.38 ? `<span class="tip-badge">+$5</span>` : '';
         const focusCls = focused?.key === `table_${table.id}` ? ' ticket-focused' : '';
         parts.push(
-          `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${RECIPES[c.recipe].short}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${getRecipeShort(c.recipe)}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
         );
       } else if (c.status === 'eating') {
         parts.push(
-          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>😋 食緊</span></div>`
+          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>${t('badge.eating')}</span></div>`
         );
       }
     }
@@ -730,7 +841,7 @@ export class GameUI {
 
         if (g.status === 'waiting_order') {
           parts.push(
-            `<div class="sticker-tag ticket-group" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.group}<span>多人落單</span></div>${this.meterHtml(ratio, col)}</div>`
+            `<div class="sticker-tag ticket-group" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.group}<span>${t('badge.groupOrder')}</span></div>${this.meterHtml(ratio, col)}</div>`
           );
         } else if (g.status === 'ordered') {
           const c0 = g.delivered[0] ? 'chk-chip done' : 'chk-chip';
@@ -739,11 +850,11 @@ export class GameUI {
           const m1 = g.delivered[1] ? '✓' : '○';
           const focusCls = focused?.key.startsWith('group_') ? ' ticket-focused' : '';
           parts.push(
-            `<div class="sticker-tag ticket-group clickable-ticket${focusCls}" data-select-order="${g.delivered[0] ? 'group_1' : 'group_0'}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${RECIPES[g.items[0]].short}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${RECIPES[g.items[1]].short}</span></div>${this.meterHtml(ratio, col)}</div>`
+            `<div class="sticker-tag ticket-group clickable-ticket${focusCls}" data-select-order="${g.delivered[0] ? 'group_1' : 'group_0'}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${getRecipeShort(g.items[0])}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${getRecipeShort(g.items[1])}</span></div>${this.meterHtml(ratio, col)}</div>`
           );
         } else if (g.status === 'eating') {
           parts.push(
-            `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>😋 食緊</span></div>`
+            `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>${t('badge.eating')}</span></div>`
           );
         }
       }
@@ -758,7 +869,7 @@ export class GameUI {
       const tipHtml = bill.tip > 0 ? `<span class="tip-badge">★</span>` : '';
       const orderIdx = bill.queueSlot + 1;
       parts.push(
-        `<div class="sticker-tag ticket-checkout" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.register}<span class="ticket-num">排${orderIdx}</span><span>$${bill.totalPay}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
+        `<div class="sticker-tag ticket-checkout" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.register}<span class="ticket-num">${t('badge.queuePos', { n: orderIdx })}</span><span>$${bill.totalPay}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
       );
     }
 
@@ -771,18 +882,18 @@ export class GameUI {
 
       if (tw.status === 'waiting_order') {
         parts.push(
-          `<div class="sticker-tag ticket-takeaway" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>外賣落單</span></div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-takeaway" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>${t('badge.takeawayOrder')}</span></div>${this.meterHtml(ratio, col)}</div>`
         );
       } else if (tw.status === 'walking_pickup' || tw.status === 'waiting_pickup') {
         const code = `#${String(tw.orderNumber ?? 0).padStart(2, '0')}`;
         const focusCls = focused?.key === `tw_${tw.id}` ? ' ticket-focused' : '';
         parts.push(
-          `<div class="sticker-tag ticket-takeaway clickable-ticket${focusCls}" data-select-order="tw_${tw.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row"><span class="ticket-num">${code}</span>${iconFor(tw.recipe)}<span>${RECIPES[tw.recipe].short}</span></div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-takeaway clickable-ticket${focusCls}" data-select-order="tw_${tw.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row"><span class="ticket-num">${code}</span>${iconFor(tw.recipe)}<span>${getRecipeShort(tw.recipe)}</span></div>${this.meterHtml(ratio, col)}</div>`
         );
       }
     }
 
-    // 7. Contextual sticker choices when standing at a shared station with 2+ options (e.g. cup: 熱奶茶 vs 凍奶茶)
+    // 7. Contextual sticker choices when standing at a shared station with 2+ options (e.g. cup: Hot vs Iced Tea)
     let showingChoices = false;
     if (nearest?.kind === 'station' && nearest.stationId) {
       const st = this.sim.stations[nearest.stationId];
@@ -806,15 +917,13 @@ export class GameUI {
     // 8. Nearest interactable action chip
     if (nearest && !showingChoices) {
       const ipt = this.projectToScreen(nearest.worldX, nearest.worldY + 0.22, nearest.worldZ, camera, width, height);
-      const chip = nearest.actionChip;
-      if (chip.startsWith('E ')) {
-        const verb = chip.slice(2);
+      if (nearest.hasKeycap) {
         parts.push(
-          `<div class="action-chip" style="left:${ipt.x}px;top:${ipt.y}px;"><span class="keycap">E</span><span>${verb}</span></div>`
+          `<div class="action-chip" style="left:${ipt.x}px;top:${ipt.y}px;"><span class="keycap">E</span><span>${nearest.actionText}</span></div>`
         );
       } else {
         parts.push(
-          `<div class="action-chip" style="left:${ipt.x}px;top:${ipt.y}px;background:#fff7e6;"><span>${chip}</span></div>`
+          `<div class="action-chip" style="left:${ipt.x}px;top:${ipt.y}px;background:#fff7e6;"><span>${nearest.actionText}</span></div>`
         );
       }
     }
@@ -823,8 +932,9 @@ export class GameUI {
     for (const pop of this.sim.popups) {
       const alpha = Math.max(0, 1 - pop.age / pop.duration);
       const ppt = this.projectToScreen(pop.worldX, pop.worldY + 0.55, pop.worldZ, camera, width, height);
+      const popText = pop.textSpec ? formatLocalized(pop.textSpec) : pop.text;
       parts.push(
-        `<div class="float-popup" style="left:${ppt.x}px;top:${ppt.y}px;color:${pop.color};opacity:${alpha.toFixed(2)};">${pop.text}</div>`
+        `<div class="float-popup" style="left:${ppt.x}px;top:${ppt.y}px;color:${pop.color};opacity:${alpha.toFixed(2)};">${popText}</div>`
       );
     }
 

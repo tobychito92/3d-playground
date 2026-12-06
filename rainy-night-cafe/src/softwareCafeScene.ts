@@ -9,6 +9,7 @@ import {
   STATION_BLUEPRINTS,
   STATION_IDS,
 } from './layout';
+import { drawMenuSignCanvas, drawNeonSignCanvas } from './i18n';
 import { GameSimulation } from './simulation';
 import { CafeRenderer, HeldItem, KitchenStationId, RendererMode } from './types';
 
@@ -1421,27 +1422,16 @@ export class SoftwareCafeScene implements CafeRenderer {
     drawTri(p0.sx, p0.sy, 0, 0, p2.sx, p2.sy, w, h, p3.sx, p3.sy, 0, h);
   }
 
+  public refreshLocalizedSigns(): void {
+    drawMenuSignCanvas(this.menuSignCanvas);
+    drawNeonSignCanvas(this.neonSignCanvas);
+  }
+
   private createMenuSignCanvas(): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 192;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#153a31';
-    ctx.fillRect(0, 0, 512, 192);
-    ctx.strokeStyle = '#e5b34b';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(10, 10, 492, 172);
-
-    ctx.fillStyle = '#ffe9b8';
-    ctx.font = 'bold 40px "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('落 雨 茶 記', 256, 60);
-
-    ctx.fillStyle = '#ffd166';
-    ctx.font = 'bold 21px "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.fillText('菠蘿包$18・菠蘿油$25・奶茶$20・餐蛋麵$38', 256, 110);
-    ctx.fillStyle = '#a8e6cf';
-    ctx.fillText('西多$32・公司治$36・魚蛋$28・堂食出口埋單', 256, 152);
+    drawMenuSignCanvas(c);
     return c;
   }
 
@@ -1449,26 +1439,7 @@ export class SoftwareCafeScene implements CafeRenderer {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 256;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#120c1a';
-    ctx.fillRect(0, 0, 512, 256);
-
-    ctx.strokeStyle = '#ff4b9a';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(16, 16, 480, 224);
-
-    ctx.strokeStyle = '#3ef2e5';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(28, 28, 456, 200);
-
-    ctx.fillStyle = '#ff7ab8';
-    ctx.font = 'bold 74px "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('茶 記', 256, 128);
-
-    ctx.fillStyle = '#6cf7ec';
-    ctx.font = 'bold 34px "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.fillText('堂食 ・ 外賣 ・ 奶茶', 256, 194);
+    drawNeonSignCanvas(c);
     return c;
   }
 }
