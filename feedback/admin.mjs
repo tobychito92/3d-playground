@@ -1,7 +1,8 @@
+import {config} from './config.mjs';
 import {connect,rpc,el,stamp} from './client.mjs';
 const q=id=>document.getElementById(id);
 const note=s=>{q('message').textContent=s;};
-let client,factor,before=null,busy=false;
+let client,factor,before=null,busy=false,captcha='',widget;
 function clear(){
  for(const k of ['dashboard','mfa','logout']) q(k).hidden=true;
  for(const k of ['stats','daily','queue','enroll']) q(k).replaceChildren();
@@ -57,8 +58,10 @@ async function run(action){
 q('login').addEventListener('submit',event=>{
  event.preventDefault();
  void run(async()=>{
+   if(config.captchaSiteKey && !captcha){note('請先完成驗證。');return;}
    const email=q('email').value.trim(),password=q('password').value;q('password').value='';
-   const res=await client.auth.signInWithPassword({email,password});
+   const res=await client.auth.signInWithPassword({email,password,options:{captchaToken:captcha||undefined}});
+   captcha=''; if(widget!==undefined) window.turnstile.reset(widget);
    if(res.error){note('登入唔成功。');return;}
    if(!await rpc(client,'arcade_is_owner',{})){await logout('冇管理權限。');return;}
    q('signin').hidden=true;q('logout').hidden=false;
@@ -91,5 +94,9 @@ q('verify').addEventListener('submit',event=>{
 q('logout').addEventListener('click',()=>void run(()=>logout()));
 q('filter').addEventListener('change',()=>void run(()=>load()));
 q('more').addEventListener('click',()=>void run(()=>load(true)));
-try{client=await connect();if(client){q('signin').hidden=false;note('');}else note('管理頁未連接資料庫。');}
+try{client=await connect();if(client){q('signin').hidden=false;note('');
+ if(config.captchaSiteKey){const script=el('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+ script.onload=()=>window.turnstile.ready(()=>{widget=window.turnstile.render(q('admin-captcha'),{sitekey:config.captchaSiteKey,callback:value=>{captcha=value;},'expired-callback':()=>{captcha='';}});});
+ document.head.append(script);}
+}else note('管理頁未連接資料庫。');}
 catch{note('管理頁暫時未能載入。');}
