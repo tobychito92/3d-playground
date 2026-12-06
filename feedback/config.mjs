@@ -1,2 +1,2 @@
-// Fill only with a project's public URL and publishable key. Never use a secret or service_role key.
-export const config = { url: '', publishableKey: '', captchaSiteKey: '' };
+// Public client values only. Player writes stay disabled until CAPTCHA is configured.
+export const config = { url: 'https://lnggjsuvvsrfmyysysrk.supabase.co', publishableKey: 'sb_publishable_WFJ7l2kHPGd9KfPIssXc9A_JN3JbFTg', captchaSiteKey: '' };
