@@ -1,0 +1,53 @@
+const memStorage = new Map<string, string>();
+
+export function updateTouchControls(isPlaying: boolean): void {
+  try {
+    if (isPlaying) {
+      window.pillowfort?.gamepad?.setControls({
+        dpad: 'wasd',
+        a: { label: '互動', key: 'E' },
+      });
+    } else {
+      window.pillowfort?.gamepad?.setControls(null);
+    }
+  } catch {
+    // Ignore when running outside platform iframe
+  }
+}
+
+export async function loadSetting(key: string): Promise<string | null> {
+  try {
+    if (window.pillowfort?.storage?.get) {
+      return await Promise.race([
+        window.pillowfort.storage.get(key),
+        new Promise<null>((res) => setTimeout(() => res(null), 300)),
+      ]);
+    }
+  } catch {
+    // Fall through
+  }
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return memStorage.get(key) ?? null;
+  }
+}
+
+export async function saveSetting(key: string, value: string): Promise<void> {
+  try {
+    if (window.pillowfort?.storage?.set) {
+      await Promise.race([
+        window.pillowfort.storage.set(key, value),
+        new Promise<void>((res) => setTimeout(res, 300)),
+      ]);
+      return;
+    }
+  } catch {
+    // Fall through
+  }
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    memStorage.set(key, value);
+  }
+}

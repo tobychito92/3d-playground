@@ -1,0 +1,317 @@
+import * as THREE from 'three';
+import { AudioManager } from './audio';
+import { CafeScene } from './cafeScene';
+import { STATION_IDS } from './layout';
+import { updateTouchControls } from './platform';
+import { GameSimulation } from './simulation';
+import { SoftwareCafeScene } from './softwareCafeScene';
+import { CafeRenderer, KitchenStationId } from './types';
+import { GameUI } from './ui';
+
+function replaceCanvasElement(oldCanvas: HTMLCanvasElement): HTMLCanvasElement {
+  const fresh = document.createElement('canvas');
+  fresh.id = oldCanvas.id;
+  fresh.className = oldCanvas.className;
+  fresh.style.cssText = oldCanvas.style.cssText;
+  oldCanvas.replaceWith(fresh);
+  return fresh;
+}
+
+function createCafeRenderer(initialCanvas: HTMLCanvasElement, sim: GameSimulation): {
+  canvas: HTMLCanvasElement;
+  renderer: CafeRenderer;
+} {
+  let canvas = initialCanvas;
+  const forceSoftware =
+    Boolean((window as unknown as { __FORCE_SOFTWARE_3D__?: boolean }).__FORCE_SOFTWARE_3D__) ||
+    new URLSearchParams(window.location.search).get('software3d') === '1';
+
+  if (forceSoftware) {
+    return {
+      canvas,
+      renderer: new SoftwareCafeScene(canvas, sim),
+    };
+  }
+
+  try {
+    return {
+      canvas,
+      renderer: new CafeScene(canvas, sim),
+    };
+  } catch (err) {
+    console.warn('WebGL 3D unavailable, falling back to Canvas 2D software 3D:', err);
+    canvas = replaceCanvasElement(canvas);
+    return {
+      canvas,
+      renderer: new SoftwareCafeScene(canvas, sim),
+    };
+  }
+}
+
+function bootstrap(): void {
+  const initialCanvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+  const audio = new AudioManager();
+
+  let ui: GameUI | null = null;
+  let syncWindowGameState = () => {};
+  let syncUI = () => {};
+
+  const sim = new GameSimulation(audio, (s) => {
+    updateTouchControls(s.screen === 'playing');
+    syncWindowGameState();
+    syncUI();
+  });
+
+  const { canvas, renderer: cafeRenderer } = createCafeRenderer(initialCanvas, sim);
+  ui = new GameUI(sim, audio);
+
+  const getViewportSize = () => {
+    const parent = canvas.parentElement;
+    const w = (parent ? parent.clientWidth : window.innerWidth) || 1280;
+    const h = (parent ? parent.clientHeight : window.innerHeight) || 720;
+    return { w, h };
+  };
+
+  syncUI = () => {
+    if (!ui) return;
+    const { w, h } = getViewportSize();
+    ui.update(cafeRenderer.camera, w, h);
+  };
+
+  const keys = new Set<string>();
+  let interactQueued = false;
+  let queuedOptionIndex: number | undefined = undefined;
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const code = e.code;
+    const key = e.key.toLowerCase();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
+      e.preventDefault();
+    }
+    audio.unlock();
+
+    if (!e.repeat) {
+      if (code === 'KeyE' || key === 'e') {
+        interactQueued = true;
+        queuedOptionIndex = undefined;
+      } else if (code === 'Digit1' || key === '1') {
+        interactQueued = true;
+        queuedOptionIndex = 0;
+      } else if (code === 'Digit2' || key === '2') {
+        interactQueued = true;
+        queuedOptionIndex = 1;
+      } else if (code === 'Tab') {
+        sim.cycleSelectedOrder();
+      } else if (code === 'KeyC' || key === 'c') {
+        ui?.toggleMenu();
+      } else if (code === 'Escape' || code === 'KeyP') {
+        sim.togglePause();
+      } else if (code === 'KeyM') {
+        audio.toggleMute();
+      }
+    }
+    keys.add(code);
+  };
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    keys.delete(e.code);
+  };
+
+  const onResize = () => {
+    cafeRenderer.resize();
+    syncUI();
+  };
+
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('resize', onResize);
+  if (cafeRenderer.mode === 'webgl') {
+    canvas.addEventListener('webglcontextlost', onContextLost);
+  }
+
+  const readMoveInput = (): { x: number; z: number } => {
+    let sx = 0;
+    let sy = 0;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) sy += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) sy -= 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) sx -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) sx += 1;
+
+    try {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const pad of pads) {
+        if (!pad) continue;
+        if (Math.abs(pad.axes[0] ?? 0) > 0.2) sx += pad.axes[0];
+        if (Math.abs(pad.axes[1] ?? 0) > 0.2) sy -= pad.axes[1];
+        if (pad.buttons[0]?.pressed) interactQueued = true;
+      }
+    } catch {
+      // Ignore gamepad errors
+    }
+
+    if (Math.abs(sx) < 0.05 && Math.abs(sy) < 0.05) {
+      return { x: 0, z: 0 };
+    }
+
+    const basis = cafeRenderer.getCameraBasisXZ();
+    return {
+      x: basis.right.x * sx + basis.forward.x * sy,
+      z: basis.right.y * sx + basis.forward.y * sy,
+    };
+  };
+
+  syncWindowGameState = () => {
+    const nearest = sim.getNearestInteractable();
+    const held = sim.player.heldItem;
+    const heldDishStr = held
+      ? held.kind === 'bag'
+        ? `bag_${held.recipe}`
+        : held.kind === 'dish'
+          ? held.recipe
+          : `prep_${held.item}`
+      : null;
+
+    const stationsSummary = {} as Record<
+      KitchenStationId,
+      { status: 'idle' | 'cooking' | 'ready'; progress: number; activeLabel: string }
+    >;
+    for (const sid of STATION_IDS) {
+      const st = sim.stations[sid];
+      stationsSummary[sid] = {
+        status: st.status,
+        progress: Number(st.progress.toFixed(2)),
+        activeLabel: st.activeLabel,
+      };
+    }
+
+    window.game = {
+      state: {
+        screen: sim.screen,
+        score: sim.totalRevenue,
+        lives: sim.night,
+        night: sim.night,
+        timer: Number(sim.nightTimer.toFixed(2)),
+        clearing: sim.clearing,
+        cash: sim.cash,
+        heldDish: heldDishStr,
+        heldItem: held ? { ...held } : null,
+        totalOrders: sim.totalOrders,
+        nightOrders: sim.nightStats.served,
+        nightLost: sim.nightStats.lost,
+        upgrades: { ...sim.upgrades },
+        activeCustomers: sim.getActiveCustomerCount(),
+        queuedArrivals: sim.queuedArrivals,
+        dirtyTables: sim.getDirtyTableCount(),
+        checkoutQueue: sim.checkoutQueue.map((b) => ({
+          id: b.id,
+          sourceKind: b.sourceKind,
+          sourceLabel: b.sourceLabel,
+          status: b.status,
+          basePrice: b.basePrice,
+          tip: b.tip,
+          totalPay: b.totalPay,
+          paid: b.paid,
+          queueSlot: b.queueSlot,
+        })),
+        takeawayOrders: sim.takeawayCustomers.map((tw) => ({
+          id: tw.id,
+          orderNumber: tw.orderNumber,
+          status: tw.status,
+          recipe: tw.recipe,
+        })),
+        groupOrder: sim.groupTable.group
+          ? {
+              status: sim.groupTable.group.status,
+              items: [...sim.groupTable.group.items] as [typeof sim.groupTable.group.items[0], typeof sim.groupTable.group.items[1]],
+              delivered: [...sim.groupTable.group.delivered] as [boolean, boolean],
+            }
+          : null,
+        dineInOrders: sim.tables
+          .filter((t) => t.customer !== null)
+          .map((t) => ({
+            tableId: t.id,
+            status: t.customer!.status,
+            recipe: t.customer!.recipe,
+          })),
+        stations: stationsSummary,
+        player: {
+          x: Number(sim.player.x.toFixed(2)),
+          z: Number(sim.player.z.toFixed(2)),
+          yaw: Number(sim.player.yaw.toFixed(2)),
+        },
+        nearestTarget: nearest ? nearest.id : null,
+        nearestAction: nearest ? nearest.actionChip : null,
+        rendererMode: cafeRenderer.mode,
+        walkableMetrics: sim.getWalkableMetrics(),
+      },
+      sim: (seconds: number) => {
+        const fixedDt = 1 / 60;
+        const steps = Math.max(1, Math.round(seconds / fixedDt));
+        for (let i = 0; i < steps; i++) {
+          sim.step(fixedDt, { x: 0, z: 0 });
+        }
+        syncWindowGameState();
+        syncUI();
+      },
+      pause: () => sim.pause(),
+      resume: () => sim.resume(),
+      moveTo: (x: number, z: number) => {
+        const res = sim.resolveCollisions(x, z);
+        sim.player.x = res.x;
+        sim.player.z = res.z;
+        syncWindowGameState();
+        syncUI();
+      },
+      interact: (optionIndex?: number) => {
+        sim.interact(optionIndex);
+        syncWindowGameState();
+        syncUI();
+      },
+      toggleMenu: () => {
+        ui?.toggleMenu();
+      },
+    };
+  };
+
+  syncWindowGameState();
+  updateTouchControls(false);
+  cafeRenderer.resize();
+  cafeRenderer.render(0);
+  syncUI();
+
+  void cafeRenderer.loadAssets().catch((err) => {
+    console.warn('Asset loading error:', err);
+  });
+
+  const timer = new THREE.Timer();
+  const loop = (now: number) => {
+    timer.update(now);
+    const dt = Math.min(0.05, timer.getDelta());
+
+    if (interactQueued) {
+      interactQueued = false;
+      const optIdx = queuedOptionIndex;
+      queuedOptionIndex = undefined;
+      sim.interact(optIdx);
+    }
+
+    const move = readMoveInput();
+    sim.step(dt, move);
+    cafeRenderer.render(dt);
+    syncUI();
+    syncWindowGameState();
+    requestAnimationFrame(loop);
+  };
+
+  requestAnimationFrame(loop);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap, { once: true });
+} else {
+  bootstrap();
+}

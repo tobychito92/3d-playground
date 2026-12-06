@@ -1,0 +1,833 @@
+import * as THREE from 'three';
+import { AudioManager } from './audio';
+import { STATION_IDS } from './layout';
+import {
+  getHeldLabel,
+  getStationOptions,
+  RECIPE_LIST,
+  RECIPES,
+  STATION_LABELS,
+} from './recipes';
+import { GameSimulation, ORDER_GOAL, UPGRADE_COST } from './simulation';
+import { KitchenStationId } from './types';
+
+// Consistent thick-ink cartoon SVG pictograms (visibly distinct Takeaway Bag vs Exit Cash Register)
+const SVG: Record<string, string> = {
+  clock: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.4"/><path d="M12 7v5l3.5 2" fill="none" stroke="#1e1b18" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  coin: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#ffd24c" stroke="#1e1b18" stroke-width="2.4"/><text x="12" y="16" text-anchor="middle" font-size="12" font-weight="900" fill="#1e1b18">$</text></svg>`,
+  receipt: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2.5-2-2.5 2-2.5-2L8 21l-2-2V3z" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.3" stroke-linejoin="round"/><path d="M9 8h6M9 12h6M9 15.5h4" stroke="#1e1b18" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  menu: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="#ffd24c" stroke="#1e1b18" stroke-width="2.2"/><path d="M8 9h8M8 12.5h8M8 16h5" stroke="#1e1b18" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  tray: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18l-1.5 3.5h-15L3 16z" fill="#d4dae2" stroke="#1e1b18" stroke-width="2.2" stroke-linejoin="round"/><path d="M6 16a6 6 0 0 1 12 0" fill="#ffd24c" stroke="#1e1b18" stroke-width="2.2"/></svg>`,
+  soundOn: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h4l5-4v13l-5-4H4v-5z" fill="#ffd24c" stroke="#1e1b18" stroke-width="2.3" stroke-linejoin="round"/><path d="M16.5 8.5a4.5 4.5 0 0 1 0 7M19 6a8 8 0 0 1 0 12" fill="none" stroke="#1e1b18" stroke-width="2.3" stroke-linecap="round"/></svg>`,
+  soundOff: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h4l5-4v13l-5-4H4v-5z" fill="#d6d0c4" stroke="#1e1b18" stroke-width="2.3" stroke-linejoin="round"/><path d="M16.5 9l4.5 6M21 9l-4.5 6" stroke="#e03e36" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  pause: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.5" height="14" rx="1.5" fill="#1e1b18"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.5" fill="#1e1b18"/></svg>`,
+  play: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7V5z" fill="#1e1b18" stroke="#1e1b18" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+
+  // Distinct Takeaway Bag vs Exit Cash Register pictograms
+  bag: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="13.5" rx="2.5" fill="#d49d5e" stroke="#1e1b18" stroke-width="2.2"/><rect x="5" y="12" width="14" height="3.5" fill="#e03e36" stroke="#1e1b18" stroke-width="1.6"/><path d="M9 7a3 3 0 0 1 6 0" fill="none" stroke="#1e1b18" stroke-width="2.2"/></svg>`,
+  register: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="10" width="17" height="10" rx="2.2" fill="#3da87e" stroke="#1e1b18" stroke-width="2.2"/><rect x="6" y="4.5" width="10" height="5.5" rx="1.2" fill="#ffd24c" stroke="#1e1b18" stroke-width="2"/><path d="M3.5 15.5h17" stroke="#1e1b18" stroke-width="2"/><circle cx="12" cy="17.8" r="1.2" fill="#fff7e6"/><text x="11" y="9" text-anchor="middle" font-size="5.8" font-weight="900" fill="#1e1b18">$</text></svg>`,
+
+  dine: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.2"/><circle cx="12" cy="12" r="4.5" fill="#ffd24c" stroke="#1e1b18" stroke-width="1.8"/></svg>`,
+  group: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3.2" fill="#ff9ed2" stroke="#1e1b18" stroke-width="2"/><circle cx="15.5" cy="8.5" r="3.2" fill="#8ad8ff" stroke="#1e1b18" stroke-width="2"/><path d="M3.5 19a5 5 0 0 1 10 0M10.5 19a5 5 0 0 1 10 0" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  broom: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4l-6 9" stroke="#1e1b18" stroke-width="2.5" stroke-linecap="round"/><path d="M6 13l8 4-3 4-7-3.5L6 13z" fill="#ffd24c" stroke="#1e1b18" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
+  trash: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z" fill="#e03e36" stroke="#1e1b18" stroke-width="2.2" stroke-linejoin="round"/><path d="M4.5 7h15M9.5 4h5" stroke="#1e1b18" stroke-width="2.3" stroke-linecap="round"/></svg>`,
+  person: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.2"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+
+  // 10 Distinct Recipe Icons
+  pineapple_bun: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="14" rx="9" ry="6.2" fill="#e8a138" stroke="#1e1b18" stroke-width="2.2"/><path d="M6.5 11.5l3.5 2 4-2 3.5 2M8 9.5l4 2 4-2" fill="none" stroke="#8a4b10" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  pineapple_butter: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="14" rx="9" ry="6" fill="#e8a138" stroke="#1e1b18" stroke-width="2.2"/><rect x="4.5" y="12.5" width="15" height="3.6" rx="1" fill="#ffe44d" stroke="#1e1b18" stroke-width="1.8"/><path d="M7 10l3 1.5 3-1.5 3 1.5" fill="none" stroke="#8a4b10" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  hot_milk_tea: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h10l-1.1 10.5a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8L5.5 8z" fill="#c97936" stroke="#1e1b18" stroke-width="2.2"/><path d="M15.5 10.5h2.4a2 2 0 0 1 0 4H15" fill="none" stroke="#1e1b18" stroke-width="2.1"/><path d="M8.5 5.2c0-1.2 1.2-1.2 1.2-2.4M12 5.2c0-1.2 1.2-1.2 1.2-2.4" fill="none" stroke="#e03e36" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  iced_milk_tea: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6h11l-1.3 14.5H7.8L6.5 6z" fill="#d99552" stroke="#1e1b18" stroke-width="2.2" stroke-linejoin="round"/><rect x="8.5" y="8" width="3.5" height="3.5" rx="0.6" fill="#d8f4ff" stroke="#1e1b18" stroke-width="1.4"/><rect x="12.5" y="10.5" width="3.2" height="3.2" rx="0.6" fill="#d8f4ff" stroke="#1e1b18" stroke-width="1.4"/><path d="M14.5 2.5L12.5 8" stroke="#2d8cd6" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  iced_lemon_tea: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6h11l-1.3 14.5H7.8L6.5 6z" fill="#b84b18" stroke="#1e1b18" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.8" fill="#ffe44d" stroke="#1e1b18" stroke-width="1.6"/><rect x="8.5" y="7.5" width="3.2" height="3.2" rx="0.5" fill="#d8f4ff" stroke="#1e1b18" stroke-width="1.3"/><path d="M14.5 2.5L13 7.5" stroke="#3da87e" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  yuenyeung: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 7.5h10l-1.1 11a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8L5.5 7.5z" fill="#6b3e26" stroke="#1e1b18" stroke-width="2.2"/><path d="M10.5 7.5h5l-1 11a2 2 0 0 1-2 1.8h-2V7.5z" fill="#c97936"/><path d="M15.5 10.5h2.4a2 2 0 0 1 0 4H15" fill="none" stroke="#1e1b18" stroke-width="2.1"/><ellipse cx="10.5" cy="7.5" rx="5" ry="1.8" fill="#fff0d4" stroke="#1e1b18" stroke-width="1.6"/></svg>`,
+  luncheon_noodles: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z" fill="#e03e36" stroke="#1e1b18" stroke-width="2.2"/><ellipse cx="12" cy="12" rx="8.5" ry="3.2" fill="#ffe180" stroke="#1e1b18" stroke-width="2"/><rect x="6.5" y="9.2" width="5" height="3.2" rx="0.8" fill="#ff7d7d" stroke="#1e1b18" stroke-width="1.4"/><circle cx="15" cy="11" r="2.6" fill="#ffffff" stroke="#1e1b18" stroke-width="1.3"/><circle cx="15" cy="11" r="1.2" fill="#ffb703"/></svg>`,
+  french_toast: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2.5" fill="#e69b2e" stroke="#1e1b18" stroke-width="2.2"/><path d="M6 12c2 2 4-1 6 1s4-1 6 1" fill="none" stroke="#994b00" stroke-width="2" stroke-linecap="round"/><rect x="9.5" y="9" width="5" height="4" rx="0.8" fill="#ffe44d" stroke="#1e1b18" stroke-width="1.6"/></svg>`,
+  club_sandwich: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="4,18 12,5 20,18" fill="#f3c677" stroke="#1e1b18" stroke-width="2.2" stroke-linejoin="round"/><path d="M6.5 14.5h11" stroke="#4caf50" stroke-width="2.2"/><path d="M7.5 12.2h9" stroke="#ff7d7d" stroke-width="2"/><circle cx="12" cy="4.5" r="1.4" fill="#e03e36" stroke="#1e1b18" stroke-width="1.2"/></svg>`,
+  curry_fishballs: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L20 4" stroke="#7a4b20" stroke-width="2.4" stroke-linecap="round"/><circle cx="9.5" cy="14.5" r="3" fill="#f2a900" stroke="#1e1b18" stroke-width="1.8"/><circle cx="13.2" cy="10.8" r="3" fill="#e68a00" stroke="#1e1b18" stroke-width="1.8"/><circle cx="16.8" cy="7.2" r="2.8" fill="#f2a900" stroke="#1e1b18" stroke-width="1.8"/></svg>`,
+
+  // Intermediates & Station Icons
+  brewed_tea: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9h10v8a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4V9z" fill="#b86b2e" stroke="#1e1b18" stroke-width="2.1"/><path d="M16 11h3l-1.5 3.5H16" fill="none" stroke="#1e1b18" stroke-width="2"/><path d="M8 6h6v3H8z" fill="#d4dae2" stroke="#1e1b18" stroke-width="1.8"/></svg>`,
+  cold_milk_tea_base: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6h11l-1.3 14.5H7.8L6.5 6z" fill="#d99552" stroke="#1e1b18" stroke-width="2.2"/></svg>`,
+  lemon_tea_base: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6h11l-1.3 14.5H7.8L6.5 6z" fill="#b84b18" stroke="#1e1b18" stroke-width="2.2"/><circle cx="12" cy="14" r="3.4" fill="#ffe44d" stroke="#1e1b18" stroke-width="1.5"/></svg>`,
+  tea_with_coffee: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="6.5" fill="#59321c" stroke="#1e1b18" stroke-width="2.1"/><path d="M12 6.5a6.5 6.5 0 0 1 0 13" fill="#c97936"/></svg>`,
+  boiled_noodles: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10c2-3 5 3 7 0s5 3 7 0M5 14c2-3 5 3 7 0s5 3 7 0M5 18c2-3 5 3 7 0s5 3 7 0" fill="none" stroke="#f5c84c" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  noodle_bowl: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.2"/><ellipse cx="12" cy="12" rx="8.5" ry="3" fill="#ffe180" stroke="#1e1b18" stroke-width="1.8"/></svg>`,
+  egg_bread: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="7" width="15" height="11" rx="2.5" fill="#ffe46b" stroke="#1e1b18" stroke-width="2.1"/></svg>`,
+  fried_toast: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="7" width="15" height="11" rx="2.5" fill="#d98a26" stroke="#1e1b18" stroke-width="2.1"/></svg>`,
+  toasted_bread: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a4 4 0 0 1 14 0v10H5V9z" fill="#d4964a" stroke="#1e1b18" stroke-width="2.1"/></svg>`,
+  assembled_sandwich: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="11" rx="2" fill="#f3c677" stroke="#1e1b18" stroke-width="2.1"/><path d="M4 11h16" stroke="#4caf50" stroke-width="2.2"/><path d="M4 14h16" stroke="#ff7d7d" stroke-width="2"/></svg>`,
+  simmered_fishballs: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="14" r="3.2" fill="#f2a900" stroke="#1e1b18" stroke-width="1.8"/><circle cx="15" cy="14" r="3.2" fill="#e68a00" stroke="#1e1b18" stroke-width="1.8"/><circle cx="12" cy="9.5" r="3.2" fill="#f2a900" stroke="#1e1b18" stroke-width="1.8"/></svg>`,
+
+  // Station icons
+  st_bakery: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="14" rx="8.5" ry="5.5" fill="#e8a138" stroke="#1e1b18" stroke-width="2.1"/></svg>`,
+  st_kettle: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9h10v8a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4V9z" fill="#c97936" stroke="#1e1b18" stroke-width="2.1"/><path d="M16 11h3l-1.5 3.5H16" fill="none" stroke="#1e1b18" stroke-width="2"/></svg>`,
+  st_espresso: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5" fill="#4a4e58" stroke="#1e1b18" stroke-width="2.1"/><rect x="7" y="13" width="6" height="5" fill="#6b3e26" stroke="#1e1b18" stroke-width="1.5"/></svg>`,
+  st_cup: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h10l-1.2 12H7.2L6 7z" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.1"/><path d="M16 10h2.5a2 2 0 0 1 0 4H15.5" fill="none" stroke="#1e1b18" stroke-width="2"/></svg>`,
+  st_ice: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5" width="15" height="14" rx="2.5" fill="#9be2ff" stroke="#1e1b18" stroke-width="2.1"/><path d="M12 7.5v9M7.5 12h9" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>`,
+  st_stove: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10h15v6a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4v-6z" fill="#d4dae2" stroke="#1e1b18" stroke-width="2.1"/><path d="M8 6.5c0-1.5 1.5-1.5 1.5-3M14 6.5c0-1.5 1.5-1.5 1.5-3" fill="none" stroke="#ff6b57" stroke-width="2" stroke-linecap="round"/></svg>`,
+  st_griddle: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="9" rx="2" fill="#525866" stroke="#1e1b18" stroke-width="2.1"/><circle cx="10" cy="13.5" r="2.2" fill="#ffffff"/><circle cx="10" cy="13.5" r="1" fill="#ffb703"/></svg>`,
+  st_curry: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10h15v6a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4v-6z" fill="#e68a00" stroke="#1e1b18" stroke-width="2.1"/><circle cx="10" cy="10" r="2" fill="#ffd24c"/><circle cx="14.5" cy="10" r="2" fill="#ffd24c"/></svg>`,
+  st_prep: `<svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="11" rx="2.5" fill="#d49d5e" stroke="#1e1b18" stroke-width="2.1"/><path d="M7 15l8-6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+};
+
+function iconFor(key: string): string {
+  return SVG[key] ?? SVG.dine;
+}
+
+export class GameUI {
+  private sim: GameSimulation;
+  private audio: AudioManager;
+  private hudLayer: HTMLElement;
+  private overlayLayer: HTMLElement;
+  private worldLayer: HTMLElement;
+
+  private helpOpen = false;
+  private menuOpen = false;
+  private lastOverlayKey = '';
+  private lastMuted = false;
+
+  private hudNightEl!: HTMLElement;
+  private hudTimerPill!: HTMLElement;
+  private hudTimerEl!: HTMLElement;
+  private hudCashEl!: HTMLElement;
+  private hudOrdersEl!: HTMLElement;
+  private hudCheckoutEl!: HTMLElement;
+  private hudCheckoutValEl!: HTMLElement;
+  private hudQueueEl!: HTMLElement;
+  private hudQueueValEl!: HTMLElement;
+  private hudHeldPill!: HTMLElement;
+  private hudHeldEl!: HTMLElement;
+  private hudNextStepEl!: HTMLElement;
+  private hudMuteBtn!: HTMLButtonElement;
+  private hudPauseBtn!: HTMLButtonElement;
+  private hudHelpBtn!: HTMLButtonElement;
+  private hudMenuBtn!: HTMLButtonElement;
+  private hudCueEl!: HTMLElement;
+
+  private projVec = new THREE.Vector3();
+
+  constructor(sim: GameSimulation, audio: AudioManager) {
+    this.sim = sim;
+    this.audio = audio;
+    this.hudLayer = document.getElementById('hud-layer')!;
+    this.overlayLayer = document.getElementById('overlay-layer')!;
+    this.worldLayer = document.getElementById('world-layer')!;
+    this.buildHudDom();
+    this.bindWorldDelegation();
+  }
+
+  public toggleMenu(): void {
+    this.audio.unlock();
+    this.audio.playSfx('ui_click');
+    this.helpOpen = false;
+    this.menuOpen = !this.menuOpen;
+    if (this.menuOpen && this.sim.screen === 'playing') {
+      this.sim.pause();
+    } else if (!this.menuOpen && this.sim.screen === 'paused') {
+      this.sim.resume();
+    }
+    this.renderOverlayIfChanged();
+  }
+
+  private bindWorldDelegation(): void {
+    this.worldLayer.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+
+      const choiceBtn = target.closest('[data-station-choice]') as HTMLElement | null;
+      if (choiceBtn) {
+        const station = choiceBtn.dataset.stationId as KitchenStationId;
+        const idx = Number(choiceBtn.dataset.stationChoice);
+        this.audio.unlock();
+        this.audio.playSfx('ui_click');
+        this.sim.chooseStationOption(station, idx);
+        return;
+      }
+
+      const ticketEl = target.closest('[data-select-order]') as HTMLElement | null;
+      if (ticketEl && ticketEl.dataset.selectOrder) {
+        this.audio.unlock();
+        this.audio.playSfx('ui_click');
+        this.sim.selectOrder(ticketEl.dataset.selectOrder);
+      }
+    });
+  }
+
+  private buildHudDom(): void {
+    this.hudLayer.innerHTML = `
+      <div class="hud-top-stack">
+        <div class="hud-top">
+          <div class="hud-group">
+            <div class="hud-pill night-pill" aria-label="營業晚數">
+              <span id="hud-night">第1晚</span>
+            </div>
+            <div class="hud-pill" id="hud-timer-pill" aria-label="時間">
+              ${SVG.clock}<span id="hud-timer">02:25</span>
+            </div>
+            <div class="hud-pill cash-pill" aria-label="現金">
+              ${SVG.coin}<span id="hud-cash">$0</span>
+            </div>
+            <div class="hud-pill" aria-label="訂單進度">
+              ${SVG.receipt}<span id="hud-orders">0/${ORDER_GOAL}</span>
+            </div>
+            <div class="hud-pill checkout-pill" id="hud-checkout" style="display:none;" aria-label="出口收銀排隊">
+              ${SVG.register}<span id="hud-checkout-val">×0</span>
+            </div>
+            <div class="hud-pill queue-pill" id="hud-queue" style="display:none;" aria-label="門外等位">
+              ${SVG.person}<span id="hud-queue-val">×0</span>
+            </div>
+          </div>
+          <div class="hud-group">
+            <button class="icon-btn menu-btn" id="btn-hud-menu" type="button" aria-label="餐牌">${SVG.menu}<span>餐牌</span></button>
+            <button class="icon-btn" id="btn-hud-help" type="button" aria-label="玩法說明">?</button>
+            <button class="icon-btn" id="btn-mute" type="button" aria-label="聲效">${SVG.soundOn}</button>
+            <button class="icon-btn" id="btn-pause" type="button" aria-label="暫停">${SVG.pause}</button>
+          </div>
+        </div>
+        <div class="hud-center-cues">
+          <div class="cue-chip" id="hud-cue" style="display:none;"></div>
+        </div>
+      </div>
+      <div class="hud-bottom-center">
+        <div class="hud-bottom-row">
+          <div class="tray-pill" id="hud-held-pill" aria-label="手上食物">
+            ${SVG.tray}<span id="hud-held">空手</span>
+          </div>
+          <div class="next-step-pill" id="hud-next-step" style="display:none;"></div>
+        </div>
+      </div>
+    `;
+
+    this.hudNightEl = document.getElementById('hud-night')!;
+    this.hudTimerPill = document.getElementById('hud-timer-pill')!;
+    this.hudTimerEl = document.getElementById('hud-timer')!;
+    this.hudCashEl = document.getElementById('hud-cash')!;
+    this.hudOrdersEl = document.getElementById('hud-orders')!;
+    this.hudCheckoutEl = document.getElementById('hud-checkout')!;
+    this.hudCheckoutValEl = document.getElementById('hud-checkout-val')!;
+    this.hudQueueEl = document.getElementById('hud-queue')!;
+    this.hudQueueValEl = document.getElementById('hud-queue-val')!;
+    this.hudHeldPill = document.getElementById('hud-held-pill')!;
+    this.hudHeldEl = document.getElementById('hud-held')!;
+    this.hudNextStepEl = document.getElementById('hud-next-step')!;
+    this.hudMuteBtn = document.getElementById('btn-mute') as HTMLButtonElement;
+    this.hudPauseBtn = document.getElementById('btn-pause') as HTMLButtonElement;
+    this.hudHelpBtn = document.getElementById('btn-hud-help') as HTMLButtonElement;
+    this.hudMenuBtn = document.getElementById('btn-hud-menu') as HTMLButtonElement;
+    this.hudCueEl = document.getElementById('hud-cue')!;
+
+    this.hudMuteBtn.addEventListener('click', () => {
+      this.audio.unlock();
+      const muted = this.audio.toggleMute();
+      this.audio.playSfx('ui_click');
+      this.syncMuteIcon(muted);
+    });
+
+    this.hudPauseBtn.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playSfx('ui_click');
+      this.helpOpen = false;
+      this.menuOpen = false;
+      this.sim.togglePause();
+    });
+
+    this.hudHelpBtn.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playSfx('ui_click');
+      this.menuOpen = false;
+      this.helpOpen = !this.helpOpen;
+      if (this.helpOpen && this.sim.screen === 'playing') {
+        this.sim.pause();
+      } else if (!this.helpOpen && this.sim.screen === 'paused') {
+        this.sim.resume();
+      }
+      this.renderOverlayIfChanged();
+    });
+
+    this.hudMenuBtn.addEventListener('click', () => {
+      this.toggleMenu();
+    });
+  }
+
+  private syncMuteIcon(muted: boolean): void {
+    this.hudMuteBtn.innerHTML = muted ? SVG.soundOff : SVG.soundOn;
+    this.hudMuteBtn.setAttribute('aria-label', muted ? '靜音中' : '聲效');
+    this.hudMuteBtn.className = muted ? 'icon-btn muted' : 'icon-btn';
+  }
+
+  public update(camera: THREE.Camera, width: number, height: number): void {
+    const isPlaying = this.sim.screen === 'playing';
+    this.hudLayer.style.display = isPlaying ? 'flex' : 'none';
+    this.worldLayer.style.display = isPlaying ? 'block' : 'none';
+
+    if (this.sim.screen !== 'title') {
+      this.hudNightEl.textContent = `第${this.sim.night}晚`;
+      if (this.sim.clearing) {
+        this.hudTimerEl.textContent = '清場';
+        this.hudTimerPill.className = 'hud-pill rush-pill';
+      } else {
+        const secs = Math.ceil(this.sim.nightTimer);
+        const mm = Math.floor(secs / 60).toString().padStart(2, '0');
+        const ss = (secs % 60).toString().padStart(2, '0');
+        this.hudTimerEl.textContent = `${mm}:${ss}`;
+        this.hudTimerPill.className = secs <= 20 ? 'hud-pill rush-pill' : 'hud-pill';
+      }
+      this.hudCashEl.textContent = `$${this.sim.cash}`;
+      this.hudOrdersEl.textContent = `${this.sim.totalOrders}/${ORDER_GOAL}`;
+
+      const checkoutCount = this.sim.getWaitingCheckoutCount();
+      if (checkoutCount > 0 && isPlaying) {
+        this.hudCheckoutEl.style.display = 'inline-flex';
+        this.hudCheckoutValEl.textContent = `×${checkoutCount}`;
+      } else {
+        this.hudCheckoutEl.style.display = 'none';
+      }
+
+      if (this.sim.queuedArrivals > 0 && isPlaying) {
+        this.hudQueueEl.style.display = 'inline-flex';
+        this.hudQueueValEl.textContent = `×${this.sim.queuedArrivals}`;
+      } else {
+        this.hudQueueEl.style.display = 'none';
+      }
+
+      const held = this.sim.player.heldItem;
+      if (held) {
+        this.hudHeldPill.className = 'tray-pill holding';
+        if (held.kind === 'bag') {
+          this.hudHeldEl.innerHTML = `${SVG.bag} ${getHeldLabel(held)}`;
+        } else if (held.kind === 'dish') {
+          this.hudHeldEl.innerHTML = `${iconFor(held.recipe)} ${RECIPES[held.recipe].short}`;
+        } else {
+          this.hudHeldEl.innerHTML = `${iconFor(held.item)} ${getHeldLabel(held)}`;
+        }
+      } else {
+        this.hudHeldPill.className = 'tray-pill';
+        this.hudHeldEl.textContent = '空手';
+      }
+
+      // Compact next-step indicator
+      const nextHint = this.sim.getNextStepBanner();
+      if (nextHint && isPlaying) {
+        this.hudNextStepEl.style.display = 'inline-flex';
+        const verbStr = nextHint.verb ? ` ${nextHint.verb}` : '';
+        this.hudNextStepEl.innerHTML = `${iconFor(nextHint.iconKey)}<span>${nextHint.recipeShort} → ${nextHint.stationLabel}${verbStr}</span>`;
+      } else {
+        this.hudNextStepEl.style.display = 'none';
+      }
+
+      const muted = this.audio.isMuted();
+      if (muted !== this.lastMuted) {
+        this.lastMuted = muted;
+        this.syncMuteIcon(muted);
+      }
+      this.hudPauseBtn.innerHTML = this.sim.screen === 'paused' ? SVG.play : SVG.pause;
+      this.hudPauseBtn.setAttribute('aria-label', this.sim.screen === 'paused' ? '繼續' : '暫停');
+
+      if (this.sim.feedbackMessage && this.sim.feedbackTimer > 0) {
+        this.hudCueEl.style.display = 'inline-flex';
+        this.hudCueEl.textContent = this.sim.feedbackMessage;
+        this.hudCueEl.className = `cue-chip ${this.sim.feedbackKind}`;
+      } else {
+        this.hudCueEl.style.display = 'none';
+      }
+    }
+
+    this.renderOverlayIfChanged();
+
+    if (isPlaying) {
+      this.renderWorldBadges(camera, width, height);
+    } else {
+      this.worldLayer.innerHTML = '';
+    }
+  }
+
+  private renderOverlayIfChanged(): void {
+    const key = `${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}`;
+    if (key === this.lastOverlayKey) return;
+    this.lastOverlayKey = key;
+
+    if (this.sim.screen === 'playing' && !this.helpOpen && !this.menuOpen) {
+      this.overlayLayer.className = '';
+      this.overlayLayer.innerHTML = '';
+      return;
+    }
+
+    this.overlayLayer.className = 'active';
+
+    // Compact visual 10-recipe 餐牌 modal
+    if (this.menuOpen) {
+      const rows = RECIPE_LIST.map(
+        (r) => `
+        <div class="menu-row">
+          ${iconFor(r.id)}
+          <div class="menu-row-body">
+            <div class="menu-row-head">
+              <span>${r.index}. ${r.name}</span>
+              <span class="menu-price">$${r.price}</span>
+            </div>
+            <div class="menu-steps">${r.stepSummary}</div>
+          </div>
+        </div>
+      `
+      ).join('');
+
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card menu-card">
+          <h2 class="modal-title">${SVG.menu} 茶記餐牌 (10款)</h2>
+          <div class="menu-grid">${rows}</div>
+          <button class="btn-cartoon mint" id="btn-close-menu" type="button">收起餐牌</button>
+        </div>
+      `;
+      document.getElementById('btn-close-menu')?.addEventListener('click', () => {
+        this.audio.playSfx('ui_click');
+        this.menuOpen = false;
+        if (this.sim.screen === 'paused') {
+          this.sim.resume();
+        }
+        this.renderOverlayIfChanged();
+      });
+      return;
+    }
+
+    // Help modal
+    if (this.helpOpen) {
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card">
+          <h2 class="modal-title">點玩？</h2>
+          <div class="help-list">
+            <div class="help-item">
+              <span class="help-tag ctrl">操控</span>
+              <span>WASD走動 ・ <b>E</b> 互動 ・ <b>1/2</b> 揀冷熱 ・ <b>C</b> 餐牌</span>
+            </div>
+            <div class="help-item">
+              <span class="help-tag dine">${SVG.dine} 堂食</span>
+              <span>落單 → 依步驟煮餐 → 上菜 → <b>執枱</b></span>
+            </div>
+            <div class="help-item">
+              <span class="help-tag checkout">${SVG.register} 出口收銀</span>
+              <span>堂食/多人食完排隊，行去出口按 <b>E 埋單</b>先收錢</span>
+            </div>
+            <div class="help-item">
+              <span class="help-tag takeaway">${SVG.bag} 外賣</span>
+              <span>外賣落單 → 打包枱 → 取餐交餐即收錢</span>
+            </div>
+            <div class="help-item">
+              <span class="help-tag group">${SVG.group} 多人</span>
+              <span>2 款餐上齊 → 出口收銀埋單一次</span>
+            </div>
+          </div>
+          <button class="btn-cartoon mint" id="btn-close-help" type="button">明晒</button>
+        </div>
+      `;
+      document.getElementById('btn-close-help')?.addEventListener('click', () => {
+        this.audio.playSfx('ui_click');
+        this.helpOpen = false;
+        if (this.sim.screen === 'paused') {
+          this.sim.resume();
+        }
+        this.renderOverlayIfChanged();
+      });
+      return;
+    }
+
+    // Minimal Cartoon Title Screen
+    if (this.sim.screen === 'title') {
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card title-card">
+          <div class="title-badge">落雨茶記</div>
+          <div class="cta-row">
+            <button class="btn-cartoon" id="btn-start" type="button">開舖</button>
+            <button class="btn-cartoon secondary" id="btn-title-menu" type="button">餐牌</button>
+            <button class="btn-help-circle" id="btn-title-help" type="button" aria-label="玩法說明">?</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-start')?.addEventListener('click', () => {
+        this.helpOpen = false;
+        this.menuOpen = false;
+        this.sim.startNewGame();
+      });
+      document.getElementById('btn-title-menu')?.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playSfx('ui_click');
+        this.menuOpen = true;
+        this.renderOverlayIfChanged();
+      });
+      document.getElementById('btn-title-help')?.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playSfx('ui_click');
+        this.helpOpen = true;
+        this.renderOverlayIfChanged();
+      });
+      return;
+    }
+
+    if (this.sim.screen === 'paused') {
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card title-card">
+          <h2 class="modal-title">暫停</h2>
+          <div class="cta-row">
+            <button class="btn-cartoon" id="btn-resume" type="button">繼續</button>
+            <button class="btn-cartoon secondary" id="btn-restart" type="button">重玩</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-resume')?.addEventListener('click', () => {
+        this.audio.playSfx('ui_click');
+        this.sim.resume();
+      });
+      document.getElementById('btn-restart')?.addEventListener('click', () => {
+        this.sim.startNewGame();
+      });
+      return;
+    }
+
+    if (this.sim.screen === 'night_summary') {
+      const fastOwned = this.sim.upgrades.fastPrep;
+      const tableOwned = this.sim.upgrades.extraTable;
+      const canBuyFast = !fastOwned && this.sim.cash >= UPGRADE_COST.fastPrep;
+      const canBuyTable = !tableOwned && this.sim.cash >= UPGRADE_COST.extraTable;
+      const nextNight = this.sim.night + 1;
+
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card">
+          <h2 class="modal-title">第 ${this.sim.night} 晚結算</h2>
+          <div class="stats-grid">
+            <div class="stat-sticker">
+              <div class="k">${SVG.receipt} 訂單</div>
+              <div class="v">${this.sim.nightStats.served}</div>
+            </div>
+            <div class="stat-sticker">
+              <div class="k">${SVG.person} 流失</div>
+              <div class="v">${this.sim.nightStats.lost}</div>
+            </div>
+            <div class="stat-sticker">
+              <div class="k">${SVG.coin} 今晚</div>
+              <div class="v">$${this.sim.nightStats.revenue}</div>
+            </div>
+            <div class="stat-sticker">
+              <div class="k">${SVG.coin} 現金</div>
+              <div class="v">$${this.sim.cash}</div>
+            </div>
+          </div>
+
+          <div class="shop-grid">
+            <div class="upg-card ${fastOwned ? 'owned' : ''}">
+              <div>
+                <div class="upg-name">快手爐頭</div>
+                <div class="upg-sub">製作快 38%</div>
+              </div>
+              <button class="upg-btn" id="btn-upg-fast" type="button" ${canBuyFast ? '' : 'disabled'}>
+                ${fastOwned ? '已升級 ✓' : `$${UPGRADE_COST.fastPrep}`}
+              </button>
+            </div>
+            <div class="upg-card ${tableOwned ? 'owned' : ''}">
+              <div>
+                <div class="upg-name">加開 5 號枱</div>
+                <div class="upg-sub">多 1 張卡位</div>
+              </div>
+              <button class="upg-btn" id="btn-upg-table" type="button" ${canBuyTable ? '' : 'disabled'}>
+                ${tableOwned ? '已升級 ✓' : `$${UPGRADE_COST.extraTable}`}
+              </button>
+            </div>
+          </div>
+
+          <button class="btn-cartoon mint" id="btn-next-night" type="button">
+            第 ${nextNight} 晚 →
+          </button>
+        </div>
+      `;
+
+      document.getElementById('btn-upg-fast')?.addEventListener('click', () => {
+        this.sim.buyUpgrade('fastPrep');
+      });
+      document.getElementById('btn-upg-table')?.addEventListener('click', () => {
+        this.sim.buyUpgrade('extraTable');
+      });
+      document.getElementById('btn-next-night')?.addEventListener('click', () => {
+        this.sim.startNextNight();
+      });
+      return;
+    }
+
+    if (this.sim.screen === 'gameover') {
+      const reachedGoal = this.sim.totalOrders >= ORDER_GOAL;
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card">
+          <div class="title-badge" style="font-size:28px;margin-bottom:14px;">
+            ${reachedGoal ? '大旺市！' : '營業完結'}
+          </div>
+          <div class="stats-grid">
+            <div class="stat-sticker">
+              <div class="k">${SVG.receipt} 目標</div>
+              <div class="v">${this.sim.totalOrders}/${ORDER_GOAL}</div>
+            </div>
+            <div class="stat-sticker">
+              <div class="k">${SVG.coin} 總額</div>
+              <div class="v">$${this.sim.totalRevenue}</div>
+            </div>
+            <div class="stat-sticker">
+              <div class="k">${SVG.person} 流失</div>
+              <div class="v">${this.sim.totalLost}</div>
+            </div>
+            <div class="stat-sticker">
+              <div class="k">${SVG.coin} 現金</div>
+              <div class="v">$${this.sim.cash}</div>
+            </div>
+          </div>
+          <button class="btn-cartoon" id="btn-replay" type="button">再玩一次</button>
+        </div>
+      `;
+      document.getElementById('btn-replay')?.addEventListener('click', () => {
+        this.sim.startNewGame();
+      });
+    }
+  }
+
+  private projectToScreen(
+    wx: number,
+    wy: number,
+    wz: number,
+    camera: THREE.Camera,
+    width: number,
+    height: number
+  ): { x: number; y: number } {
+    this.projVec.set(wx, wy, wz).project(camera);
+    return {
+      x: (this.projVec.x * 0.5 + 0.5) * width,
+      y: (-this.projVec.y * 0.5 + 0.5) * height,
+    };
+  }
+
+  private meterHtml(ratio: number, color: string): string {
+    const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+    return `<div class="meter-bar"><div class="meter-fill" style="width:${pct}%;background:${color};"></div></div>`;
+  }
+
+  private patienceColor(ratio: number): string {
+    return ratio > 0.55 ? '#58db82' : ratio > 0.28 ? '#ffd24c' : '#ff5e52';
+  }
+
+  private renderWorldBadges(camera: THREE.Camera, width: number, height: number): void {
+    const parts: string[] = [];
+    const nearest = this.sim.getNearestInteractable();
+    const focused = this.sim.getFocusedRecipe();
+
+    // 1. All 9 Kitchen stations
+    for (const sid of STATION_IDS) {
+      const st = this.sim.stations[sid];
+      const pt = this.projectToScreen(st.pos.x, 1.82, st.pos.z, camera, width, height);
+      if (st.status === 'idle') {
+        parts.push(
+          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(`st_${sid}`)}<span>${STATION_LABELS[sid]}</span></div></div>`
+        );
+      } else if (st.status === 'cooking') {
+        parts.push(
+          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${st.activeLabel} ${Math.round(st.progress * 100)}%</span></div>${this.meterHtml(st.progress, '#ffd24c')}</div>`
+        );
+      } else {
+        parts.push(
+          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>✓ ${st.activeLabel}</span></div></div>`
+        );
+      }
+    }
+
+    // 2. Service counters: Exit Cash Register, Takeaway Cashier, Packing, Pickup, Discard
+    {
+      const hasCheckoutAtSlot0 = this.sim.checkoutQueue.some(
+        (b) => (b.status === 'waiting_checkout' || b.status === 'walking_checkout') && b.queueSlot === 0
+      );
+      if (!hasCheckoutAtSlot0) {
+        const reg = this.sim.counters.exit_register;
+        const pt = this.projectToScreen(reg.pos.x, 1.72, reg.pos.z, camera, width, height);
+        parts.push(
+          `<div class="sticker-tag counter-exit" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.register}<span>出口收銀</span></div></div>`
+        );
+      }
+    }
+    {
+      const cashierHasWaiter = this.sim.takeawayCustomers.some((tw) => tw.status === 'waiting_order');
+      if (!cashierHasWaiter) {
+        const c = this.sim.counters.cashier;
+        const pt = this.projectToScreen(c.pos.x, 1.72, c.pos.z, camera, width, height);
+        parts.push(
+          `<div class="sticker-tag counter-cashier" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>外賣落單</span></div></div>`
+        );
+      }
+    }
+    {
+      const p = this.sim.counters.packing;
+      const pt = this.projectToScreen(p.pos.x, 1.72, p.pos.z, camera, width, height);
+      parts.push(
+        `<div class="sticker-tag counter-packing" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>打包枱</span></div></div>`
+      );
+    }
+    {
+      const pickupHasWaiter = this.sim.takeawayCustomers.some(
+        (tw) => tw.status === 'waiting_pickup' || tw.status === 'walking_pickup'
+      );
+      if (!pickupHasWaiter) {
+        const pk = this.sim.counters.pickup;
+        const pt = this.projectToScreen(pk.pos.x, 1.72, pk.pos.z, camera, width, height);
+        parts.push(
+          `<div class="sticker-tag counter-pickup" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>外賣取餐</span></div></div>`
+        );
+      }
+    }
+    {
+      const d = this.sim.counters.discard;
+      const pt = this.projectToScreen(d.pos.x, 1.35, d.pos.z, camera, width, height);
+      parts.push(
+        `<div class="sticker-tag discard" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.trash}<span>棄置</span></div></div>`
+      );
+    }
+
+    // 3. Dine-in tables
+    for (const table of this.sim.tables) {
+      if (!table.unlocked) continue;
+      const c = table.customer;
+
+      if (table.dirty && (!c || c.status === 'leaving_happy' || c.status === 'leaving_angry')) {
+        const pt = this.projectToScreen(table.pos.x, 1.65, table.pos.z, camera, width, height);
+        parts.push(
+          `<div class="sticker-tag ticket-dirty" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.broom}<span>執枱</span></div></div>`
+        );
+        continue;
+      }
+
+      if (!c) continue;
+      if (c.status === 'entering' || c.status === 'leaving_happy' || c.status === 'leaving_angry') continue;
+
+      const pt = this.projectToScreen(table.seatPos.x, 1.9, table.seatPos.z, camera, width, height);
+      const ratio = Math.max(0, Math.min(1, c.patience / Math.max(0.01, c.maxPatience)));
+      const col = this.patienceColor(ratio);
+
+      if (c.status === 'waiting_order') {
+        parts.push(
+          `<div class="sticker-tag ticket-dine" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.dine}<span>落單</span></div>${this.meterHtml(ratio, col)}</div>`
+        );
+      } else if (c.status === 'ordered') {
+        const tipHtml = ratio >= 0.38 ? `<span class="tip-badge">+$5</span>` : '';
+        const focusCls = focused?.key === `table_${table.id}` ? ' ticket-focused' : '';
+        parts.push(
+          `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${RECIPES[c.recipe].short}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
+        );
+      } else if (c.status === 'eating') {
+        parts.push(
+          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>😋 食緊</span></div>`
+        );
+      }
+    }
+
+    // 4. Group table floating ticket with 2-item separate checkmarks
+    {
+      const gt = this.sim.groupTable;
+      const g = gt.group;
+      if (g && g.status !== 'entering' && g.status !== 'leaving_happy' && g.status !== 'leaving_angry') {
+        const pt = this.projectToScreen(gt.pos.x, 2.0, gt.seatPos.z, camera, width, height);
+        const ratio = Math.max(0, Math.min(1, g.patience / Math.max(0.01, g.maxPatience)));
+        const col = this.patienceColor(ratio);
+
+        if (g.status === 'waiting_order') {
+          parts.push(
+            `<div class="sticker-tag ticket-group" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.group}<span>多人落單</span></div>${this.meterHtml(ratio, col)}</div>`
+          );
+        } else if (g.status === 'ordered') {
+          const c0 = g.delivered[0] ? 'chk-chip done' : 'chk-chip';
+          const c1 = g.delivered[1] ? 'chk-chip done' : 'chk-chip';
+          const m0 = g.delivered[0] ? '✓' : '○';
+          const m1 = g.delivered[1] ? '✓' : '○';
+          const focusCls = focused?.key.startsWith('group_') ? ' ticket-focused' : '';
+          parts.push(
+            `<div class="sticker-tag ticket-group clickable-ticket${focusCls}" data-select-order="${g.delivered[0] ? 'group_1' : 'group_0'}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${RECIPES[g.items[0]].short}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${RECIPES[g.items[1]].short}</span></div>${this.meterHtml(ratio, col)}</div>`
+          );
+        } else if (g.status === 'eating') {
+          parts.push(
+            `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>😋 食緊</span></div>`
+          );
+        }
+      }
+    }
+
+    // 5. Ordered Exit Checkout Queue bills
+    for (const bill of this.sim.checkoutQueue) {
+      if (bill.status !== 'waiting_checkout' && bill.status !== 'walking_checkout') continue;
+      const pt = this.projectToScreen(bill.pos.x, 2.05, bill.pos.z, camera, width, height);
+      const ratio = Math.max(0, Math.min(1, bill.patience / Math.max(0.01, bill.maxPatience)));
+      const col = this.patienceColor(ratio);
+      const tipHtml = bill.tip > 0 ? `<span class="tip-badge">★</span>` : '';
+      const orderIdx = bill.queueSlot + 1;
+      parts.push(
+        `<div class="sticker-tag ticket-checkout" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.register}<span class="ticket-num">排${orderIdx}</span><span>$${bill.totalPay}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
+      );
+    }
+
+    // 6. Takeaway customers numbered tickets
+    for (const tw of this.sim.takeawayCustomers) {
+      if (tw.status === 'entering_cashier' || tw.status === 'leaving_happy' || tw.status === 'leaving_angry') continue;
+      const pt = this.projectToScreen(tw.pos.x, 2.05, tw.pos.z, camera, width, height);
+      const ratio = Math.max(0, Math.min(1, tw.patience / Math.max(0.01, tw.maxPatience)));
+      const col = this.patienceColor(ratio);
+
+      if (tw.status === 'waiting_order') {
+        parts.push(
+          `<div class="sticker-tag ticket-takeaway" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.bag}<span>外賣落單</span></div>${this.meterHtml(ratio, col)}</div>`
+        );
+      } else if (tw.status === 'walking_pickup' || tw.status === 'waiting_pickup') {
+        const code = `#${String(tw.orderNumber ?? 0).padStart(2, '0')}`;
+        const focusCls = focused?.key === `tw_${tw.id}` ? ' ticket-focused' : '';
+        parts.push(
+          `<div class="sticker-tag ticket-takeaway clickable-ticket${focusCls}" data-select-order="tw_${tw.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row"><span class="ticket-num">${code}</span>${iconFor(tw.recipe)}<span>${RECIPES[tw.recipe].short}</span></div>${this.meterHtml(ratio, col)}</div>`
+        );
+      }
+    }
+
+    // 7. Contextual sticker choices when standing at a shared station with 2+ options (e.g. cup: 熱奶茶 vs 凍奶茶)
+    let showingChoices = false;
+    if (nearest?.kind === 'station' && nearest.stationId) {
+      const st = this.sim.stations[nearest.stationId];
+      if (st.status === 'idle') {
+        const opts = getStationOptions(nearest.stationId, this.sim.player.heldItem);
+        if (opts.length > 1) {
+          showingChoices = true;
+          const prefIdx = this.sim.getPreferredOptionIndex(nearest.stationId, opts);
+          const cpt = this.projectToScreen(st.pos.x, 2.58, st.pos.z, camera, width, height);
+          const buttons = opts
+            .map(
+              (o, idx) =>
+                `<button class="choice-pill ${idx === prefIdx ? 'selected' : ''}" data-station-id="${nearest.stationId}" data-station-choice="${idx}" type="button"><span class="keycap">${idx + 1}</span>${iconFor(o.iconKey)}<span>${o.label}</span></button>`
+            )
+            .join('');
+          parts.push(`<div class="station-choices" style="left:${cpt.x}px;top:${cpt.y}px;">${buttons}</div>`);
+        }
+      }
+    }
+
+    // 8. Nearest interactable action chip
+    if (nearest && !showingChoices) {
+      const ipt = this.projectToScreen(nearest.worldX, nearest.worldY + 0.22, nearest.worldZ, camera, width, height);
+      const chip = nearest.actionChip;
+      if (chip.startsWith('E ')) {
+        const verb = chip.slice(2);
+        parts.push(
+          `<div class="action-chip" style="left:${ipt.x}px;top:${ipt.y}px;"><span class="keycap">E</span><span>${verb}</span></div>`
+        );
+      } else {
+        parts.push(
+          `<div class="action-chip" style="left:${ipt.x}px;top:${ipt.y}px;background:#fff7e6;"><span>${chip}</span></div>`
+        );
+      }
+    }
+
+    // 9. Floating popups
+    for (const pop of this.sim.popups) {
+      const alpha = Math.max(0, 1 - pop.age / pop.duration);
+      const ppt = this.projectToScreen(pop.worldX, pop.worldY + 0.55, pop.worldZ, camera, width, height);
+      parts.push(
+        `<div class="float-popup" style="left:${ppt.x}px;top:${ppt.y}px;color:${pop.color};opacity:${alpha.toFixed(2)};">${pop.text}</div>`
+      );
+    }
+
+    this.worldLayer.innerHTML = parts.join('');
+  }
+}
