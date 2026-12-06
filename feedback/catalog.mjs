@@ -1,0 +1,9 @@
+export const games = Object.freeze({
+  'yokai-movers':['妖怪搬屋公司','../yokai-movers/'],
+  'scrap-kingdom':['垃圾王國：磁鐵大亂鬥','../scrap-kingdom/'],
+  'cloud-post':['雲上郵差','../cloud-post/'],
+  'monster-wash':['怪獸洗衣房','../monster-wash/'],
+  'bubble-squad':['泡泡特攻隊','../bubble-squad/'],
+  'rainy-night-cafe':['港式茶記','../rainy-night-cafe/'],
+  'lantern-bastion':['風雪燈城','https://tobychito92.github.io/lantern-bastion/']
+});
