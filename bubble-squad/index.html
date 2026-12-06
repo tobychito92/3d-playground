@@ -8,9 +8,8 @@
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
   <script type="importmap">
   {"imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
-    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    "three": "../vendor/three/build/three.module.js",
+    "three/addons/": "../vendor/three/examples/jsm/"
   }}
   </script>
   <style>
@@ -1194,8 +1193,8 @@
       .seed-pill { padding: 4px 9px; font-size: 12px; min-height: 36px; }
       .cta-btn { font-size: 18px; padding: 8px 22px; min-height: 44px; }
       .cta-btn.secondary, .cta-btn.help-trigger { min-height: 44px; padding: 7px 14px; font-size: 14px; }
-      .arenas-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0 8px; }
-      .arena-card { padding: 7px 8px; min-height: 86px; border-radius: 14px; gap: 3px; }
+      .arenas-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 8px; }
+      .arena-card { padding: 7px 8px; min-height: 82px; border-radius: 14px; gap: 3px; }
       .arena-card-title { font-size: 12px; }
       .arena-card-sub { display: none; }
       .milestone-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 5px 0 8px; }

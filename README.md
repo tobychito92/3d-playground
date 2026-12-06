@@ -1,3 +1,13 @@
 # 3D Playground · 3D遊樂場
 
 Five playable 3D browser games: 妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
+
+## 2026-12 expansion
+
+- 妖怪搬屋公司: six new jobs (18 total), including a three-floor inn with 32 deliveries.
+- 垃圾王國: three engineering mission chains, including magnetic harbor gates.
+- 雲上郵差: four new flight routes.
+- 怪獸洗衣房: four new shifts.
+- 泡泡特攻隊: four new arenas with different objectives.
+
+The shared browser renderer is Three.js 0.186.1, with its MIT license under `vendor/three/`.

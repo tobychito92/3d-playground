@@ -2,7 +2,7 @@
 @media (pointer:coarse), (hover:none) and (any-pointer:coarse) {
   #ui-layer:not(.hidden) #touch-kit{display:block}
   #touch-kit[hidden]{display:none!important}
-  #ui-layer .hud-right,#ui-layer #btn-cycle,#ui-layer #btn-wheel,#ui-layer #ow-objective-pill,#ui-layer .tut-actions{display:none!important}
+  #ui-layer .hud-right,#ui-layer #btn-cycle,#ui-layer #btn-wheel,#ui-layer #ow-objective-pill,#ui-layer .tut-actions,#ui-layer #contextual-action-pill{display:none!important}
   #ui-layer .armor-pips button{pointer-events:none}
   #ui-layer .hud-top{padding-right:52px;gap:6px;flex-wrap:wrap}
   #ui-layer .hud-center{align-items:flex-start;flex:1 1 120px}

@@ -61,6 +61,10 @@
     if (!isPlaying() || kit.hidden || drawer.open) return;
     const openWorld = game().state.mode === 'open_world';
     for (const b of drawer.querySelectorAll('[data-world]')) b.hidden = !openWorld;
+    const action = drawer.querySelector('[data-context]');
+    const liveAction = byId('contextual-action-pill');
+    action.hidden = !openWorld || !liveAction?.classList.contains('visible');
+    if (!action.hidden) action.textContent = byId('contextual-action-title').textContent;
     const tutorial = byId('tutorial-banner').classList.contains('visible');
     for (const b of drawer.querySelectorAll('[data-tutorial]')) b.hidden = !tutorial;
     releaseAll();

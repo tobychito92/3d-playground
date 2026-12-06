@@ -12,9 +12,8 @@
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
   <script type="importmap">
   {"imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
-    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    "three": "../vendor/three/build/three.module.js",
+    "three/addons/": "../vendor/three/examples/jsm/"
   }}
   </script>
   <style>
@@ -391,9 +390,9 @@
     .route-pill {
       font-family: var(--font-body);
       font-weight: 800;
-      font-size: 12.5px;
-      min-height: 44px;
-      padding: 6px 12px;
+      font-size: 12px;
+      min-height: 40px;
+      padding: 5px 10px;
       border-radius: 12px;
       border: 2.5px solid #c9b597;
       background: #fffdf7;
@@ -401,7 +400,7 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       transition: border-color 0.12s ease, background 0.12s ease;
     }
     .route-pill.selected {
@@ -420,6 +419,10 @@
     .route-tag.unlocked {
       background: #d5f4e6;
       color: #166647;
+    }
+    .route-tag.open {
+      background: #e0efff;
+      color: #1b538a;
     }
 
     .contract-grid {
@@ -472,6 +475,13 @@
       font-weight: 700;
     }
 
+    .contract-tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
     .rule-tag {
       display: inline-block;
       font-size: 10.5px;
@@ -487,6 +497,25 @@
     .rule-fragile_glass { background: #d9f3fc; color: #14637d; }
     .rule-chilled_fruit { background: #d6ecff; color: #1b538a; }
     .rule-express_satchel { background: #ffe0d6; color: #b52b18; }
+    .rule-living_plants { background: #dbf5d8; color: #1e662b; }
+    .rule-fragile_clocks { background: #fff0c8; color: #8c5206; }
+    .rule-relay_cargo { background: #ffe3da; color: #a92f20; }
+
+    .goal-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #f0ebe1;
+      color: #5c4636;
+    }
+    .goal-pill.done {
+      background: #d5f4e6;
+      color: #166647;
+    }
 
     .loadout-row {
       display: grid;
@@ -556,7 +585,7 @@
       align-items: center;
       gap: 8px;
       box-shadow: 0 4px 0 rgba(56, 36, 25, 0.22);
-      max-width: 256px;
+      max-width: 264px;
     }
     .cargo-pill img {
       width: 38px;
@@ -616,6 +645,26 @@
     .buff-chip.frost {
       border-color: #7ee4ff;
       color: #dcf7ff;
+    }
+    .buff-chip.warm {
+      border-color: #ff9e44;
+      color: #ffe8cc;
+    }
+    .buff-chip.crosswind {
+      border-color: #6be5ff;
+      color: #dff9ff;
+    }
+    .buff-chip.sling {
+      border-color: #f4b740;
+      color: #fff3d1;
+    }
+    .buff-chip.night {
+      border-color: #ffbe55;
+      color: #fff2cf;
+    }
+    .buff-chip.relay {
+      border-color: #5ee6d8;
+      color: #e2fffb;
     }
     .buff-chip .ui-svg { width: 14px; height: 14px; }
 

@@ -4,14 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="pillowfort:mobile-ready">
-  <title>垃圾王國：磁鐵大亂鬥 — V4 廢鐵探險隊</title>
+  <title>垃圾王國：磁鐵大亂鬥 — V5 工程任務版</title>
+  <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script>
   <script type="importmap">
   {"imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
-    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    "three": "../vendor/three/build/three.module.js",
+    "three/addons/": "../vendor/three/examples/jsm/"
   }}
   </script>
+  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
   <style>
     @font-face {
       font-family: 'Lilita One';
@@ -1013,6 +1014,72 @@
       line-height: 1.35;
     }
 
+    .mission-chain-card {
+      background: #FFFFFF;
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      padding: 10px 12px;
+      color: var(--plum);
+      box-shadow: 0 3px 0 var(--plum);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .mission-chain-card.tracked {
+      background: #FFF2C2;
+    }
+
+    .mission-chain-card.done {
+      background: #E2F5F4;
+    }
+
+    .mission-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: auto;
+      padding-top: 2px;
+    }
+
+    .contextual-action-pill {
+      display: none;
+      pointer-events: auto;
+      cursor: pointer;
+      min-height: 44px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      padding: 6px 18px;
+      border-radius: 999px;
+      border: 3px solid var(--plum);
+      background: var(--mustard);
+      color: var(--plum);
+      font-family: var(--font-body);
+      box-shadow: var(--shadow-hard);
+      text-align: center;
+      transition: transform 0.08s ease;
+    }
+
+    .contextual-action-pill.visible {
+      display: inline-flex;
+    }
+
+    .contextual-action-pill.pole-n {
+      background: var(--coral);
+      color: var(--cream);
+    }
+
+    .contextual-action-pill.pole-s {
+      background: var(--teal);
+      color: var(--cream);
+    }
+
+    .contextual-action-pill:active {
+      transform: translateY(2px);
+    }
+
     .codex-card {
       background: #FFFFFF;
       border: 3px solid var(--plum);
@@ -1203,8 +1270,8 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="mobile-controls.css">
-  <script src="mobile-controls.js" defer></script>
+<link rel="stylesheet" href="mobile-controls.css">
+<script src="mobile-controls.js" defer></script>
 </head>
 <body>
   <div id="app">
@@ -1240,12 +1307,12 @@
               <span class="stamp-lbl" style="background:#1F8A8C;">最高</span>
               <span id="hud-best" class="val-num" style="margin-left:4px;">0</span>
             </div>
-            <div id="hud-codex-count" style="font-size:12px;font-weight:800;color:#1F8A8C;">圖鑑 3/19</div>
+            <div id="hud-codex-count" style="font-size:12px;font-weight:800;color:#1F8A8C;">圖鑑 3/21</div>
           </div>
         </div>
 
         <div class="hud-center">
-          <div id="hud-version-pill" class="version-pill-hud">開放世界 V4 廢鐵探險隊</div>
+          <div id="hud-version-pill" class="version-pill-hud">開放世界 V5 工程任務版</div>
           <div id="classic-wave-badge" class="wave-badge">
             <span id="hud-wave" class="wave-title">第 1 / 3 波</span>
             <span id="hud-enemies" class="wave-sub">剩餘 0</span>
@@ -1296,6 +1363,10 @@
       </div>
     </div>
       <div class="hud-bottom-center">
+        <button id="contextual-action-pill" class="contextual-action-pill" type="button">
+          <span id="contextual-action-title" style="font-size:13.5px;font-weight:800;">極性切換</span>
+          <span id="contextual-action-sub" style="font-size:11px;font-weight:700;opacity:0.9;">按 R 或點擊切換</span>
+        </button>
         <div id="active-effect-badge"></div>
         <div id="status-toast"></div>
         <div id="boss-status-banner"></div>
@@ -1314,6 +1385,7 @@
     <dialog id="touch-drawer" aria-labelledby="touch-drawer-title">
       <div class="touch-drawer-head"><h2 id="touch-drawer-title">更多操作</h2><button type="button" class="touch-drawer-button" id="touch-menu-close" aria-label="關閉更多操作">關閉</button></div>
       <div id="touch-drawer-grid">
+        <button type="button" class="touch-drawer-button" data-proxy="contextual-action-pill" data-context hidden>互動</button>
         <button type="button" class="touch-drawer-button" data-proxy="btn-world-map" data-world>地圖</button>
         <button type="button" class="touch-drawer-button" data-proxy="ow-objective-pill" data-world>任務</button>
         <button type="button" class="touch-drawer-button" data-proxy="btn-codex" data-world>圖鑑</button>
@@ -1324,7 +1396,6 @@
         <button type="button" class="touch-drawer-button" data-proxy="btn-tut-restart" data-tutorial>重設教學</button>
       </div>
     </dialog>
-
     <!-- Title Screen -->
     <div id="title-screen" class="modal-screen visible">
       <div class="title-card">
@@ -1332,11 +1403,11 @@
           <div id="title-mascot" class="mascot-wrap"></div>
           <div class="title-copy">
             <div class="badge-row">
-              <span class="version-badge">開放世界 V4 廢鐵探險隊</span>
-              <span class="game-badge">6大區域・19種廢鐵・12種新敵機</span>
+              <span class="version-badge">開放世界 V5 工程任務版</span>
+              <span class="game-badge">3大完整任務鏈・4種物理工具・21種廢鐵</span>
             </div>
             <h1 class="game-title">垃圾王國：磁鐵大亂鬥</h1>
-            <p class="game-subtitle">修復三座區域中繼站、挑戰非戰鬥磁力解謎，或隨時切回經典三波戰場。</p>
+            <p class="game-subtitle">拆車搭橋、切換港灣 N/S 磁極過海、護送回收車，並善用電池/彈簧/鋼板/絕緣體探索開放世界！</p>
           </div>
         </div>
         <div class="controls-strip">
@@ -1344,14 +1415,15 @@
           <div class="ctrl-chip"><strong>空白鍵</strong> 吸鐵 / 解謎</div>
           <div class="ctrl-chip"><strong>Q / E</strong> 切換 / 輪盤</div>
           <div class="ctrl-chip"><strong>F</strong> 發射使用</div>
-          <div class="ctrl-chip"><strong>M</strong> 探險手冊</div>
+          <div class="ctrl-chip"><strong>R</strong> 情境互動</div>
+          <div class="ctrl-chip"><strong>M</strong> 任務手冊</div>
         </div>
         <div class="title-cta-row">
           <button id="btn-open-world" class="primary-cta" type="button" aria-label="Start 開始探險">開始探險（開放世界）</button>
           <button id="btn-classic" class="secondary-cta" type="button">經典戰場（三波）</button>
         </div>
         <div class="title-footer-meta">
-          <span id="title-save-note">6 大主題區域 + 22 項任務解謎 + 無限程序邊境</span>
+          <span id="title-save-note">3 大完整任務鏈 + 4 種物理工具 + 21 種廢鐵 + 無限邊境</span>
           <span id="title-best">最高紀錄：0 分</span>
         </div>
       </div>
