@@ -7203,6 +7203,9 @@ var BubbleSquadGame = class {
     this.hud.updateTitleMeta(this.getSeedLabel(), this.isDailySeed, this.records);
     this.hud.syncSelectedArenaPill(this.arenaId);
     this.hud.setScreen("title");
+    for (const id of ["btn-start", "btn-arenas", "btn-arena-pill"]) {
+      document.getElementById(id).disabled = false;
+    }
     this.syncWindowState();
     this.timer.reset();
     this.loop(performance.now());
