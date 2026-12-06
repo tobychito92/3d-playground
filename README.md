@@ -1,6 +1,6 @@
 # 3D Playground · 3D遊樂場
 
-Six playable 3D browser games: 妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
+Seven playable 3D browser games: 妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記、風雪燈城. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
 
 ## 2026-12 expansion
 
@@ -13,3 +13,7 @@ Six playable 3D browser games: 妖怪搬屋公司、垃圾王國：磁鐵大亂�
 - 港式茶記: run a Hong Kong café for three nights, prepare ten menu items, pack takeaway orders, and collect dine-in bills at the till.
 
 The shared browser renderer is Three.js 0.186.1, with its MIT license under `vendor/three/`.
+
+## 風雪燈城 · Lantern Bastion
+
+The gallery links to the [published 3D tower-defense game](https://tobychito92.github.io/lantern-bastion/). Its browser build is maintained in the [Lantern Bastion repository](https://github.com/tobychito92/lantern-bastion); this gallery release does not change it.
