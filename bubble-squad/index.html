@@ -1,0 +1,1562 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready" content="landscape">
+  <title>泡泡特攻隊</title>
+  <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <script type="importmap">
+  {"imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }}
+  </script>
+  <style>
+    @font-face {
+      font-family: 'LilitaOne';
+      src: url('assets/fonts/LilitaOne-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'VarelaRound';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+
+    :root {
+      --cream: #FFF7EB;
+      --cream-deep: #F6E6CE;
+      --teal: #49BEB7;
+      --teal-dark: #257A76;
+      --mint: #8FE3CF;
+      --peach: #FF9472;
+      --coral: #FF6457;
+      --butter: #FFD966;
+      --lavender: #A88BEB;
+      --sky: #7CC6FE;
+      --ink: #2D3847;
+      --ink-soft: #5A687A;
+      --font-display: 'LilitaOne', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      --font-body: 'VarelaRound', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #F4E9D8;
+      font-family: var(--font-body);
+      color: var(--ink);
+    }
+
+    #game-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .toy-svg {
+      display: inline-block;
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      vertical-align: middle;
+    }
+
+    .icon-slot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    #ui-root {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top, 10px)) max(12px, env(safe-area-inset-right, 12px)) max(10px, env(safe-area-inset-bottom, 10px)) max(12px, env(safe-area-inset-left, 12px));
+    }
+
+    /* Molded-plastic Toy HUD */
+    .hud-top {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: start;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-start;
+    }
+
+    .hud-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-right {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .craft-pill {
+      background: rgba(255, 247, 235, 0.94);
+      border: 3px solid var(--ink);
+      border-radius: 18px;
+      box-shadow: 0 4px 0 rgba(45, 56, 71, 0.24), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hp-wrap {
+      min-width: 162px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      padding: 7px 10px;
+    }
+
+    .meter-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .meter-val {
+      font-family: var(--font-display);
+      font-size: 13px;
+      min-width: 28px;
+      text-align: right;
+      color: var(--ink);
+    }
+
+    .bar-track {
+      flex: 1;
+      height: 11px;
+      background: #E2D4C0;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .bar-track.thin {
+      height: 8px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.12s ease-out;
+    }
+
+    .bar-hp { background: linear-gradient(90deg, #FF7B6B, #FFB07C); }
+    .bar-shield { background: linear-gradient(90deg, #7CC6FE, #A7E9FF); }
+    .bar-dash { background: linear-gradient(90deg, #49BEB7, #8FE3CF); }
+    .bar-boss { background: linear-gradient(90deg, #FF6457, #FFD966); }
+    .bar-core { background: linear-gradient(90deg, #56C7BE, #FFE17D); }
+
+    .objective-banner {
+      background: rgba(255, 247, 235, 0.94);
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      box-shadow: 0 4px 0 rgba(45, 56, 71, 0.24), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+      padding: 5px 14px 5px 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stage-chip {
+      background: var(--teal);
+      color: #FFF;
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+
+    .obj-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .boss-bar-wrap {
+      width: min(320px, 50vw);
+      background: rgba(255, 247, 235, 0.95);
+      border: 3px solid var(--ink);
+      border-radius: 14px;
+      padding: 6px 12px;
+      box-shadow: 0 4px 0 rgba(45, 56, 71, 0.25);
+    }
+
+    .boss-bar-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    .boss-name-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Molded-plastic Toy Buttons */
+    .icon-btn {
+      pointer-events: auto;
+      background: linear-gradient(180deg, #FFFDF8, #F7E8D0);
+      border: 3px solid var(--ink);
+      border-radius: 15px;
+      box-shadow: 0 4px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-weight: 900;
+      font-size: 14px;
+      padding: 6px 12px;
+      min-height: 44px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .icon-btn:hover { background: #FFF2DA; }
+    .icon-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+
+    .gear-btn {
+      width: 46px;
+      height: 46px;
+      padding: 0;
+      border-radius: 15px;
+      background: linear-gradient(180deg, #FFF7E0, #FFE49E);
+    }
+
+    /* Small Illustrated Globe Pill: 中文 / EN */
+    .lang-pill {
+      pointer-events: auto;
+      background: linear-gradient(180deg, #FFFDF8, #EFE2CD);
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      box-shadow: 0 3px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-weight: 900;
+      font-size: 12px;
+      padding: 4px 10px 4px 7px;
+      min-height: 44px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .lang-pill:hover { background: #FFF2DA; }
+    .lang-pill:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+    .lang-seg {
+      padding: 2px 6px;
+      border-radius: 999px;
+      color: var(--ink-soft);
+    }
+    .lang-seg.active {
+      background: var(--teal);
+      color: #FFF;
+    }
+    .lang-sep {
+      opacity: 0.45;
+      font-size: 11px;
+    }
+
+    .score-pill {
+      padding: 6px 13px;
+      min-height: 44px;
+    }
+
+    .score-num {
+      font-family: var(--font-display);
+      font-size: 20px;
+      color: var(--coral);
+      line-height: 1;
+    }
+
+    .perk-badges {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      max-width: 215px;
+    }
+
+    .perk-chip {
+      background: var(--butter);
+      border: 2px solid var(--ink);
+      border-radius: 11px;
+      padding: 2px 7px 2px 4px;
+      font-size: 11px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .speed-chip {
+      background: #FFF2B8;
+      border: 2px solid var(--ink);
+      border-radius: 11px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Bottom-center Desktop Blaster Dock (hidden in touch mode!) */
+    .hud-bottom {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      width: 100%;
+      pointer-events: none;
+    }
+
+    body.touch-mode .hud-bottom {
+      display: none !important;
+    }
+
+    .blaster-dock {
+      display: flex;
+      gap: 8px;
+      background: rgba(255, 247, 235, 0.92);
+      border: 3px solid var(--ink);
+      border-radius: 20px;
+      padding: 6px 8px;
+      box-shadow: 0 5px 0 rgba(45, 56, 71, 0.25), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+      pointer-events: auto;
+    }
+
+    .blaster-slot {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 82px;
+      padding: 5px 10px 6px;
+      border-radius: 14px;
+      border: 2.5px solid transparent;
+      background: rgba(246, 230, 206, 0.65);
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.12s ease;
+    }
+
+    .blaster-slot.active {
+      background: #FFFFFF;
+      border-color: var(--ink);
+      transform: translateY(-3px);
+      box-shadow: 0 3px 0 var(--ink);
+    }
+
+    .blaster-top-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .blaster-key {
+      font-family: var(--font-display);
+      font-size: 11px;
+      background: var(--cream-deep);
+      border: 1.5px solid var(--ink);
+      border-radius: 6px;
+      padding: 0 4px;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+
+    .blaster-name {
+      font-size: 12px;
+      font-weight: 900;
+      margin: 2px 0 4px;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .blaster-gauge {
+      width: 100%;
+      height: 6px;
+      background: #E2D4C0;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .blaster-gauge-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.08s linear;
+    }
+
+    /* Custom Molded-Plastic Touch Controls (zero text, zero keyboard labels, >= 48px targets) */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 14;
+      display: none;
+    }
+
+    body.touch-mode #touch-controls.active {
+      display: block;
+    }
+
+    #touch-joy-base {
+      position: fixed;
+      left: max(18px, env(safe-area-inset-left, 18px));
+      bottom: max(18px, env(safe-area-inset-bottom, 18px));
+      width: 124px;
+      height: 124px;
+      border-radius: 50%;
+      background: rgba(255, 247, 235, 0.56);
+      border: 3.5px solid rgba(45, 56, 71, 0.78);
+      box-shadow: 0 5px 0 rgba(45, 56, 71, 0.22), inset 0 3px 8px rgba(255, 255, 255, 0.65);
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #touch-joy-knob {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #74DDD5, #49BEB7);
+      border: 3.5px solid var(--ink);
+      box-shadow: 0 4px 0 var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.55);
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+
+    .touch-right-cluster {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right, 16px));
+      bottom: max(16px, env(safe-area-inset-bottom, 16px));
+      width: 162px;
+      height: 152px;
+      pointer-events: none;
+    }
+
+    .touch-btn {
+      position: absolute;
+      border-radius: 50%;
+      border: 3.5px solid var(--ink);
+      box-shadow: 0 5px 0 var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.06s ease, box-shadow 0.06s ease, opacity 0.12s ease;
+    }
+
+    .touch-btn:active,
+    .touch-btn.pressed {
+      transform: translateY(3px) scale(0.95);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+
+    #touch-btn-fire {
+      right: 4px;
+      bottom: 8px;
+      width: 72px;
+      height: 72px;
+      background: linear-gradient(180deg, #FF8E72, #FF6457);
+    }
+
+    #touch-btn-dash {
+      left: 8px;
+      bottom: 14px;
+      width: 54px;
+      height: 54px;
+      background: linear-gradient(180deg, #7CE0D7, #49BEB7);
+    }
+
+    #touch-btn-dash.cooling {
+      opacity: 0.58;
+    }
+
+    #touch-btn-jump {
+      right: 12px;
+      top: 4px;
+      width: 54px;
+      height: 54px;
+      background: linear-gradient(180deg, #FFE88E, #FFD966);
+    }
+
+    #touch-btn-switch {
+      left: 20px;
+      top: 14px;
+      width: 50px;
+      height: 50px;
+      background: linear-gradient(180deg, #FFFDF8, #F5E5CC);
+      gap: 2px;
+    }
+
+    .switch-dots {
+      display: flex;
+      gap: 4px;
+    }
+
+    .switch-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink);
+      background: #E2D4C0;
+    }
+
+    .switch-dot.active[data-dot="0"] { background: #49BEB7; }
+    .switch-dot.active[data-dot="1"] { background: #FF9472; }
+    .switch-dot.active[data-dot="2"] { background: #A88BEB; }
+
+    /* Reticle & Hit Confirm */
+    #reticle {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      height: 34px;
+      pointer-events: none;
+      z-index: 12;
+      display: none;
+    }
+
+    .ret-ring {
+      position: absolute;
+      inset: 5px;
+      border: 2.5px solid rgba(45, 56, 71, 0.85);
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px rgba(255, 247, 235, 0.85);
+      transition: transform 0.08s ease;
+    }
+
+    .ret-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 5px;
+      height: 5px;
+      margin: -2.5px 0 0 -2.5px;
+      border-radius: 50%;
+      background: var(--coral);
+      box-shadow: 0 0 0 1.5px #FFF;
+    }
+
+    #hit-marker {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(0.6);
+      font-family: var(--font-display);
+      font-size: 28px;
+      color: var(--coral);
+      text-shadow: 0 2px 0 #FFF, 0 0 8px rgba(255, 255, 255, 0.9);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s ease, transform 0.12s ease;
+      z-index: 13;
+    }
+
+    #hit-marker.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.15);
+    }
+
+    #hit-marker.crit {
+      color: #FFB830;
+      font-size: 34px;
+    }
+
+    #toast-banner {
+      position: fixed;
+      left: 50%;
+      top: 21%;
+      transform: translate(-50%, -50%) scale(0.9);
+      background: var(--butter);
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 7px 20px;
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--ink);
+      box-shadow: 0 5px 0 var(--ink);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 15;
+    }
+
+    #toast-banner.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9;
+      box-shadow: inset 0 0 0 0 rgba(255, 100, 87, 0);
+      transition: box-shadow 0.16s ease;
+    }
+
+    #damage-vignette.hit {
+      box-shadow: inset 0 0 80px 18px rgba(255, 100, 87, 0.55);
+    }
+
+    /* Fullscreen Modals */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(14px, env(safe-area-inset-top, 14px)) max(14px, env(safe-area-inset-right, 14px)) max(14px, env(safe-area-inset-bottom, 14px)) max(14px, env(safe-area-inset-left, 14px));
+      pointer-events: auto;
+      background: radial-gradient(circle at center, rgba(255, 247, 235, 0.14), rgba(45, 56, 71, 0.34));
+    }
+
+    #screen-arenas {
+      z-index: 22;
+      background: rgba(45, 56, 71, 0.40);
+    }
+
+    #screen-help {
+      z-index: 26;
+      background: rgba(45, 56, 71, 0.42);
+    }
+
+    .overlay-screen.hidden {
+      display: none;
+      pointer-events: none;
+    }
+
+    .craft-card {
+      background: var(--cream);
+      border: 4px solid var(--ink);
+      border-radius: 30px;
+      box-shadow: 0 10px 0 rgba(45, 56, 71, 0.32), inset 0 3px 0 rgba(255, 255, 255, 0.9);
+      padding: clamp(16px, 2.8vw, 24px);
+      width: min(520px, 92vw);
+      max-height: 90dvh;
+      overflow-y: auto;
+      text-align: center;
+    }
+
+    .craft-card.wide {
+      width: min(680px, 94vw);
+    }
+
+    .card-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .title-emblem {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--teal);
+      color: #FFF;
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px 14px 4px 9px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      letter-spacing: 0.6px;
+      box-shadow: 0 3px 0 rgba(45, 56, 71, 0.25);
+    }
+
+    .game-title {
+      font-family: var(--font-display);
+      font-size: clamp(34px, 6vw, 52px);
+      margin: 4px 0 0;
+      line-height: 1.12;
+      color: var(--coral);
+      text-shadow:
+        0 4px 0 var(--ink),
+        1.5px 0 0 var(--ink),
+        -1.5px 0 0 var(--ink),
+        0 -1.5px 0 var(--ink);
+    }
+
+    .game-subtitle {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--ink-soft);
+      margin: 5px 0 12px;
+    }
+
+    .arena-preview-bar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: #FFF;
+      border: 2.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 6px 14px;
+      margin-bottom: 12px;
+      min-height: 44px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(45, 56, 71, 0.18);
+      font-weight: 900;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .arena-preview-bar:hover { background: #FFF4DC; }
+    .arena-preview-tag {
+      background: var(--butter);
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 1px 8px;
+      font-size: 11px;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .seed-pill {
+      background: var(--cream-deep);
+      border: 2.5px solid var(--ink);
+      border-radius: 15px;
+      padding: 5px 11px;
+      font-size: 13px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 44px;
+    }
+
+    .mini-pill-btn {
+      min-height: 32px;
+      padding: 2px 10px;
+      font-size: 12px;
+      border-radius: 10px;
+      border-width: 2px;
+      box-shadow: 0 2px 0 var(--ink);
+    }
+
+    .title-actions {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cta-btn {
+      background: linear-gradient(180deg, #FF9276, #FF6457);
+      color: #FFF;
+      border: 3.5px solid var(--ink);
+      border-radius: 22px;
+      box-shadow: 0 6px 0 var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.35);
+      font-family: var(--font-display);
+      font-size: 22px;
+      letter-spacing: 0.8px;
+      padding: 12px 28px;
+      min-height: 52px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .cta-btn:hover { filter: brightness(1.06); }
+    .cta-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 var(--ink);
+    }
+
+    .cta-btn.secondary {
+      background: linear-gradient(180deg, #74DCD4, #49BEB7);
+      font-size: 16px;
+      padding: 10px 18px;
+      min-height: 52px;
+    }
+
+    .cta-btn.help-trigger {
+      background: linear-gradient(180deg, #FFFDF8, #F4E4CB);
+      color: var(--ink);
+      font-size: 16px;
+      padding: 10px 16px;
+      min-height: 52px;
+    }
+
+    /* Level Select & Milestone Cards */
+    .arenas-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      margin: 12px 0 14px;
+      text-align: left;
+    }
+
+    .arena-card {
+      background: #FFF;
+      border: 3px solid var(--ink);
+      border-radius: 18px;
+      padding: 10px 11px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      box-shadow: 0 4px 0 rgba(45, 56, 71, 0.22);
+      transition: transform 0.1s ease, background 0.12s ease;
+      min-height: 112px;
+    }
+    .arena-card:hover { background: #FFF5E2; transform: translateY(-2px); }
+    .arena-card.selected {
+      background: #E9FBF8;
+      box-shadow: 0 4px 0 var(--teal-dark);
+    }
+    .arena-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .arena-card-title {
+      font-weight: 900;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .arena-card-sub {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--ink-soft);
+      line-height: 1.3;
+    }
+    .arena-card-foot {
+      margin-top: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      gap: 4px;
+    }
+    .arena-pill-tag {
+      background: var(--cream-deep);
+      border: 1.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 10px;
+    }
+    .arena-pill-tag.cleared {
+      background: var(--mint);
+    }
+
+    .section-subhead {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--teal-dark);
+      margin-top: 4px;
+    }
+
+    .milestone-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 8px 0 14px;
+    }
+
+    .milestone-card {
+      background: #F4EDE0;
+      border: 2px solid rgba(45, 56, 71, 0.35);
+      border-radius: 14px;
+      padding: 7px 8px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      text-align: left;
+      opacity: 0.65;
+    }
+    .milestone-card.unlocked {
+      background: #FFF9DE;
+      border: 2.5px solid var(--ink);
+      opacity: 1;
+      box-shadow: 0 3px 0 rgba(45, 56, 71, 0.2);
+    }
+    .milestone-title {
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--ink);
+    }
+    .milestone-desc {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink-soft);
+      line-height: 1.25;
+    }
+
+    /* Help Drawer Layout */
+    .help-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 14px 0 18px;
+      text-align: left;
+    }
+
+    .help-box {
+      background: #FFF;
+      border: 2.5px solid var(--ink);
+      border-radius: 18px;
+      padding: 12px 14px;
+    }
+
+    .help-box-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 15px;
+      font-weight: 900;
+      margin-bottom: 8px;
+      color: var(--teal-dark);
+    }
+
+    .help-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .key-tag {
+      display: inline-block;
+      background: var(--cream-deep);
+      border: 2px solid var(--ink);
+      border-radius: 7px;
+      padding: 1px 6px;
+      font-family: var(--font-display);
+      font-size: 12px;
+      margin-right: 5px;
+    }
+
+    /* Gear Menu Weapon Wheel & Sensitivity */
+    .menu-weapon-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0 10px;
+    }
+
+    .menu-weapon-btn {
+      background: #FFF;
+      border: 2.5px solid var(--ink);
+      border-radius: 15px;
+      padding: 8px 6px;
+      min-height: 58px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--ink);
+      box-shadow: 0 3px 0 rgba(45, 56, 71, 0.2);
+    }
+
+    .menu-weapon-btn.active {
+      background: #FFF3D1;
+      box-shadow: 0 3px 0 var(--ink);
+      transform: translateY(-2px);
+    }
+
+    .sens-slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #input-sens {
+      width: 108px;
+      accent-color: var(--teal);
+      cursor: pointer;
+      height: 28px;
+    }
+    .sens-val {
+      font-family: var(--font-display);
+      font-size: 13px;
+      min-width: 36px;
+      text-align: right;
+    }
+
+    /* Perk Cards Grid */
+    .perk-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 14px 0 6px;
+    }
+
+    .perk-card {
+      background: #FFF;
+      border: 3px solid var(--ink);
+      border-radius: 20px;
+      box-shadow: 0 6px 0 rgba(45, 56, 71, 0.25);
+      padding: 14px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      transition: transform 0.1s ease, background 0.12s ease;
+    }
+
+    .perk-card:hover {
+      background: #FFF4DC;
+      transform: translateY(-4px);
+    }
+
+    .perk-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .perk-title {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--ink);
+    }
+
+    .perk-desc {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-soft);
+      line-height: 1.35;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+
+    .stat-box {
+      background: #FFF;
+      border: 2.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 10px 8px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-soft);
+    }
+
+    .stat-val {
+      font-family: var(--font-display);
+      font-size: 22px;
+      color: var(--teal-dark);
+      margin-top: 2px;
+    }
+
+    .settings-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #FFF;
+      border: 2.5px solid var(--ink);
+      border-radius: 15px;
+      padding: 6px 12px;
+      margin: 6px 0;
+      min-height: 50px;
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .settings-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chip-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 720px) {
+      .perk-grid { grid-template-columns: 1fr; }
+      .help-grid { grid-template-columns: 1fr; }
+      .milestone-grid { grid-template-columns: repeat(2, 1fr); }
+      .hp-wrap { min-width: 126px; }
+      .blaster-slot { min-width: 66px; padding: 4px 6px; }
+      .blaster-name { font-size: 11px; }
+      .objective-banner { padding: 4px 10px 4px 6px; gap: 7px; }
+      .obj-readout { font-size: 13px; }
+    }
+
+    @media (max-height: 520px) {
+      .craft-card { padding: 11px 15px; border-radius: 22px; }
+      .craft-card.wide { width: min(760px, 95vw); padding: 10px 14px; }
+      .title-emblem { padding: 2px 10px 2px 7px; font-size: 11px; }
+      .game-title { font-size: 30px; }
+      .game-subtitle { font-size: 12px; margin: 3px 0 8px; }
+      .meta-row { gap: 6px; margin-bottom: 10px; }
+      .seed-pill { padding: 4px 9px; font-size: 12px; min-height: 36px; }
+      .cta-btn { font-size: 18px; padding: 8px 22px; min-height: 44px; }
+      .cta-btn.secondary, .cta-btn.help-trigger { min-height: 44px; padding: 7px 14px; font-size: 14px; }
+      .arenas-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0 8px; }
+      .arena-card { padding: 7px 8px; min-height: 86px; border-radius: 14px; gap: 3px; }
+      .arena-card-title { font-size: 12px; }
+      .arena-card-sub { display: none; }
+      .milestone-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 5px 0 8px; }
+      .milestone-card { padding: 5px 6px; }
+      .milestone-desc { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game-canvas"></canvas>
+    <div id="damage-vignette"></div>
+
+    <div id="reticle">
+      <div class="ret-ring" id="ret-ring"></div>
+      <div class="ret-dot"></div>
+    </div>
+    <div id="hit-marker">✕</div>
+    <div id="toast-banner"></div>
+
+    <!-- Active Gameplay HUD -->
+    <div id="ui-root" class="hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="craft-pill hp-wrap">
+            <div class="meter-row">
+              <span class="icon-slot" data-toy-icon="heart" data-size="18"></span>
+              <div class="bar-track"><div class="bar-fill bar-hp" id="hud-hp-bar"></div></div>
+              <span class="meter-val" id="hud-hp-text">100</span>
+            </div>
+            <div class="meter-row hidden" id="hud-shield-row">
+              <span class="icon-slot" data-toy-icon="shield" data-size="17"></span>
+              <div class="bar-track thin"><div class="bar-fill bar-shield" id="hud-shield-bar"></div></div>
+              <span class="meter-val" id="hud-shield-text">0</span>
+            </div>
+            <div class="meter-row">
+              <span class="icon-slot" data-toy-icon="dash" data-size="17"></span>
+              <div class="bar-track thin"><div class="bar-fill bar-dash" id="hud-dash-bar"></div></div>
+              <span class="meter-val" id="hud-dash-text">OK</span>
+            </div>
+          </div>
+          <div class="speed-chip hidden" id="hud-speed-chip">
+            <span class="icon-slot" data-toy-icon="turbo_dash" data-size="16"></span>
+            <span id="hud-speed-text">8s</span>
+          </div>
+          <div class="perk-badges" id="hud-perks"></div>
+        </div>
+
+        <div class="hud-center">
+          <div class="objective-banner">
+            <span class="stage-chip" id="hud-stage">1 / 5</span>
+            <span class="obj-readout" id="hud-objective"></span>
+          </div>
+          <div class="boss-bar-wrap hidden" id="hud-special-bar">
+            <div class="boss-bar-title">
+              <span class="boss-name-wrap" id="hud-special-name"></span>
+              <span id="hud-special-val">100%</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-boss" id="hud-special-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="craft-pill score-pill">
+            <span class="icon-slot" data-toy-icon="star" data-size="20"></span>
+            <span class="score-num" id="hud-score">0</span>
+          </div>
+          <button class="icon-btn gear-btn" id="btn-gear" data-i18n-aria="aria_gear" aria-label="設定選單" title="設定選單">
+            <span class="icon-slot" data-toy-icon="gear" data-size="26"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Desktop Blaster Strip (auto-hidden in touch mode) -->
+      <div class="hud-bottom">
+        <div class="blaster-dock" id="blaster-dock">
+          <button class="blaster-slot active" data-blaster="0">
+            <div class="blaster-top-row">
+              <span class="blaster-key">1</span>
+              <span class="icon-slot" data-toy-icon="blaster0" data-size="24"></span>
+            </div>
+            <span class="blaster-name" data-i18n="blaster_0">快泡槍</span>
+            <div class="blaster-gauge"><div class="blaster-gauge-fill" id="gauge-0" style="width:100%;background:#49BEB7;"></div></div>
+          </button>
+          <button class="blaster-slot" data-blaster="1">
+            <div class="blaster-top-row">
+              <span class="blaster-key">2</span>
+              <span class="icon-slot" data-toy-icon="blaster1" data-size="24"></span>
+            </div>
+            <span class="blaster-name" data-i18n="blaster_1">彈跳泡</span>
+            <div class="blaster-gauge"><div class="blaster-gauge-fill" id="gauge-1" style="width:100%;background:#FF9472;"></div></div>
+          </button>
+          <button class="blaster-slot" data-blaster="2">
+            <div class="blaster-top-row">
+              <span class="blaster-key">3</span>
+              <span class="icon-slot" data-toy-icon="blaster2" data-size="24"></span>
+            </div>
+            <span class="blaster-name" data-i18n="blaster_2">寬泡沫</span>
+            <div class="blaster-gauge"><div class="blaster-gauge-fill" id="gauge-2" style="width:100%;background:#A88BEB;"></div></div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Touch Controls (left joystick + right drag-aim + 48px+ icon buttons, zero text) -->
+    <div id="touch-controls">
+      <div id="touch-joy-base" data-i18n-aria="aria_joy" aria-label="移動搖桿">
+        <div id="touch-joy-knob"></div>
+      </div>
+      <div class="touch-right-cluster">
+        <button class="touch-btn" id="touch-btn-switch" data-i18n-aria="aria_switch" aria-label="切換泡泡槍">
+          <span class="icon-slot" id="touch-switch-icon"></span>
+          <span class="switch-dots">
+            <span class="switch-dot active" data-dot="0"></span>
+            <span class="switch-dot" data-dot="1"></span>
+            <span class="switch-dot" data-dot="2"></span>
+          </span>
+        </button>
+        <button class="touch-btn" id="touch-btn-jump" data-i18n-aria="aria_jump" aria-label="跳躍">
+          <span class="icon-slot" data-toy-icon="jump" data-size="26"></span>
+        </button>
+        <button class="touch-btn" id="touch-btn-dash" data-i18n-aria="aria_dash" aria-label="衝刺">
+          <span class="icon-slot" data-toy-icon="dash" data-size="26"></span>
+        </button>
+        <button class="touch-btn" id="touch-btn-fire" data-i18n-aria="aria_fire" aria-label="發射">
+          <span class="icon-slot" data-toy-icon="fire" data-size="36"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="screen-title" class="overlay-screen">
+      <div class="craft-card">
+        <div class="card-top-bar">
+          <div class="title-emblem">
+            <span class="icon-slot" data-toy-icon="bubble" data-size="20"></span>
+            <span data-i18n="emblem_workshop">玩具工坊 3D</span>
+          </div>
+          <button class="lang-pill" id="btn-lang-title" data-i18n-aria="lang_aria" aria-label="切換語言 中文 / English">
+            <span class="icon-slot" data-toy-icon="globe" data-size="20"></span>
+            <span class="lang-seg active" data-lang-opt="zh-TW">中文</span>
+            <span class="lang-sep">/</span>
+            <span class="lang-seg" data-lang-opt="en">EN</span>
+          </button>
+        </div>
+
+        <h1 class="game-title" data-i18n="game_title">泡泡特攻隊</h1>
+        <div class="game-subtitle" data-i18n="game_subtitle">泡泡包覆・一口爆破</div>
+
+        <div>
+          <button class="arena-preview-bar" id="btn-arena-pill" data-i18n-aria="aria_arenas" aria-label="選擇場地與里程碑">
+            <span class="icon-slot" id="title-arena-icon" data-toy-icon="arena_workshop" data-size="20"></span>
+            <span id="title-arena-name">玩具工坊</span>
+            <span class="arena-preview-tag" id="title-arena-tag">經典 5 關</span>
+          </button>
+        </div>
+
+        <div class="meta-row">
+          <div class="seed-pill">
+            <span class="icon-slot" data-toy-icon="dice" data-size="20"></span>
+            <span id="title-seed-label">每日 #20261205</span>
+            <button class="icon-btn mini-pill-btn" id="btn-toggle-seed">隨機</button>
+          </div>
+          <div class="seed-pill">
+            <span class="icon-slot" data-toy-icon="trophy" data-size="20"></span>
+            <span id="title-best-score">0</span>
+          </div>
+        </div>
+
+        <div class="title-actions">
+          <button class="cta-btn" id="btn-start" data-i18n-aria="aria_start" aria-label="開始遊戲">
+            <span class="icon-slot" data-toy-icon="play" data-size="24"></span>
+            <span data-i18n="btn_start">開始玩</span>
+          </button>
+          <button class="cta-btn secondary" id="btn-arenas" data-i18n-aria="aria_arenas" aria-label="選擇場地與里程碑">
+            <span class="icon-slot" data-toy-icon="map" data-size="22"></span>
+            <span data-i18n="btn_arenas">關卡</span>
+          </button>
+          <button class="cta-btn help-trigger" id="btn-help" data-i18n-aria="aria_help" aria-label="操作說明">
+            <span class="icon-slot" data-toy-icon="help" data-size="22"></span>
+            <span data-i18n="btn_help">說明</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Select + Milestone Cards Modal -->
+    <div id="screen-arenas" class="overlay-screen hidden">
+      <div class="craft-card wide">
+        <div class="title-emblem">
+          <span class="icon-slot" data-toy-icon="map" data-size="20"></span>
+          <span data-i18n="arenas_modal_title">選擇競技場</span>
+        </div>
+
+        <div class="arenas-grid" id="arenas-grid"></div>
+
+        <div class="section-subhead">
+          <span class="icon-slot" data-toy-icon="trophy" data-size="18"></span>
+          <span data-i18n="milestones_heading">里程碑獎章</span>
+        </div>
+        <div class="milestone-grid" id="milestone-grid"></div>
+
+        <button class="cta-btn secondary" id="btn-arenas-close" style="min-height:46px;padding:9px 24px;" data-i18n="btn_close_arenas">返回</button>
+      </div>
+    </div>
+
+    <!-- Single Help Drawer -->
+    <div id="screen-help" class="overlay-screen hidden">
+      <div class="craft-card wide">
+        <div class="title-emblem">
+          <span class="icon-slot" data-toy-icon="help" data-size="20"></span>
+          <span data-i18n="help_title">操作說明</span>
+        </div>
+        <div class="help-grid">
+          <div class="help-box">
+            <div class="help-box-head">
+              <span class="icon-slot" data-toy-icon="keyboard" data-size="22"></span>
+              <span data-i18n="help_kb_head">鍵盤滑鼠</span>
+            </div>
+            <ul class="help-list">
+              <li><span class="key-tag">WASD</span><span data-i18n="help_kb_1">移動</span></li>
+              <li><span class="key-tag">Mouse</span><span data-i18n="help_kb_2">轉動視角</span></li>
+              <li><span class="key-tag">LMB / F</span><span data-i18n="help_kb_3">發射泡泡</span></li>
+              <li><span class="key-tag">Space / Shift</span><span data-i18n="help_kb_4">跳躍・衝刺</span></li>
+              <li><span class="key-tag">1-3 / Q / E</span><span data-i18n="help_kb_5">切換泡泡槍</span></li>
+            </ul>
+          </div>
+          <div class="help-box">
+            <div class="help-box-head">
+              <span class="icon-slot" data-toy-icon="touch" data-size="22"></span>
+              <span data-i18n="help_touch_head">觸控操作</span>
+            </div>
+            <ul class="help-list">
+              <li data-i18n="help_touch_1">左下搖桿：移動走位</li>
+              <li data-i18n="help_touch_2">右側滑動：拖曳瞄準</li>
+              <li data-i18n="help_touch_3">右下圖示：發射・衝刺・跳躍</li>
+              <li data-i18n="help_touch_4">切換圖示／齒輪選單：換槍</li>
+            </ul>
+          </div>
+        </div>
+        <button class="cta-btn secondary" id="btn-help-close" data-i18n="help_close">知道了</button>
+      </div>
+    </div>
+
+    <!-- Perk Choice Modal -->
+    <div id="screen-perk" class="overlay-screen hidden">
+      <div class="craft-card wide">
+        <div class="title-emblem">
+          <span class="icon-slot" data-toy-icon="sparkle" data-size="20"></span>
+          <span data-i18n="perk_heading">選擇 1 項強化</span>
+        </div>
+        <div class="perk-grid" id="perk-grid"></div>
+      </div>
+    </div>
+
+    <!-- Compact Toy Gear Menu -->
+    <div id="screen-pause" class="overlay-screen hidden">
+      <div class="craft-card" style="width:min(420px,92vw);">
+        <div class="card-top-bar">
+          <div class="title-emblem">
+            <span class="icon-slot" data-toy-icon="gear" data-size="20"></span>
+            <span data-i18n="pause_title">工坊設定</span>
+          </div>
+          <button class="lang-pill" id="btn-lang-pause" data-i18n-aria="lang_aria" aria-label="切換語言 中文 / English">
+            <span class="icon-slot" data-toy-icon="globe" data-size="20"></span>
+            <span class="lang-seg active" data-lang-opt="zh-TW">中文</span>
+            <span class="lang-sep">/</span>
+            <span class="lang-seg" data-lang-opt="en">EN</span>
+          </button>
+        </div>
+
+        <div class="menu-weapon-row" id="menu-weapon-row">
+          <button class="menu-weapon-btn active" data-menu-blaster="0">
+            <span class="icon-slot" data-toy-icon="blaster0" data-size="28"></span>
+            <span data-i18n="blaster_0">快泡槍</span>
+          </button>
+          <button class="menu-weapon-btn" data-menu-blaster="1">
+            <span class="icon-slot" data-toy-icon="blaster1" data-size="28"></span>
+            <span data-i18n="blaster_1">彈跳泡</span>
+          </button>
+          <button class="menu-weapon-btn" data-menu-blaster="2">
+            <span class="icon-slot" data-toy-icon="blaster2" data-size="28"></span>
+            <span data-i18n="blaster_2">寬泡沫</span>
+          </button>
+        </div>
+
+        <div class="settings-row">
+          <span class="settings-label">
+            <span class="icon-slot" id="pause-mute-icon"></span>
+            <span data-i18n="setting_sound">音樂與音效</span>
+          </span>
+          <button class="icon-btn" id="btn-pause-mute">開啟</button>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">
+            <span class="icon-slot" data-toy-icon="aim" data-size="22"></span>
+            <span data-i18n="setting_aim">瞄準輔助</span>
+          </span>
+          <button class="icon-btn" id="btn-aim-assist">開啟</button>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">
+            <span class="icon-slot" data-toy-icon="sens" data-size="22"></span>
+            <span data-i18n="setting_sens">視角靈敏度</span>
+          </span>
+          <div class="sens-slider-wrap">
+            <input type="range" id="input-sens" min="0.4" max="2.0" step="0.1" value="1.0" data-i18n-aria="setting_sens" aria-label="視角靈敏度">
+            <span class="sens-val" id="sens-val">1.0x</span>
+          </div>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">
+            <span class="icon-slot" data-toy-icon="help" data-size="22"></span>
+            <span data-i18n="setting_help">操作方式</span>
+          </span>
+          <button class="icon-btn" id="btn-pause-help" data-i18n="btn_help">說明</button>
+        </div>
+
+        <div class="chip-row">
+          <button class="cta-btn" id="btn-resume" style="font-size:18px;padding:10px 22px;min-height:46px;" data-i18n="btn_resume">繼續</button>
+          <button class="cta-btn secondary" id="btn-pause-restart" style="font-size:16px;padding:9px 18px;min-height:46px;" data-i18n="btn_restart">重來</button>
+          <button class="icon-btn" id="btn-pause-title" style="min-height:46px;" data-i18n="btn_title">主頁</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result / Restart Screen -->
+    <div id="screen-result" class="overlay-screen hidden">
+      <div class="craft-card">
+        <div class="title-emblem" id="result-badge"></div>
+        <h1 class="game-title" id="result-title">大獲全勝！</h1>
+        <div class="game-subtitle" id="result-sub">發條玩具全部收進泡泡裡啦！</div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label" data-i18n="res_stat_score">總分數</div>
+            <div class="stat-val" id="res-score">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label" data-i18n="res_stat_pops">爆破數</div>
+            <div class="stat-val" id="res-pops">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label" data-i18n="res_stat_time">時間</div>
+            <div class="stat-val" id="res-time">0:00</div>
+          </div>
+        </div>
+
+        <div class="meta-row">
+          <div class="seed-pill" id="res-record-pill"></div>
+          <div class="seed-pill" id="res-seed-pill"></div>
+        </div>
+
+        <div class="chip-row">
+          <button class="cta-btn" id="btn-restart" style="font-size:20px;padding:11px 26px;" data-i18n="btn_play_again">再玩一次</button>
+          <button class="cta-btn secondary" id="btn-back-title" data-i18n="btn_back_home">回主頁</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>

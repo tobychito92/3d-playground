@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="pillowfort:mobile-ready">
+  <title>怪獸洗衣房</title>
+  <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    }
+  }
+  </script>
+  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <style>
+    @font-face {
+      font-family: 'LilitaOne';
+      src: url('assets/fonts/LilitaOne-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'VarelaRound';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+    :root {
+      --plum: #3c1f3a;
+      --plum-soft: #5c3458;
+      --cream: #fff8eb;
+      --mint: #8ae6cb;
+      --mint-deep: #3db898;
+      --pink: #ff9ebb;
+      --pink-deep: #e8628c;
+      --yellow: #ffe082;
+      --yellow-deep: #f0b429;
+      --font-display: 'LilitaOne', 'WenQuanYi Zen Hei', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      --font-body: 'VarelaRound', 'WenQuanYi Zen Hei', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #fbe8d8;
+      font-family: var(--font-body);
+      color: var(--plum);
+    }
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #ui-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .interactive {
+      pointer-events: auto;
+    }
+    .clay-pill {
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 999px;
+      box-shadow: 0 4px 0 var(--plum), 0 8px 16px rgba(60, 31, 58, 0.16);
+    }
+    .clay-card {
+      background: var(--cream);
+      border: 3.5px solid var(--plum);
+      border-radius: 24px;
+      box-shadow: 0 6px 0 var(--plum), 0 14px 28px rgba(60, 31, 58, 0.22);
+    }
+    .clay-btn {
+      font-family: var(--font-body);
+      font-weight: 800;
+      color: var(--plum);
+      background: var(--yellow);
+      border: 3px solid var(--plum);
+      border-radius: 18px;
+      box-shadow: 0 4px 0 var(--plum);
+      padding: 8px 14px;
+      min-height: 44px;
+      min-width: 44px;
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .clay-btn:hover:not(:disabled) {
+      filter: brightness(1.04);
+      transform: translateY(-1px);
+      box-shadow: 0 5px 0 var(--plum);
+    }
+    .clay-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--plum);
+    }
+    .clay-btn:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
+    .clay-btn.mint { background: var(--mint); }
+    .clay-btn.pink { background: var(--pink); }
+    .clay-btn.cream { background: var(--cream); }
+
+    /* Illustrated Globe Language Pill */
+    .lang-pill {
+      font-family: var(--font-body);
+      font-weight: 900;
+      font-size: 13px;
+      color: var(--plum);
+      background: var(--cream);
+      border: 3px solid var(--plum);
+      border-radius: 999px;
+      box-shadow: 0 3px 0 var(--plum);
+      padding: 6px 12px;
+      min-height: 44px;
+      min-width: 44px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .lang-pill:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 0 var(--plum);
+    }
+    .lang-pill:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--plum);
+    }
+    .lang-seg {
+      opacity: 0.48;
+      transition: opacity 0.12s ease;
+    }
+    .lang-seg.active {
+      opacity: 1;
+      text-decoration: underline;
+      text-decoration-thickness: 2.5px;
+      text-underline-offset: 2px;
+    }
+    .lang-sep {
+      opacity: 0.45;
+    }
+
+    /* Top HUD with Safe Area Insets */
+    #hud-top {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      right: max(14px, env(safe-area-inset-right));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 20;
+    }
+    #hud-top.hidden {
+      display: none;
+    }
+    .hud-stats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .stat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      min-height: 40px;
+      font-weight: 800;
+      font-size: 14px;
+      line-height: 1.1;
+    }
+    .stat-badge.hidden {
+      display: none;
+    }
+    .stat-num {
+      font-family: var(--font-display);
+      font-size: 17px;
+      letter-spacing: 0.4px;
+    }
+    #hud-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      max-width: 560px;
+      min-width: 0;
+    }
+    #order-queue {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .order-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 9px;
+      background: var(--cream);
+      border: 2.5px solid var(--plum);
+      border-radius: 16px;
+      box-shadow: 0 3px 0 var(--plum);
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .recipe-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 5px;
+      background: #f5ebd8;
+      border-radius: 10px;
+    }
+    .recipe-step {
+      display: inline-flex;
+      align-items: center;
+      opacity: 0.42;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .recipe-step.done {
+      opacity: 0.25;
+      filter: grayscale(0.6);
+    }
+    .recipe-step.active {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+    .recipe-step .svg-ico {
+      width: 15px;
+      height: 15px;
+    }
+    .express-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 1px 5px;
+      background: #ffe082;
+      border: 1.8px solid var(--plum);
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-size: 11px;
+    }
+    .express-pill .svg-ico {
+      width: 13px;
+      height: 13px;
+    }
+    .color-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid var(--plum);
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .color-dot.mint { background: #5de0bc; }
+    .color-dot.pink { background: #ff85b3; }
+    .color-dot.yellow { background: #ffd454; }
+    .svg-ico {
+      width: 18px;
+      height: 18px;
+      vertical-align: -3px;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .shift-svg {
+      width: 38px;
+      height: 38px;
+      display: block;
+      flex-shrink: 0;
+    }
+    .medal-svg {
+      width: 48px;
+      height: 48px;
+      display: inline-block;
+    }
+
+    #tutorial-banner {
+      padding: 6px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      background: #fff3c4;
+      text-align: center;
+      max-width: 100%;
+    }
+    #context-hint {
+      position: absolute;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      background: var(--cream);
+      z-index: 18;
+      white-space: nowrap;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      transition: opacity 0.15s ease;
+    }
+    #context-hint.alert-hint {
+      background: #ffd6e6;
+    }
+    #toast-msg {
+      position: absolute;
+      top: max(96px, calc(env(safe-area-inset-top) + 84px));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 7px 15px;
+      font-size: 14px;
+      font-weight: 800;
+      background: #ffe0ec;
+      z-index: 25;
+      opacity: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast-msg.visible {
+      opacity: 1;
+    }
+
+    /* World Projected Badges */
+    #world-markers {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .world-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      padding: 3px 8px;
+      background: rgba(255, 248, 235, 0.94);
+      border: 2.5px solid var(--plum);
+      border-radius: 999px;
+      box-shadow: 0 2px 0 var(--plum);
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .world-tag.alert {
+      background: #ffd1e3;
+      animation: bobPulse 0.7s infinite alternate ease-in-out;
+    }
+    .world-tag.done {
+      background: #c6f7e7;
+    }
+    .mini-bar {
+      width: 44px;
+      height: 7px;
+      background: #e6d8e4;
+      border: 1.5px solid var(--plum);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .mini-bar-fill {
+      height: 100%;
+      background: var(--mint-deep);
+      width: 0%;
+    }
+    @keyframes bobPulse {
+      from { transform: translate(-50%, -100%) scale(1); }
+      to { transform: translate(-50%, -112%) scale(1.06); }
+    }
+
+    /* Unified Pause / Help & Options Gear Drawer */
+    #options-drawer {
+      position: absolute;
+      top: max(62px, calc(env(safe-area-inset-top) + 52px));
+      right: max(14px, env(safe-area-inset-right));
+      width: min(300px, calc(100vw - 28px));
+      max-height: calc(100dvh - 84px);
+      overflow-y: auto;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 65;
+    }
+    #options-drawer.open {
+      display: flex;
+    }
+    #options-drawer[data-mode="title"] .ingame-only {
+      display: none;
+    }
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-weight: 900;
+      font-size: 15px;
+    }
+    .drawer-close {
+      border: 2.5px solid var(--plum);
+      background: #fff;
+      border-radius: 12px;
+      min-width: 44px;
+      min-height: 44px;
+      font-weight: 900;
+      font-size: 18px;
+      color: var(--plum);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .help-keys {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      background: #f5ebd8;
+      border: 2px solid var(--plum);
+      border-radius: 14px;
+      padding: 8px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .help-key-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      padding: 2px 5px;
+      background: #fff;
+      border: 2px solid var(--plum);
+      border-radius: 6px;
+      font-family: var(--font-display);
+      font-size: 11px;
+      box-shadow: 0 2px 0 var(--plum);
+    }
+    #help-guide-box {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      background: #fff4d6;
+      border: 2px solid var(--plum);
+      border-radius: 14px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    #help-guide-box.open {
+      display: flex;
+    }
+    .help-tip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      line-height: 1.25;
+    }
+
+    /* Title & Results Overlays */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      background: rgba(60, 31, 58, 0.2);
+      z-index: 50;
+    }
+    .overlay-screen.hidden {
+      display: none;
+    }
+    .title-panel {
+      width: min(620px, 100%);
+      max-height: 92dvh;
+      overflow-y: auto;
+      padding: 15px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .title-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .title-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .game-title {
+      margin: 0;
+      font-size: clamp(22px, 3.6vw, 32px);
+      font-weight: 900;
+      line-height: 1.1;
+      color: var(--plum);
+      text-shadow: 2px 2px 0 #ffd166;
+    }
+    .shift-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .shift-card {
+      text-align: center;
+      padding: 8px 5px;
+      min-height: 94px;
+      background: #fffdf8;
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      box-shadow: 0 3px 0 var(--plum);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      transition: transform 0.08s ease;
+    }
+    .shift-card.selected {
+      background: #d8faef;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 0 var(--plum);
+    }
+    .shift-card.locked {
+      opacity: 0.56;
+      cursor: not-allowed;
+    }
+    .shift-name {
+      font-weight: 900;
+      font-size: 13px;
+      line-height: 1.15;
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+    .shift-badge {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--plum-soft);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .upgrade-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .upgrade-card {
+      padding: 8px 10px;
+      min-height: 52px;
+      background: #fff7df;
+      border: 3px solid var(--plum);
+      border-radius: 16px;
+      box-shadow: 0 3px 0 var(--plum);
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .upgrade-card.selected {
+      background: #ffd9e8;
+      box-shadow: 0 5px 0 var(--plum);
+      transform: translateY(-1px);
+    }
+    .upgrade-title {
+      font-weight: 900;
+      font-size: 13.5px;
+      line-height: 1.15;
+    }
+    .upgrade-desc {
+      font-size: 11.5px;
+      color: var(--plum-soft);
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .title-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-top: 2px;
+    }
+    .seed-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      background: #f5ebd8;
+      border: 2px solid var(--plum);
+      border-radius: 14px;
+      padding: 6px 8px;
+    }
+    .seed-input {
+      width: 86px;
+      padding: 6px 7px;
+      min-height: 36px;
+      border: 2px solid var(--plum);
+      border-radius: 9px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      color: var(--plum);
+      background: #fff;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 720px) {
+      #hud-top { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); }
+      .stat-badge { padding: 4px 8px; font-size: 13px; min-height: 36px; }
+      .stat-num { font-size: 15px; }
+      #tutorial-banner { font-size: 12px; padding: 5px 10px; }
+      #context-hint { bottom: max(12px, env(safe-area-inset-bottom)); font-size: 12.5px; padding: 6px 12px; }
+      .shift-grid { grid-template-columns: repeat(2, 1fr); }
+      .upgrade-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+    <div id="ui-layer">
+      <div id="world-markers"></div>
+
+      <div id="hud-top" class="hidden">
+        <div class="hud-stats">
+          <div id="hud-score-badge" class="clay-pill stat-badge">
+            <svg class="svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#ffe082" stroke="#3c1f3a" stroke-width="2.2" /><circle cx="12" cy="12" r="5" fill="#ffd166" stroke="#3c1f3a" stroke-width="1.6" /></svg>
+            <span id="hud-score" class="stat-num">0</span>
+          </div>
+          <div id="hud-goal-badge" class="clay-pill stat-badge">
+            <svg class="svg-ico" viewBox="0 0 24 24"><path d="M4 10h16l-2 10H6L4 10z" fill="#ff9ebb" stroke="#3c1f3a" stroke-width="2.2" stroke-linejoin="round" /><path d="M3 10h18" stroke="#3c1f3a" stroke-width="2.6" stroke-linecap="round" /></svg>
+            <span id="hud-goal" class="stat-num">0/5</span>
+          </div>
+          <div id="hud-timer-badge" class="clay-pill stat-badge">
+            <svg class="svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5" fill="#fff8eb" stroke="#3c1f3a" stroke-width="2.2" /><path d="M12 8.5V13l3 2" stroke="#3c1f3a" stroke-width="2.2" stroke-linecap="round" /><path d="M9.5 2.5h5" stroke="#3c1f3a" stroke-width="2.4" stroke-linecap="round" /></svg>
+            <span id="hud-timer" class="stat-num">04:00</span>
+          </div>
+          <div id="hud-combo-badge" class="clay-pill stat-badge hidden">
+            <svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3c2.5 3 6 6.2 6 10.5a6 6 0 1 1-12 0c0-2.5 1.3-4.8 3-6.5 0 2 1.2 3 2.3 3C11.8 7.5 11.2 5.2 12 3z" fill="#ff9666" stroke="#3c1f3a" stroke-width="2" stroke-linejoin="round" /></svg>
+            <span id="hud-combo" class="stat-num">x1</span>
+          </div>
+        </div>
+
+        <div id="hud-center">
+          <div id="order-queue"></div>
+          <div id="tutorial-banner" class="clay-pill" style="display:none;"></div>
+        </div>
+
+        <button id="btn-options" class="clay-btn cream interactive" type="button"></button>
+      </div>
+
+      <div id="toast-msg" class="clay-pill"></div>
+      <div id="context-hint" class="clay-pill"></div>
+
+      <!-- Unified Pause / Help & Options Gear Drawer -->
+      <div id="options-drawer" class="clay-card interactive" data-mode="title">
+        <div class="drawer-header">
+          <span id="drawer-title"></span>
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            <button id="btn-lang-pause" class="lang-pill" type="button"></button>
+            <button id="btn-close-drawer" class="drawer-close" type="button">×</button>
+          </div>
+        </div>
+        <div class="help-keys">
+          <div class="help-key-item"><span class="keycap">WASD</span><span id="lbl-ctrl-move"></span></div>
+          <div class="help-key-item"><span class="keycap">E</span><span id="lbl-ctrl-pick"></span></div>
+          <div class="help-key-item"><span class="keycap">F</span><span id="lbl-ctrl-act"></span></div>
+          <div class="help-key-item"><span class="keycap">R</span><span id="lbl-ctrl-recover"></span></div>
+        </div>
+        <button id="btn-help-toggle" class="clay-btn cream" type="button"></button>
+        <div id="help-guide-box"></div>
+        <div class="seed-box">
+          <span id="seed-label"></span>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <input id="seed-input" class="seed-input" maxlength="8" value="WASH26">
+            <button id="btn-rand-seed" class="clay-btn cream" type="button" style="padding:4px 10px;font-size:12px;min-height:36px;"></button>
+          </div>
+        </div>
+        <button id="btn-mute" class="clay-btn cream" type="button"></button>
+        <button id="btn-resume" class="clay-btn mint ingame-only" type="button"></button>
+        <button id="btn-recover" class="clay-btn cream ingame-only" type="button"></button>
+        <button id="btn-restart-shift" class="clay-btn ingame-only" type="button"></button>
+        <button id="btn-back-title" class="clay-btn pink ingame-only" type="button"></button>
+      </div>
+
+      <!-- Title / Prep Overlay -->
+      <div id="title-overlay" class="overlay-screen interactive">
+        <div class="clay-card title-panel">
+          <div class="title-header">
+            <h1 id="title-heading" class="game-title">怪獸洗衣房</h1>
+            <div class="title-controls">
+              <button id="btn-lang-title" class="lang-pill" type="button"></button>
+              <button id="btn-title-gear" class="clay-btn cream" type="button"></button>
+            </div>
+          </div>
+
+          <div id="shift-grid" class="shift-grid"></div>
+          <div id="title-upgrade-row" class="upgrade-row"></div>
+
+          <div class="title-footer">
+            <button id="btn-start" class="clay-btn mint" type="button" data-gate="ready" style="font-size:18px;padding:10px 30px;"></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Overlay -->
+      <div id="results-overlay" class="overlay-screen hidden interactive">
+        <div class="clay-card title-panel" style="max-width:480px;text-align:center;">
+          <h2 id="res-title" class="game-title" style="font-size:28px;"></h2>
+          <div id="res-medal" style="line-height:1.1;"></div>
+          <div id="res-rank-label" style="font-weight:900;font-size:19px;"></div>
+          <div id="res-stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0;"></div>
+          <div id="res-unlock" style="font-size:13px;font-weight:800;color:#c93d6b;display:none;"></div>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px;">
+            <button id="btn-res-replay" class="clay-btn" type="button"></button>
+            <button id="btn-res-next" class="clay-btn mint" type="button"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
