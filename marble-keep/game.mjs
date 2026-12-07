@@ -3,6 +3,8 @@ import * as THREE2 from "three";
 import { makeChapters, chapterDrafts, SPECIALISTS } from "./campaign.mjs?v=warfront1";
 import {WAR_ENEMIES, ENEMY_BOOK, warIgnored, warGuard, warHit, warDeath, warStep} from "./campaign-enemies.mjs?v=warfront1";
 import { createChapterScenery } from "./scenes.mjs?v=warfront1";
+import {campaignHazards, stepCampaignHazards, renderCampaignHazards, disposeCampaignHazards} from "./campaign-hazards.mjs?v=1";
+import { MARBLE_ELEMENTS, ELEMENT_KEYS, elementalStock, chainTargets, resonancePartner } from "./elements.mjs?v=1";
 
 // src/audio.ts
 var SFX_LIST = [
@@ -320,7 +322,7 @@ var UI_TEXT = {
 // src/physics.ts
 var SUBSTEPS = 16;
 var MAX_MARBLE_LIFESPAN = 18;
-var MAX_NO_ENEMY_HIT_TIME = 10;
+var MAX_IDLE_CONTACT_TIME = 10;
 var MAX_STUCK_TIME = 2.2;
 var PinballSim = class {
   screen = "title";
@@ -334,6 +336,22 @@ var PinballSim = class {
   chapterBest = {};
   get chapter() { return CHAPTERS[this.chapterIndex]; }
   marbles = [];
+  element = "plain";
+  elementStock = elementalStock(0);
+  shardQueue = [];
+  aimCache = null;
+  get loadedElement(){return this.duelMode?"plain":this.element;}
+  setElement(key){
+    if(this.duelMode||this.screen!=="playing"||!Object.hasOwn(MARBLE_ELEMENTS,key)||key!=="plain"&&!(this.elementStock[key]>0))return false;
+    this.element=key;
+    this.aimCache=null;
+    this.cb.onHudDirty();
+    return true;
+  }
+  nextElement(){
+    const i=ELEMENT_KEYS.indexOf(this.element);
+    for(let j=1;j<=ELEMENT_KEYS.length;j++)if(this.setElement(ELEMENT_KEYS[(i+j)%ELEMENT_KEYS.length]))return;
+  }
   launchCooldown = 0;
   launcherFeedbackTimer = 0;
   launcherFeedbackKind = null;
@@ -343,9 +361,12 @@ var PinballSim = class {
   get pendingEnemies() { return this.chapter.stages[this.stageIndex].spawns.length - this.spawnCursor; }
   devices = [];
   draftChoices = [];
+  draftRerolls = 1;
+  fastForward = false;
   pendingDeviceKind = null;
   previewTile = null;
   practice = null;
+  autoRecallTimer = 0;
   paused = false;
   time = 0;
   gateFlash = 0;
@@ -367,13 +388,13 @@ var PinballSim = class {
     return Math.min(this.chapter.ammo, getMaxMarblesForStage(this.stageIndex) + (this.chapterIndex>=7 ? 1 : 0));
   }
   get activeMarbleCount() {
-    return this.marbles.length;
+    return this.marbles.reduce((count,m)=>count+!m.shard,0);
   }
   get availableMarbles() {
-    return Math.max(0, this.maxMarbles - this.marbles.length);
+    return Math.max(0, this.maxMarbles - this.activeMarbleCount);
   }
   canLaunch() {
-    return this.screen === "playing" && this.launchCooldown <= 0 && this.marbles.length < this.maxMarbles;
+    return this.screen === "playing" && this.launchCooldown <= 0 && this.availableMarbles > 0;
   }
   createLaunchedMarble(vx, vz) {
     return {
@@ -385,10 +406,12 @@ var PinballSim = class {
       hopY: 0,
       vy: 0,
       radius: BOARD.MARBLE_RADIUS,
+      element: "plain", hitCount:0, comboAt:0, resonanceAt:-1, resonanceTarget:null,
       hitFlash: 0,
       spinAngle: 0,
       age: 0,
       timeSinceEnemyHit: 0,
+      timeSinceMeaningfulContact: 0,
       stuckTimer: 0,
       anchorX: BOARD.LAUNCH_X,
       anchorZ: BOARD.LAUNCH_Z,
@@ -422,6 +445,8 @@ var PinballSim = class {
   startNewChapter(chapterIndex = this.chapterIndex) {
     if (!Number.isInteger(chapterIndex) || !CHAPTERS[chapterIndex]) return false;
     this.chapterIndex = chapterIndex;
+    this.draftRerolls = 1;
+    this.fastForward = false;
     this.paused = false;
     this.score = 0;
     this.lives = this.maxLives;
@@ -452,6 +477,9 @@ var PinballSim = class {
   }
   loadStage(idx) {
     this.stageIndex = idx;
+    this.element = "plain";
+    this.elementStock = elementalStock(idx,this.chapterIndex,this.duelMode);
+    this.aimCache = null;
     this.buildBoardWalls();
     for (const [ax,az,bx,bz] of campaignRails(this.chapterIndex, idx)) this.walls.push({ax,az,bx,bz,restitution:0.94});
     this.enemies = [];
@@ -650,6 +678,8 @@ var PinballSim = class {
   }
   resetMarbles() {
     this.marbles = [];
+    this.shardQueue = [];
+    this.autoRecallTimer = 0;
     this.launchCooldown = 0;
     this.launcherFeedbackTimer = 0;
     this.launcherFeedbackKind = null;
@@ -659,7 +689,7 @@ var PinballSim = class {
     this.resetMarbles();
   }
   notifyBlockedLaunch() {
-    if (this.marbles.length >= this.maxMarbles) {
+    if (this.availableMarbles === 0) {
       this.launcherFeedbackKind = "full";
       this.launcherFeedbackTimer = 0.75;
     } else if (this.launchCooldown > 0) {
@@ -686,18 +716,31 @@ var PinballSim = class {
       nz /= nlen;
     }
     const p = Math.max(0.15, Math.min(1, power01));
-    const speed = BOARD.MIN_LAUNCH_SPEED + p * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED);
+    const kind = this.loadedElement;
+    const speed = (BOARD.MIN_LAUNCH_SPEED + p * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED))*MARBLE_ELEMENTS[kind].speed;
     const marble = this.createLaunchedMarble(nx * speed, nz * speed);
+    marble.element=kind;
+    if(kind!=="plain" && --this.elementStock[kind]===0)this.element="plain";
     this.marbles.push(marble);
     this.launchCooldown = this.duelMode ? (this.duelRules?.interval ?? .40) : this.chapter.interval;
     this.launcherFeedbackTimer = 0;
     this.launcherFeedbackKind = null;
     this.cb.onSound("launch", 0.65);
-    this.cb.onSpark({ x: marble.x, y: 0.35, z: marble.z, color: 6484704, count: 10 });
+    this.cb.onSpark({ x: marble.x, y: 0.35, z: marble.z, color: MARBLE_ELEMENTS[marble.element].color, count: 10 });
     this.cb.onHudDirty();
     return true;
   }
+  get playbackRate() {
+    return this.fastForward && !this.paused && this.screen === "playing" && !this.duelMode ? 2 : 1;
+  }
+  setFastForward(held) {
+    const next = !!held && !this.paused && this.screen === "playing" && !this.duelMode;
+    if (next === this.fastForward) return;
+    this.fastForward = next;
+    this.cb.onHudDirty();
+  }
   setScreen(screen) {
+    if (screen !== "playing") this.fastForward = false;
     if (screen !== "placing") this.practice = null;
     if (screen === "draft") {
       const valid = this.draftChoices.filter((kind) => typeof kind === "string" && Object.hasOwn(DEVICE_CATALOG, kind));
@@ -706,6 +749,23 @@ var PinballSim = class {
     this.screen = screen;
     this.cb.onScreenChange(screen);
     this.cb.onHudDirty();
+  }
+  rerollDraft() {
+    if (this.duelMode || this.screen !== "draft" || this.draftRerolls <= 0) return false;
+    const previous = new Set(this.draftChoices);
+    const catalog = Object.keys(DEVICE_CATALOG);
+    const start = (this.chapterIndex * 5 + this.stageIndex * 7) % catalog.length;
+    const candidates = [...new Set([
+      ...chapterDrafts(this.chapterIndex, this.stageIndex + 1, getDraftChoicesForBreak),
+      ...catalog.slice(start), ...catalog.slice(0,start)
+    ])].filter(kind => !previous.has(kind) && this.findFirstValidTile(kind,0));
+    const choices = [...candidates,...this.draftChoices.filter(kind=>this.findFirstValidTile(kind,0))].slice(0,3);
+    if (choices.length !== 3 || !choices.some(kind => !previous.has(kind))) return false;
+    this.draftRerolls--;
+    this.draftChoices = choices;
+    this.cb.onSound("ui", .5);
+    this.cb.onHudDirty();
+    return true;
   }
   selectDraftCard(index) {
     if (this.screen !== "draft") return false;
@@ -808,6 +868,8 @@ var PinballSim = class {
       sandbox.devices = [...this.devices.map(d => ({ ...d, pulse: 0 })), { ...pending }];
       sandbox.walls.push(...campaignRails(this.chapterIndex, this.stageIndex + 1)
         .map(([ax,az,bx,bz]) => ({ax,az,bx,bz,restitution:.94})));
+      sandbox.chapterIndex = this.chapterIndex;
+      sandbox.stageIndex = this.stageIndex + 1;
       sandbox.nextMarbleId = this.nextMarbleId;
       const speed = BOARD.MIN_LAUNCH_SPEED + power * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED);
       const m = sandbox.createLaunchedMarble(Math.sin(angle) * speed, -Math.cos(angle) * speed);
@@ -819,6 +881,7 @@ var PinballSim = class {
       let airborne = false;
       const dt = 1 / 60;
       for (let i = 0; i < 170; i++) {
+        sandbox.waveTime = (i + 1) * dt;
         for (const d of sandbox.devices) {
           d.pulse = Math.max(0, d.pulse - dt * 3);
           if (d.kind === "paddle") d.slidePhase += dt * 2.15;
@@ -836,7 +899,7 @@ var PinballSim = class {
           }
         }
         frames.push({x:m.x,z:m.z,hopY:m.hopY,prismCharge:m.prismCharge,spinAngle:m.spinAngle,
-          pulse:device.pulse,slidePhase:device.slidePhase,
+          pulse:device.pulse,slidePhase:device.slidePhase,hazardClock:sandbox.waveTime,
           paddlePhases:sandbox.devices.filter(d=>d.kind==="paddle").map(d=>d.slidePhase)});
         if (reason || (landing >= 0 && i > landing + 26)) break;
       }
@@ -927,7 +990,7 @@ var PinballSim = class {
     this.time += dt;
     this.gateFlash = Math.max(0, this.gateFlash - dt * 2.5);
     this.screenShake = Math.max(0, this.screenShake - dt * 3.5);
-    if (this.stageBannerTimer > 0) this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
+    if (this.stageBannerTimer > 0) { this.stageBannerTimer=Math.max(0,this.stageBannerTimer-dt);if(this.stageBannerTimer===0)this.cb.onHudDirty(); }
     for (const d of this.devices) {
       d.pulse = Math.max(0, d.pulse - dt * 3);
       if (d.kind === "paddle") {
@@ -937,6 +1000,10 @@ var PinballSim = class {
     if (this.screen === "placing") this.stepPlacementPractice();
     if (this.screen !== "playing") return;
     if (!this.duelMode) this.advanceReinforcements(dt);
+    if (this.autoRecallTimer > 0) {
+      this.autoRecallTimer = Math.max(0, this.autoRecallTimer - dt);
+      if (this.autoRecallTimer === 0) this.cb.onHudDirty();
+    }
     if (this.launchCooldown > 0) {
       this.launchCooldown = Math.max(0, this.launchCooldown - dt);
       if (this.launchCooldown === 0) {
@@ -953,6 +1020,7 @@ var PinballSim = class {
     for (const m of this.marbles) {
       m.age += dt;
       m.timeSinceEnemyHit += dt;
+      m.timeSinceMeaningfulContact += dt;
       if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt * 4);
       this.tickCooldownMap(m.deviceCooldowns, dt);
       this.tickCooldownMap(m.enemyCooldowns, dt);
@@ -975,17 +1043,26 @@ var PinballSim = class {
         }
       }
     }
+    let idlingRecall = false;
     for (const m of this.marbles) {
       if (removedIds.has(m.id)) continue;
-      if (m.age >= MAX_MARBLE_LIFESPAN || m.timeSinceEnemyHit >= MAX_NO_ENEMY_HIT_TIME || m.stuckTimer >= MAX_STUCK_TIME) {
+      const idleTime = this.duelMode ? m.timeSinceEnemyHit : m.timeSinceMeaningfulContact;
+      const noContact = idleTime >= MAX_IDLE_CONTACT_TIME - 1e-7;
+      if (m.age >= (m.shard?1.8:MAX_MARBLE_LIFESPAN) || noContact || m.stuckTimer >= MAX_STUCK_TIME) {
+        if (noContact && !this.duelMode&&!m.shard) idlingRecall = true;
         removedIds.add(m.id);
         this.cb.onSpark({ x: m.x, y: m.hopY + 0.35, z: m.z, color: 8321004, count: 8 });
       }
+    }
+    if (idlingRecall) {
+      this.autoRecallTimer = 1.55;
+      this.cb.onSound("ui", .32);
     }
     if (removedIds.size > 0) {
       this.marbles = this.marbles.filter((m) => !removedIds.has(m.id));
       this.cb.onHudDirty();
     }
+    if(this.shardQueue.length){this.marbles.push(...this.shardQueue);this.shardQueue.length=0;}
     for (const m of this.marbles) {
       m.trail.push({
         x: m.x,
@@ -1054,6 +1131,7 @@ var PinballSim = class {
         }
       }
     }
+    stepCampaignHazards(this,m,dt);
     const melted = this.collideDevices(m, dt);
     if (melted) return "lava";
     this.collideEnemies(m);
@@ -1104,6 +1182,7 @@ var PinballSim = class {
     };
   }
   recordDeviceTrigger(m, deviceId) {
+    m.timeSinceMeaningfulContact = 0;
     if (m.lastDeviceId === deviceId) {
       m.sameDeviceCount += 1;
     } else {
@@ -1182,6 +1261,7 @@ var PinballSim = class {
         const inside = Math.abs(m.x - pos.x) < 0.79 && Math.abs(m.z - pos.z) < 0.79;
         if (inside) nextInside.add(d.id);
         if (inside && !wasInside && cd <= 0 && m.hopY < 0.38) {
+          m.timeSinceMeaningfulContact = 0;
           m.deviceCooldowns.set(d.id, d.kind === "rail" ? 0.85 : 0.6);
           d.pulse = 1;
           if (d.kind === "prism") {
@@ -1193,6 +1273,7 @@ var PinballSim = class {
             const side = ((m.id + d.id) % 2 === 0 ? 1 : -1) * 1.2;
             m.vx = dir.x * speed - dir.z * side;
             m.vz = dir.z * speed + dir.x * side;
+            this.markBoostLink(m,d);
             this.cb.onSound("wind", 0.55);
           }
           this.cb.onSpark({x:pos.x,y:0.5,z:pos.z,color:d.kind === "prism" ? 0xfb9aff : 0xffd68d,count:16});
@@ -1204,8 +1285,10 @@ var PinballSim = class {
         const along = rx * dir.x + rz * dir.z;
         const perp = Math.abs(-rx * dir.z + rz * dir.x);
         if (along > -0.95 && along < 2.35 && perp < 1.05) {
+          m.timeSinceMeaningfulContact = 0;
           m.vx += dir.x * 36 * dt;
           m.vz += dir.z * 36 * dt;
+          if(m.resonanceSource!==d.id||m.resonanceAt<=this.time)this.markBoostLink(m,d);
           if (d.pulse < 0.25) {
             d.pulse = 0.8;
             this.cb.onSound("wind", 0.35);
@@ -1217,6 +1300,7 @@ var PinballSim = class {
         if (inFootprint && !wasInside && m.hopY < 0.22 && cd <= 0) {
           m.deviceCooldowns.set(d.id, 1.2);
           d.pulse = 1;
+          if(m.shard)return true;
           this.lives = Math.max(0, this.lives - 1);
           this.screenShake = 0.65;
           this.cb.onSound("lava", 0.7);
@@ -1255,6 +1339,15 @@ var PinballSim = class {
           m.vz = dir.z * boostedAlong + perpZ * vPerp;
           m.hopY = 0.28;
           m.vy = 11.2;
+          if(m.resonanceTarget===d.id&&m.resonanceAt>this.time){
+            const burst=Math.min(BOARD.MAX_SPEED, boostedAlong*1.35);
+            m.vx=dir.x*burst+perpX*vPerp*.55;
+            m.vz=dir.z*burst+perpZ*vPerp*.55;
+            m.vy=13.1; m.resonantUntil=this.time+1.8;
+            m.resonanceTarget=null; m.resonanceAt=-1;
+            if(!this.duelMode)this.cb.onFloatingCue({x:m.x,y:1.35,z:m.z,text:this.lang==="zh"?"機關共振":"RESONANCE",color:"#ffe59a",life:.9});
+            this.cb.onSpark({x:m.x,y:.62,z:m.z,color:0xffe58f,count:26});
+          }
           m.deviceCooldowns.set(d.id, 0.35);
           d.pulse = 1;
           this.cb.onSound("ramp", 0.62);
@@ -1302,6 +1395,52 @@ var PinballSim = class {
     m.insideDeviceIds = nextInside;
     return false;
   }
+  markBoostLink(m,d){
+    if(this.duelMode)return;
+    const ramp=resonancePartner(this.devices,d,tileToWorld,rotationToDir);
+    if(ramp){m.resonanceAt=this.time+1.4;m.resonanceSource=d.id;m.resonanceTarget=ramp.id;}
+  }
+  noteMarbleCombo(m,e){
+    if(this.duelMode||m.shard)return;
+    if((m.comboAt??0)<this.time)m.hitCount=0;
+    m.hitCount=(m.hitCount??0)+1;
+    m.comboAt=this.time+1.9;
+    if(m.hitCount>=2){
+      const c=MARBLE_ELEMENTS[m.element??"plain"];
+      this.cb.onFloatingCue({x:e.x,y:1.6,z:e.z,text:"×"+m.hitCount,color:"#"+c.color.toString(16).padStart(6,"0"),life:.86});
+    }
+  }
+  effectAfterImpact(m,e){
+    if(this.duelMode||m.shard)return;
+    const kind=m.element;
+    if(kind==="ember" && e.alive && e.war?.ability!=="fire" && e.trait!=="forge"){
+      e.elementBurn=2; e.elementClock=.68;
+      this.cb.onSpark({x:e.x,y:.68,z:e.z,color:0xff6233,count:12});
+    }
+    if(kind==="storm"){
+      for(const [from,to] of chainTargets(this.enemies,e,m.resonantUntil>this.time?2:1)){
+        for(let i=0;i<=8;i++){
+          const q=i/8,j=i%2===0?0:.19;
+          this.cb.onSpark({x:from.x+(to.x-from.x)*q+j,y:.82+.25*Math.sin(q*Math.PI),z:from.z+(to.z-from.z)*q-j,count:2,color:0xb991ff});
+        }
+        if(to.armor>0){to.armor--;to.shieldFlash=1;} else this.damageEnemy(to,1,0,0);
+      }
+    }
+    if(kind==="split"&&!m.splitUsed){
+      m.splitUsed=true;
+      const speed=Math.max(13,Math.hypot(m.vx,m.vz))*.84;
+      const aim=Math.atan2(m.vz,m.vx);
+      for(const tilt of [-.42,.42]){
+        if(this.shardQueue.length+this.marbles.filter(x=>x.shard).length>=6) break;
+        const x=Math.cos(aim+tilt),z=Math.sin(aim+tilt);
+        const shard=this.createLaunchedMarble(x*speed,z*speed);
+        Object.assign(shard,{x:m.x+x*.32,z:m.z+z*.32,anchorX:m.x,anchorZ:m.z,hopY:m.hopY,radius:BOARD.MARBLE_RADIUS*.57,element:"split",shard:true});
+        shard.enemyCooldowns.set(e.id,.32);
+        this.shardQueue.push(shard);
+      }
+      this.cb.onSpark({x:m.x,y:m.hopY+.45,z:m.z,color:0xa4ffe9,count:16});
+    }
+  }
   collideEnemies(m) {
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -1330,6 +1469,7 @@ var PinballSim = class {
         if (enemyCd > 0) continue;
         m.enemyCooldowns.set(e.id, 0.16);
         m.timeSinceEnemyHit = 0;
+        m.timeSinceMeaningfulContact = 0;
         const piercing = !!m.prismCharge;
         m.prismCharge = false;
         const isAirborne = m.hopY > 0.38;
@@ -1355,8 +1495,9 @@ var PinballSim = class {
           });
           continue;
         }
+        this.noteMarbleCombo(m,e);
         if (e.armor > 0) {
-          e.armor = Math.max(0, e.armor - (piercing ? 2 : 1));
+          e.armor = Math.max(0, e.armor - (piercing || m.element==="iron" || m.resonantUntil>this.time ? 2 : 1));
           e.hitFlash = 1;
           e.z = Math.max(BOARD.TOP_Z + 1.4, e.z - 0.35);
           this.score += 80;
@@ -1374,14 +1515,16 @@ var PinballSim = class {
               maxLife: 1.3
             });
           }
+          this.effectAfterImpact(m,e);
           this.cb.onHudDirty();
           continue;
         }
-        let dmg = (isAirborne || spd > 18.5 ? 2 : 1) + (piercing ? 1 : 0);
+        let dmg = m.shard?1:(isAirborne || spd > 18.5 ? 2 : 1) + (piercing || m.element==="iron" || m.resonantUntil>this.time ? 1 : 0);
         if (!piercing && dmg>1 && e.trait!=="formation" && e.maxHp <= 4 &&
             this.enemies.some(a => a.alive && a.trait==="formation" && Math.hypot(e.x-a.x,e.z-a.z)<2.5)) dmg--;
         if (e.trait === "chill") {m.vx*=0.63;m.vz*=0.63;}
         this.damageEnemy(e, warHit(this,e,m,dmg,{nx,nz,spd,piercing}), nx, nz);
+        this.effectAfterImpact(m,e);
       }
     }
   }
@@ -1422,6 +1565,13 @@ var PinballSim = class {
   stepEnemies(dt) {
     for (const e of this.enemies) {
       if (!e.alive) continue;
+      if(e.elementBurn>0 && (e.elementClock-=dt)<=0){
+        e.elementClock+=.68;e.elementBurn--;
+        this.cb.onSpark({x:e.x,y:.68,z:e.z,color:0xff7937,count:10});
+        if(e.armor>0){e.armor--;e.shieldFlash=1;this.cb.onHudDirty();}
+        else this.damageEnemy(e,1,0,0);
+        if(!e.alive)continue;
+      }
       e.hitFlash = Math.max(0, e.hitFlash - dt * 4.5);
       e.shieldFlash = Math.max(0, e.shieldFlash - dt * 4);
       e.animPhase += dt * (e.kind === "slime" || e.kind === "mini_slime" ? 7 : 4.2);
@@ -1559,50 +1709,33 @@ var PinballSim = class {
       }
     }
   }
-  /** Computes dotted aim trajectory preview from the launch cradle with 1 wall bounce */
+  /** Fixed-step static-wall bank preview. Devices/enemies can redirect the real shot. */
   computeAimTrajectory(dirX, dirZ, power01) {
-    const len = Math.hypot(dirX, dirZ);
-    if (len < 1e-3) return [];
-    let nx = dirX / len;
-    let nz = dirZ / len;
-    if (nz > -0.22) {
-      nz = -0.22;
-      const nl = Math.hypot(nx, nz);
-      nx /= nl;
-      nz /= nl;
+    const len=Math.hypot(dirX,dirZ);
+    if(len<1e-3)return [];
+    let nx=dirX/len,nz=Math.min(-.22,dirZ/len);
+    const nlen=Math.hypot(nx,nz); nx/=nlen;nz/=nlen;
+    const power=Math.max(.15,Math.min(1,power01));
+    const key=[nx.toFixed(3),nz.toFixed(3),power.toFixed(2),this.loadedElement,this.stageIndex,this.chapterIndex].join("/");
+    if(this.aimCache?.key===key)return this.aimCache.points;
+    const speed=(BOARD.MIN_LAUNCH_SPEED+power*(BOARD.MAX_LAUNCH_SPEED-BOARD.MIN_LAUNCH_SPEED))*MARBLE_ELEMENTS[this.loadedElement].speed;
+    const m={x:BOARD.LAUNCH_X,z:BOARD.LAUNCH_Z,vx:nx*speed,vz:nz*speed,radius:BOARD.MARBLE_RADIUS};
+    const pts=[],dt=1/180,drag=Math.pow(.992,dt*60);
+    let bounces=0,after=0;
+    const quiet={cb:{onSound(){},onSpark(){}}};
+    for(let i=0;i<372;i++){
+      m.vz+=BOARD.SLOPE_GRAVITY*dt;m.vz*=drag;m.vx*=drag;
+      m.x+=m.vx*dt;m.z+=m.vz*dt;
+      let bank=false;
+      for(const w of this.walls){
+        const ox=m.vx,oz=m.vz;
+        if(this.collideCircleSegment.call(quiet,m,w.ax,w.az,w.bx,w.bz,.12,w.restitution,0,0,"")&&Math.hypot(m.vx-ox,m.vz-oz)>1)bank=true;
+      }
+      if(bank){bounces++;if(bounces>2)break;}
+      if(bank||i%11===0)pts.push({x:m.x,y:.44,z:m.z,bank,bankNumber:bounces});
+      if(m.z>BOARD.DRAIN_Z||bounces>=2&&++after>32||pts.length>=36)break;
     }
-    const p = Math.max(0.15, Math.min(1, power01));
-    const speed = BOARD.MIN_LAUNCH_SPEED + p * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED);
-    let x = BOARD.LAUNCH_X;
-    let z = BOARD.LAUNCH_Z;
-    let vx = nx * speed;
-    let vz = nz * speed;
-    const pts = [];
-    const dt = 0.016;
-    let bounces = 0;
-    for (let i = 0; i < 42; i++) {
-      vz += BOARD.SLOPE_GRAVITY * dt;
-      x += vx * dt;
-      z += vz * dt;
-      if (x < -BOARD.HALF_W + BOARD.MARBLE_RADIUS) {
-        x = -BOARD.HALF_W + BOARD.MARBLE_RADIUS;
-        vx = Math.abs(vx) * 0.88;
-        bounces++;
-      } else if (x > BOARD.HALF_W - BOARD.MARBLE_RADIUS) {
-        x = BOARD.HALF_W - BOARD.MARBLE_RADIUS;
-        vx = -Math.abs(vx) * 0.88;
-        bounces++;
-      }
-      if (z < BOARD.TOP_Z + BOARD.MARBLE_RADIUS) {
-        z = BOARD.TOP_Z + BOARD.MARBLE_RADIUS;
-        vz = Math.abs(vz) * 0.88;
-        bounces++;
-      }
-      if (i % 2 === 0) {
-        pts.push({ x, y: 0.42, z });
-      }
-      if (bounces >= 2) break;
-    }
+    this.aimCache={key,points:pts};
     return pts;
   }
 };
@@ -1667,6 +1800,8 @@ var DioramaRenderer = class {
   activeMarbleVisuals = /* @__PURE__ */ new Map();
   leadMarbleLight;
   aimDots = [];
+  floatingLabels=[];
+  elementalMaterials=new Map();
   particles = [];
   mistPlanes = [];
   gateGroup;
@@ -1722,6 +1857,14 @@ var DioramaRenderer = class {
       roughness: 0.16,
       metalness: 0.25
     });
+    for(const [key,c] of Object.entries(MARBLE_ELEMENTS)){
+      if(key==="plain")this.elementalMaterials.set(key,this.marbleMat);
+      else this.elementalMaterials.set(key,new THREE.MeshStandardMaterial({
+        color:c.color,emissive:c.glow,emissiveIntensity:.93,roughness:.19,metalness:key==="iron"?.68:.16
+      }));
+    }
+    this.elementBandGeo=new THREE.TorusGeometry(BOARD.MARBLE_RADIUS*.93,.022,6,24);
+    this.elementBandMats=new Map(Object.entries(MARBLE_ELEMENTS).filter(([k])=>k!=="plain").map(([k,c])=>[k,new THREE.MeshBasicMaterial({color:c.color})]));
     this.marbleShadowGeo = new THREE.CircleGeometry(BOARD.MARBLE_RADIUS * 0.95, 16);
     this.marbleShadowGeo.rotateX(-Math.PI / 2);
     this.trailDotGeo = new THREE.SphereGeometry(0.14, 10, 8);
@@ -1742,7 +1885,7 @@ var DioramaRenderer = class {
     this.leadMarbleLight.visible = false;
     this.boardGroup.add(this.leadMarbleLight);
     const aimGeo = new THREE.SphereGeometry(0.13, 10, 8);
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 36; i++) {
       const m = new THREE.Mesh(
         aimGeo,
         new THREE.MeshBasicMaterial({ color: 16773286, transparent: true, opacity: 0.85 })
@@ -1758,6 +1901,8 @@ var DioramaRenderer = class {
     this.placementGroup.add(this.previewGhostGroup);
     this.previewArrowGroup = new THREE.Group();
     this.placementGroup.add(this.previewArrowGroup);
+    this.coverageGroup=new THREE.Group();
+    this.placementGroup.add(this.coverageGroup);
     this.previewPortalExitMesh = new THREE.Mesh(
       new THREE.RingGeometry(0.45, 0.72, 24),
       new THREE.MeshBasicMaterial({ color: 11961855, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
@@ -2479,6 +2624,7 @@ var DioramaRenderer = class {
   }
   syncAndRender(sim, dt, aimPoints) {
     this.chapterScenery.setChapter(sim.chapterIndex);
+    renderCampaignHazards(THREE,this.boardGroup,sim);
     this.syncExpansionRails(sim.chapterIndex, sim.stageIndex + (sim.screen === "placing" ? 1 : 0));
     for (const mp of this.mistPlanes) {
       mp.position.x = mp.userData.baseX + Math.sin(sim.time * mp.userData.speed + mp.userData.phase) * 1.4;
@@ -2497,6 +2643,9 @@ var DioramaRenderer = class {
     const coolFrac = sim.launchCooldown > 0 ? 1 - sim.launchCooldown / BOARD.LAUNCH_COOLDOWN : 1;
     const cradleScale = 0.4 + 0.6 * Math.max(0, Math.min(1, coolFrac));
     this.cradleMarbleMesh.visible = hasCradleMarble;
+    const loaded=MARBLE_ELEMENTS[sim.loadedElement??"plain"];
+    this.cradleMarbleMesh.material=this.elementalMaterials.get(sim.loadedElement??"plain");
+    this.cradleLight.color.setHex(loaded.color);
     this.cradleShadow.visible = hasCradleMarble;
     this.cradleLight.visible = hasCradleMarble && sim.launchCooldown <= 0;
     this.cradleMarbleMesh.scale.setScalar(cradleScale);
@@ -2510,8 +2659,15 @@ var DioramaRenderer = class {
       liveIds.add(m.id);
       let vis = this.activeMarbleVisuals.get(m.id);
       if (!vis) {
-        const mesh = new THREE.Mesh(this.marbleGeo, m.id === -1 ? this.marbleMat.clone() : this.marbleMat);
+        const kind=m.element??"plain";
+        const mesh = new THREE.Mesh(this.marbleGeo, m.id === -1 ? this.marbleMat.clone() : this.elementalMaterials.get(kind));
         if (m.id === -1) mesh.material.color.setHex(0xffe39d);
+        if(kind!=="plain"&&!m.shard){
+          const band=new THREE.Mesh(this.elementBandGeo,this.elementBandMats.get(kind));
+          const cross=band.clone();band.rotation.x=.7;cross.rotation.y=1.52;
+          mesh.add(band,cross);
+        }
+        mesh.scale.setScalar(m.radius/BOARD.MARBLE_RADIUS);
         mesh.castShadow = true;
         this.boardGroup.add(mesh);
         const shadow = new THREE.Mesh(
@@ -2549,8 +2705,9 @@ var DioramaRenderer = class {
           dot.visible = true;
           dot.position.set(pt.x, pt.y, pt.z);
           const frac = (i + 1) / m.trail.length;
-          dot.material.color.setHex(m.prismCharge ? 0xfa8eff : m.id === -1 ? 0xffdfa6 : 8321004);
-          dot.scale.setScalar(0.35 + frac * 0.85);
+          const combo=m.comboAt>sim.time?m.hitCount:0;
+          dot.material.color.setHex(m.resonantUntil>sim.time?0xffde83:m.prismCharge?0xfa8eff:m.id===-1?0xffdfa6:combo>=4?0xff6bd5:combo>=2?0xffe47c:MARBLE_ELEMENTS[m.element??"plain"].color);
+          dot.scale.setScalar((m.shard?.63:1)*(0.35 + frac * 0.85 + Math.min(4,combo||0)*.06));
           dot.material.opacity = frac * 0.5;
         } else {
           dot.visible = false;
@@ -2573,6 +2730,7 @@ var DioramaRenderer = class {
     if (showBoardMarbles && sim.marbles.length > 0) {
       const lead = sim.marbles[0];
       this.leadMarbleLight.visible = true;
+      this.leadMarbleLight.color.setHex(MARBLE_ELEMENTS[lead.element??"plain"].color);
       this.leadMarbleLight.position.set(lead.x, lead.hopY + 0.95, lead.z);
     } else {
       this.leadMarbleLight.visible = false;
@@ -2585,8 +2743,9 @@ var DioramaRenderer = class {
         dot.visible = true;
         dot.position.set(pt.x, pt.y, pt.z);
         const fade = 1 - i / Math.max(1, aimPoints.length);
-        dot.scale.setScalar(0.55 + fade * 0.65);
-        dot.material.opacity = aimReady ? 0.35 + fade * 0.6 : 0.16 + fade * 0.22;
+        dot.scale.setScalar(pt.bank?1.63:.54+fade*.66);
+        dot.material.color.setHex(pt.bank?0xffb567:pt.bankNumber?0x91e4ed:loaded.color);
+        dot.material.opacity = aimReady ? 0.27 + fade * 0.65 : 0.14 + fade * 0.22;
       } else {
         dot.visible = false;
       }
@@ -2751,6 +2910,30 @@ var DioramaRenderer = class {
       }
     }
     this.renderer.render(this.scene, this.camera);
+    this.syncFloatingLabels(dt);
+  }
+  addFloatingLabel(ev){
+    if(!ev?.text||!/^×|RESONANCE|機關共振/.test(ev.text))return;
+    if(this.floatingLabels.length>=10)this.floatingLabels.shift().node.remove();
+    const node=document.createElement("span");node.className="board-impact-label";
+    node.textContent=ev.text;node.style.color=ev.color??"#ffe59a";
+    node.setAttribute("aria-hidden","true");
+    document.body.append(node);
+    this.floatingLabels.push({...ev,node,age:0});
+  }
+  syncFloatingLabels(dt){
+    if(!this.floatingLabels.length)return;
+    const box=this.canvas.getBoundingClientRect();
+    for(let i=this.floatingLabels.length-1;i>=0;i--){
+      const fx=this.floatingLabels[i];fx.age+=dt;
+      if(fx.age>=fx.life){fx.node.remove();this.floatingLabels.splice(i,1);continue;}
+      const pos=new THREE.Vector3(fx.x,fx.y,fx.z);
+      this.boardGroup.localToWorld(pos);pos.project(this.camera);
+      fx.node.style.left=(box.left+(1+pos.x)*box.width*.5)+"px";
+      fx.node.style.top=(box.top+(1-pos.y)*box.height*.5)+"px";
+      fx.node.style.opacity=String(Math.min(1,(1-fx.age/fx.life)*3));
+      fx.node.style.transform="translate(-50%, "+(-44-42*fx.age)+"px) scale("+(1+.27*Math.sin(Math.min(1,fx.age*5)*Math.PI))+")";
+    }
   }
   lastPreviewKey = "";
   syncPlacementVisuals(sim) {
@@ -2779,10 +2962,26 @@ var DioramaRenderer = class {
       if (key !== this.lastPreviewKey) {
         this.lastPreviewKey = key;
         this.previewGhostGroup.clear();
-        this.previewArrowGroup.clear();
+        const oldArrowMats=new Set();
+        for(const m of [...this.previewArrowGroup.children]){
+          oldArrowMats.add(m.material);m.geometry.dispose();m.removeFromParent();
+        }
+        for(const mat of oldArrowMats)mat.dispose();
         const vis = this.createDeviceVisual(kind, prev.rotation);
         this.previewGhostGroup.add(vis);
         const dir = rotationToDir(prev.rotation);
+        for(const obj of [...this.coverageGroup.children]){
+          obj.geometry.dispose();obj.material.dispose();this.coverageGroup.remove(obj);
+        }
+        const aligned=resonancePartner(sim.devices,{...prev,kind,id:-1},tileToWorld,rotationToDir);
+        const color=aligned?0xffd87c:0x87ffda;
+        const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.31,side:THREE.DoubleSide,depthWrite:false});
+        const radius=({bumper:1.06,paddle:1.30,frost:1.63,lava:1.05,ramp:.88,portal:.68,prism:.89,rail:.89})[kind]??.85;
+        const visual=new THREE.Mesh(kind==="wind"?new THREE.PlaneGeometry(2.10,3.30):new THREE.RingGeometry(radius*.88,radius,40),mat);
+        visual.rotation.x=-Math.PI/2;
+        visual.rotation.z=Math.atan2(dir.x,dir.z);
+        visual.position.set(kind==="wind"?dir.x*.70:0,.04,kind==="wind"?dir.z*.70:0);
+        this.coverageGroup.add(visual);
         if (kind === "wind" || kind === "ramp" || kind === "rail") {
           const arrowMat = new THREE.MeshBasicMaterial({ color: 16773258 });
           for (let i = 1; i <= 5; i++) {
@@ -2791,6 +2990,10 @@ var DioramaRenderer = class {
             dot.position.set(dir.x * i * 0.65, yArc, dir.z * i * 0.65);
             this.previewArrowGroup.add(dot);
           }
+          const head=new THREE.Mesh(new THREE.ConeGeometry(.24,.53,4),arrowMat);
+          head.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dir.x,0,dir.z));
+          head.position.set(dir.x*3.59,.45,dir.z*3.59);
+          this.previewArrowGroup.add(head);
         }
       }
       const pos = tileToWorld(prev.col, prev.row);
@@ -2799,6 +3002,9 @@ var DioramaRenderer = class {
       this.previewGhostGroup.position.set(ghostX, 0.08 + Math.sin(sim.time * 5) * 0.05, pos.z);
       this.previewGhostGroup.scale.setScalar(1 + (shot?.pulse || 0) * 0.14);
       this.previewArrowGroup.position.set(pos.x, 0, pos.z);
+      this.coverageGroup.position.set(pos.x, 0, pos.z);
+      const validCoverage=sim.isValidPlacement(kind,prev.col,prev.row,prev.rotation);
+      for(const item of this.coverageGroup.children)item.visible=validCoverage;
       if (kind === "portal") {
         const ex = sim.getPortalExit(prev.col, prev.row, prev.rotation);
         const exPos = tileToWorld(ex.col, ex.row);
@@ -2814,6 +3020,7 @@ var DioramaRenderer = class {
   dispose() {
     window.removeEventListener("resize", this.resizeHandler);
     this.chapterScenery.dispose();
+    disposeCampaignHazards(this.boardGroup);
     this.renderer.dispose();
   }
 };
@@ -2907,9 +3114,11 @@ var UiController = class {
         <div id="ammo-pill" class="clay-pill ammo-pill">
           <div id="ammo-dots" class="ammo-dots"></div>
           <span id="ammo-count" class="ammo-count"></span>
-          <span id="ammo-status" class="ammo-status hidden"></span>
+          <span id="ammo-status" class="ammo-status hidden" role="status"></span>
         </div>
         <button id="btn-fire" class="clay-btn primary-btn fire-btn" type="button"></button>
+        <div class="marble-loadout"><div id="marble-palette" class="clay-pill marble-palette" role="group"></div><small id="marble-selection" class="marble-selection"></small></div>
+        <button id="btn-fast-forward" class="clay-btn speed-btn" type="button" aria-pressed="false">2×</button>
         <div id="aim-cue" class="aim-cue"></div>
       </div>
 
@@ -2945,6 +3154,7 @@ var UiController = class {
             <p id="draft-sub"></p>
           </div>
           <div id="draft-cards" class="draft-cards"></div>
+          <button id="btn-draft-reroll" class="clay-btn secondary-btn reroll-btn" type="button"></button>
         </div>
       </div>
 
@@ -2990,6 +3200,7 @@ var UiController = class {
     this.ammoCountEl = this.q("#ammo-count");
     this.ammoStatusEl = this.q("#ammo-status");
     this.fireBtn = this.q("#btn-fire");
+    this.speedBtn = this.q("#btn-fast-forward");
     this.aimCueEl = this.q("#aim-cue");
     this.stageToastEl = this.q("#stage-toast");
     this.muteBtn = this.q("#btn-mute");
@@ -3006,6 +3217,7 @@ var UiController = class {
     this.draftTitleEl = this.q("#draft-title");
     this.draftSubEl = this.q("#draft-sub");
     this.draftCardsEl = this.q("#draft-cards");
+    this.rerollBtn = this.q("#btn-draft-reroll");
     this.placingBar = this.q("#placing-bar");
     this.placingIconEl = this.q("#placing-icon");
     this.placingNameEl = this.q("#placing-name");
@@ -3051,6 +3263,52 @@ var UiController = class {
     this.relaunchBtn.addEventListener("click", () => this.handlers.onRelaunch());
     this.restartBtn.addEventListener("click", () => this.handlers.onRestart());
     this.fireBtn.addEventListener("click", () => this.handlers.onFire());
+    this.elementPalette=this.q("#marble-palette");
+    this.elementSelection=this.q("#marble-selection");
+    for(const [key,meta] of Object.entries(MARBLE_ELEMENTS)){
+      const button=document.createElement("button");button.type="button";
+      button.className="marble-choice";button.dataset.element=key;
+      button.style.setProperty("--element-color","#"+meta.color.toString(16).padStart(6,"0"));
+      button.addEventListener("click",()=>this.handlers.onElement(key));
+      this.elementPalette.append(button);
+    }
+    this.rerollBtn.addEventListener("click", () => this.handlers.onRerollDraft());
+    let speedPointer = null;
+    let speedFocusKey = null;
+    const finishSpeedPointer = (event) => {
+      if (speedPointer !== event.pointerId) return;
+      speedPointer = null;
+      this.handlers.onSpeedInput("pointer", false);
+    };
+    this.speedBtn.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || speedPointer !== null) return;
+      event.preventDefault();
+      speedPointer = event.pointerId;
+      this.speedBtn.setPointerCapture(event.pointerId);
+      this.handlers.onSpeedInput("pointer", true);
+    });
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
+      this.speedBtn.addEventListener(type, finishSpeedPointer);
+    }
+    this.speedBtn.addEventListener("keydown", (event) => {
+      if (event.code !== "Space" && event.code !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        speedFocusKey = event.code;
+        this.handlers.onSpeedInput("focus-key", true);
+      }
+    });
+    this.speedBtn.addEventListener("keyup", (event) => {
+      if (event.code !== speedFocusKey) return;
+      event.preventDefault();
+      speedFocusKey = null;
+      this.handlers.onSpeedInput("focus-key", false);
+    });
+    this.speedBtn.addEventListener("blur", () => {
+      speedFocusKey = null;
+      this.handlers.onSpeedInput("focus-key", false);
+    });
     this.rotateBtn.addEventListener("click", () => this.handlers.onRotate());
     this.confirmBtn.addEventListener("click", () => this.handlers.onConfirmPlace());
     this.testPlacementBtn.addEventListener("click", () => this.handlers.onTestPlacement());
@@ -3164,7 +3422,11 @@ var UiController = class {
     const showCoolCue = cooling && (sim.launcherFeedbackKind === "cooldown" && sim.launcherFeedbackTimer > 0);
     this.ammoPillEl.classList.toggle("cue-full", availM === 0 || showFullCue);
     this.ammoPillEl.classList.toggle("cue-cooldown", cooling || showCoolCue);
-    if (showFullCue || availM === 0) {
+    if (sim.autoRecallTimer > 0) {
+      const msg = zh ? "自動回收" : "Auto-recalled";
+      if (this.ammoStatusEl.textContent !== msg) this.ammoStatusEl.textContent = msg;
+      this.ammoStatusEl.classList.remove("hidden", "full");
+    } else if (showFullCue || availM === 0) {
       this.ammoStatusEl.textContent = t.fullCue;
       this.ammoStatusEl.classList.remove("hidden");
       this.ammoStatusEl.classList.add("full");
@@ -3176,19 +3438,45 @@ var UiController = class {
     }
     this.fireBtn.textContent = `\u25CF ${t.fireBtn}`;
     this.fireBtn.disabled = !sim.canLaunch();
+    this.elementPalette.setAttribute("aria-label",zh?"彈珠元素":"Marble element");
+    const paletteSig=[lang,sim.loadedElement,...Object.values(sim.elementStock)].join("|");
+    if(this.paletteSig!==paletteSig){
+      this.paletteSig=paletteSig;
+      const active=MARBLE_ELEMENTS[sim.loadedElement];
+      this.elementSelection.textContent=(zh?active.zh:active.en)+(sim.loadedElement==="plain"?"":(zh?" · "+active.tipZh:" · "+active.tipEn));
+      for(const button of this.elementPalette.children){
+        const key=button.dataset.element,c=MARBLE_ELEMENTS[key],title=zh?c.zh:c.en,tip=zh?c.tipZh:c.tipEn;
+        const count=key==="plain"?"∞":String(sim.elementStock[key]);
+        button.textContent=c.icon+" "+count;
+        button.title=title+" · "+tip;
+        button.setAttribute("aria-label",title+" · "+count+" · "+tip);
+        button.setAttribute("aria-pressed",String(key===sim.loadedElement));
+        button.disabled=key!=="plain"&&sim.elementStock[key]<=0;
+      }
+    }
+    const fastLabel = zh ? "按住 2× 快轉（X）" : "Hold for 2× speed (X)";
+    this.speedBtn.title = fastLabel;
+    this.speedBtn.setAttribute("aria-label", fastLabel);
+    this.speedBtn.setAttribute("aria-pressed", String(sim.playbackRate === 2));
     const isCoarse = window.matchMedia("(pointer: coarse)").matches;
     this.aimCueEl.textContent = isCoarse ? t.aimCueMobile : t.aimCue;
     this.aimCueEl.classList.toggle("dim", availM === 0);
     if (scr === "playing" && sim.stageBannerTimer > 0) {
       const st = sim.chapter.stages[sim.stageIndex];
       this.stageToastEl.classList.remove("hidden");
-      this.stageToastEl.innerHTML = `<strong>${lang === "zh" ? st.nameZh : st.nameEn}</strong> \xB7 ${lang === "zh" ? st.cueZh : st.cueEn}`;
+      const hazards=campaignHazards(sim.chapterIndex,sim.stageIndex),moving=hazards.some(h=>h.kind==="baffle"),swirl=hazards.some(h=>h.kind==="vortex");
+      const boardName=zh?st.nameZh:st.nameEn;
+      const notice=hazards.length?(zh?[moving&&"琥珀滑欄",swirl&&"藍色渦流"]:[moving&&"Amber sweep rail",swirl&&"Blue vortex"]).filter(Boolean).join(" / "):(zh?st.cueZh:st.cueEn);
+      this.stageToastEl.innerHTML=`<strong>${boardName}</strong> · ${notice}`;
     } else {
       this.stageToastEl.classList.add("hidden");
     }
     if (scr === "draft") {
       this.draftTitleEl.textContent = t.draftTitle;
       this.draftSubEl.textContent = t.draftSub;
+      const reroll = sim.draftRerolls > 0;
+      this.rerollBtn.textContent = reroll ? (zh ? "↻ 免費重抽 · 1" : "↻ Free reroll · 1") : (zh ? "重抽已用" : "Reroll used");
+      this.rerollBtn.disabled = !reroll;
       const sig = `${lang}_${sim.draftChoices.join(",")}`;
       if (sig !== this.lastDraftSig) {
         this.lastDraftSig = sig;
@@ -3223,7 +3511,8 @@ var UiController = class {
         shot && shot.contact < 0 ? (zh ? "未掂到機關，試吓移位" : "Missed. Try another tile.") :
         shot ? (zh ? "可旋轉或確認" : "Adjust or confirm") :
         sim.pendingDeviceKind === "frost" ? (zh ? meta.tagZh : meta.tagEn) : t.placeHint;
-      this.placingHintEl.textContent = valid ? msg : t.invalidTile;
+      const linked=valid&&resonancePartner(sim.devices,{...prev,kind:sim.pendingDeviceKind,id:-1},tileToWorld,rotationToDir);
+      this.placingHintEl.textContent = valid ? linked&&!shot?(zh?"機關共振已對準":"Resonance linked"):msg : t.invalidTile;
       this.testPlacementBtn.classList.toggle("hidden", !sim.canPracticePlacement());
       this.testPlacementBtn.disabled = !!shot?.running;
       this.testPlacementBtn.textContent = shot ? (zh ? "再試" : "Retry") : (zh ? "試射" : "Test Shot");
@@ -3255,12 +3544,17 @@ async function bootstrap() {
   const renderer = new DioramaRenderer(canvas);
   void renderer.loadModels();
   let hudDirty = true;
+  const speedInputs = new Set();
+  const clearSpeedInputs = () => {
+    speedInputs.clear();
+    sim.setFastForward(false);
+  };
   const sim = new PinballSim({
     onSpark: (ev) => renderer.spawnSparks(ev),
     onSound: (name, vol) => audio.play(name, vol),
-    onFloatingCue: () => {
-    },
-    onScreenChange: () => {
+    onFloatingCue: (ev) => renderer.addFloatingLabel(ev),
+    onScreenChange: (screen) => {
+      if (screen !== "playing") speedInputs.clear();
       hudDirty = true;
     },
     onHudDirty: () => {
@@ -3316,6 +3610,7 @@ async function bootstrap() {
         sim.resetMarbles();
       }
     },
+    onElement: key => {if(sim.setElement(key)){audio.unlock();audio.play("ui",.32);}},
     onFire: () => {
       audio.unlock();
       if (sim.screen === "playing") {
@@ -3336,6 +3631,17 @@ async function bootstrap() {
       sim.lang = next;
       saveSetting("lang", next);
       hudDirty = true;
+    },
+    onSpeedInput: (source, held) => {
+      if (held && sim.screen === "playing" && !sim.paused) speedInputs.add(source);
+      else speedInputs.delete(source);
+      sim.setFastForward(speedInputs.size > 0);
+    },
+    onRerollDraft: () => {
+      audio.unlock();
+      sim.rerollDraft();
+      // Keep focus in the updated choices for keyboard players.
+      if (sim.draftRerolls === 0) requestAnimationFrame(() => ui.draftCardsEl.querySelector("button")?.focus());
     },
     onSelectDraft: (idx) => {
       audio.unlock();
@@ -3450,6 +3756,13 @@ async function bootstrap() {
       return;
     }
     if (sim.screen !== "playing") return;
+    if(e.code==="KeyF"&&!e.repeat){ e.preventDefault(); sim.nextElement();return; }
+    if (e.code === "KeyX" && !e.repeat && !e.target?.closest?.("input, select, textarea")) {
+      e.preventDefault();
+      speedInputs.add("shortcut");
+      sim.setFastForward(true);
+      return;
+    }
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       e.preventDefault();
       sim.launchMarble(aimDirX, aimDirZ, aimPower);
@@ -3460,7 +3773,13 @@ async function bootstrap() {
   });
   window.addEventListener("keyup", (e) => {
     keysHeld.delete(e.code);
+    if (e.code === "KeyX") {
+      speedInputs.delete("shortcut");
+      sim.setFastForward(speedInputs.size > 0);
+    }
   });
+  window.addEventListener("blur", () => { keysHeld.clear(); clearSpeedInputs(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) clearSpeedInputs(); });
   let gpPrevLaunch = false;
   const pollGamepad = (dt) => {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -3501,8 +3820,9 @@ async function bootstrap() {
       maxMarbles: sim.maxMarbles,
       availableMarbles: sim.availableMarbles,
       launchCooldown: +sim.launchCooldown.toFixed(3),
+      loadedElement:sim.loadedElement,
       marbles: sim.marbles.map((m) => ({
-        id: m.id,
+        id: m.id, element:m.element, shard:!!m.shard, hits:m.hitCount,
         x: +m.x.toFixed(2),
         y: +m.hopY.toFixed(2),
         z: +m.z.toFixed(2),
@@ -3513,6 +3833,10 @@ async function bootstrap() {
       lang: sim.lang,
       muted: audio.isMuted(),
       draftChoices: [...sim.draftChoices],
+      draftRerolls: sim.draftRerolls,
+      playbackRate: sim.playbackRate,
+      waveTime: +sim.waveTime.toFixed(3),
+      autoRecall: sim.autoRecallTimer > 0,
       player: leadPos
     };
   };
@@ -3527,6 +3851,7 @@ async function bootstrap() {
       ui.sync(sim, audio.isMuted());
     },
     pause() {
+      clearSpeedInputs();
       sim.paused = true;
     },
     resume() {
@@ -3609,12 +3934,14 @@ async function bootstrap() {
       }
     }
     pollGamepad(dt);
-    accum += dt;
+    const frameRate = sim.playbackRate;
+    accum += dt * frameRate;
     let stepped = false;
     while (accum >= FIXED_DT) {
       sim.step(FIXED_DT);
       accum -= FIXED_DT;
       stepped = true;
+      if (frameRate === 2 && sim.playbackRate !== 2) { accum = 0; break; }
     }
     if (stepped || hudDirty) {
       handle.state = buildState();
