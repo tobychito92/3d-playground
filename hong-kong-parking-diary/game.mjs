@@ -1579,11 +1579,11 @@ class PracticeHistory {
   advance(dt, physics) {
     this.time += dt;
     const previous = this.frames.at(-1);
-    if (!previous || this.time - previous.time >= 1 / 30) {
+    if (!previous || this.time - previous.time >= 1 / 60 - 1e-9) {
       this.frames.push({ time: this.time, snapshot: physics.capturePracticeState() });
     }
     // Keep the last sample before the target as well as everything after it.
-    while (this.frames.length > 1 && this.frames[1].time <= this.time - REWIND_SECONDS) {
+    while (this.frames.length > 1 && this.frames[1].time <= this.time - REWIND_SECONDS + 1e-9) {
       this.frames.shift();
     }
   }
