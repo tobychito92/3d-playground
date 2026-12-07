@@ -24,7 +24,7 @@ The gallery links to the [published 3D tower-defense game](https://tobychito92.g
 
 ## 彈珠守城 · Marble Keep
 
-[Play Marble Keep](https://tobychito92.github.io/3d-playground/marble-keep/). The campaign has 11 individually selectable 3D locations, nine waves each, each with its own enemy specialty, timed formations, and board rails. Across 99 waves, 984 scheduled enemies arrive in two to four squads per wave; split-off minions are additional. Between-wave drafts have illustrated cards in both languages. Completion marks, high scores, and the last language selection are saved locally.
+[Play Marble Keep](https://tobychito92.github.io/3d-playground/marble-keep/). The campaign has 20 individually selectable 3D locations and 180 waves, with 69 enemy types including offspring. The bilingual bestiary explains counterplay. Castle Duel supports offline CPU and same-device two-player matches: aim marbles, pick a lane and send troops, and protect five hearts through staged neutral assaults. Between-wave drafts have illustrated cards in both languages. Completion marks, high scores, and the last language selection are saved locally.
 
 ## 香港泊車誌 · Hong Kong Parking Diary
 

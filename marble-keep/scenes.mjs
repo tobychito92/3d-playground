@@ -10,7 +10,16 @@ const looks=[
  [0x27334b,0xbbcce3,0x8fa1ca,0x34455d,0xcce6ff,0x86efe3],
  [0x4f5172,0xb8b6d5,0xa1aec3,0x4e597b,0xdde9fb,0xa8b2f3],
  [0x648e8b,0xd7daca,0xc4d7c7,0x4a8077,0xffe6bf,0x90dfd1],
- [0x63313c,0xc99ea0,0xbaa2a6,0x5d4052,0xffd9be,0xe58a8f]
+ [0x63313c,0xc99ea0,0xbaa2a6,0x5d4052,0xffd9be,0xe58a8f],
+ [0x406961,0xc8e0ad,0xbbd3a6,0x628b63,0xe1faaf,0xa2e8c0],
+ [0x277485,0xb4d8cf,0xb4d1c9,0x4c9396,0xffe9cc,0x9de8e7],
+ [0x736251,0xc7b09e,0xbfa789,0x705459,0xffd6a8,0xe6b395],
+ [0x819fc1,0xc9e4f8,0xd8e9f7,0x87aacb,0xfff2d7,0xb5ddfb],
+ [0x6f4258,0xe3b2af,0xd9b5b1,0x9b566a,0xffdbb1,0xf2a8bb],
+ [0x401e2d,0xcb948d,0xba989d,0x66354f,0xffc093,0xf28681],
+ [0x696079,0xd6bfd7,0xc5b9cd,0x88788f,0xf9e0d8,0xbca6ed],
+ [0x31385d,0xaec1dc,0xacb9da,0x64739d,0xeee2fb,0x97bbea],
+ [0x823d50,0xe6bfa6,0xdbb3a9,0x965467,0xffdea0,0xf5a99d]
 ];
 // Stable seeded ornament placement keeps previews and recordings consistent.
 function randomFor(key){
@@ -295,7 +304,169 @@ export function createChapterScenery(T,scene,board,{boardGroup,mistPlanes=[]}={}
   shine("gem",0xffb4a0,0,3.02,far+.2,.72,1.77,.72,0,.2,0);
   for(let j=0;j<10;j++)shine("ball",0xf9a88b,-10+j*2.2,1.05+(j%4)*.67,far-2.8,.11,.11,.11);
  }
- const scenes=[scene0,scene1,scene2,scene3,scene4,scene5,scene6,scene7,scene8,scene9,scene10];
+
+ function scene11(random){
+  // Canopy Sanctuary: giant root buttresses, amber tree bridges and lily pools.
+  box(0x4b716a,0,-3.05,-1,40,.14,43);
+  pairs((s,j)=>{
+   const x=s*(9.35+j%2*.48), z=-10+j*4.7;
+   cliff(0x627b67,x,z,3.36,4.2);
+   add("round",0x73604e,x,.91,z,.61,2.8,.71,0,.2,s*.15);
+   for(let k=0;k<3;k++){
+    const h=1.15+random()*.7;
+    rock(k%2?0x6bf29e:0x569970,x+(k-1)*.85,2.28+h*.5,z+(k%2-.5)*.8,1.9,h,1.6,k*.7);
+    add("cone",0x8b715a,x+(k-1)*.62,.56,z+(k%2-.5)*1.7,.57,1.11,.5,.2,0,s*.31);
+   }
+   shine("ball",0xb6efaf,x+s*.71,.18,z+1,.24,.23,.24);
+  });
+  box(0xab9066,0,1.2,far-1.55,14,.32,1.7);
+  for(let i=0;i<12;i++)box(i%2?0xcba184:0x876f5a,(i-5.5)*1.1,1.39,far-1.55,1,.09,1.7);
+  for(const s of edge){fir(s*5.7,far-2.8,.9,0x497553);lamp(s*4.8,2.07,far-1.45,0xc4ffa5);}
+ }
+ function scene12(random){
+  // Coral Breakwater: turquoise shallows, scalloped coral fans, buoys and a beacon.
+  box(0x2b6880,0,-3.01,-1,41,.1,43);
+  for(const s of edge)waves(s*10,-2.94,0,10,27,0x75bfd1);
+  pairs((s,j)=>{
+   const x=s*(9.1+j%2*.78),z=-10+j*4.62;
+   rock(0xc2b387,x,-.8,z,4.3,2.35,3.8,j);
+   const coral=j%2?0xfc9b83:0xe483a7;
+   for(let k=-2;k<=2;k++){
+    const h=1.12+random()*.46;
+    add("round",coral,x+k*.39,.42+h*.4,z,.25,h,.28,0,0,-k*.32);
+    add("ball",0xf2b6a4,x+k*.55,.69+h*.62,z,.33,.38,.34);
+   }
+   if(j%2){add("cap",0x475e65,x-s*1.25,.37,z+1.06,.75,1.13,.74);shine("ball",0xffe390,x-s*1.25,1.08,z+1.07,.51,.38,.5);}
+  });
+  cliff(0xc4b98c,0,far-1.8,3.38,4.25);
+  for(let i=0;i<8;i++)add("cap",i%2?0xc97a77:0xf5e6b9,0,.02+i*.36,far-1.8,1.39-i*.055,.39,1.39-i*.055);
+  shine("round",0xfef7bf,0,3.07,far-1.8,1.1,.49,1.1);
+  add("cone",0x478097,0,3.59,far-1.8,1.67,.65,1.67);
+ }
+ function gear(x,y,z,r,c){
+  add("round",c,x,y,z,r*1.7,.28,r*1.7,Math.PI/2);
+  for(let tooth=0;tooth<12;tooth++){
+   const a=tooth*Math.PI/6;
+   box(c,x+Math.cos(a)*r,y+Math.sin(a)*r,z,.31,.52,.31,a-Math.PI/2);
+  }
+  shine("ring",0xf9ce8b,x,y,z+.17,r*1.18,r*1.18,r*1.18);
+ }
+ function scene13(){
+  // Clockwork Foundry: cast-iron plinths, toothed wheels and yellow routing lines.
+  const iron=0x6e605e, brass=0xb18d61, ink=0x4f494c;
+  pairs((s,j)=>{
+   const x=s*(9.25+j%2*.48),z=-10+j*4.68;
+   box(ink,x,-1.44,z,4.12,2.32,4.5);
+   box(iron,x,-.22,z,3.98,.18,4.38);
+   if(j%2===0)gear(x,1.14,z,1.1,brass);
+   else {add("cap",brass,x,.42,z,1.5,1.15,1.5);add("round",iron,x,1.24,z,.67,.62,.67);}
+   box(brass,x-s*1.62,.13,z,.27,.28,4.31);
+   for(let k=0;k<5;k++)box(0x9b7e64,x+s*1.3,-.13,z+(k-2)*.67,1.01,.07,.1);
+  });
+  box(ink,0,-.26,far-1.8,12.4,.9,2.74);
+  for(const s of edge)box(iron,s*4.56,1.04,far-1.8,.59,2.9,.6);
+  gear(0,1.37,far-1.81,1.94,brass);gear(3.13,1.36,far-2,1.2,0x9a7f64);gear(-3.13,1.36,far-2,1.2,0x9a7f64);
+ }
+ function scene14(random){
+  // Halcyon Peak: broken glacier spurs, cableway pylons and sunlit snow.
+  for(let i=0;i<7;i++)rock(i%2?0xe0e8f3:0xaabdd6,(i-3)*4.6,-.8,far-5-i%2*1.7,5.6,7.5+random()*3,4.4,i*.45);
+  pairs((s,j)=>{
+   const x=s*(9.68+j%2*.74),z=-10+j*4.72;
+   rock(0xb4cada,x,-.77,z,4.65,3.1,4.18,j*.37);
+   add("cap",0xe8f3f9,x,.51,z,3.9,.52,3.65);
+   if(j%2===1){box(0x62819b,x,1.64,z,.3,2.6,.33);box(0x7296ae,x,2.87,z,1.85,.24,.3);shine("ball",0xd4f7ff,x,3.03,z,.32,.25,.31);}
+   for(let k=0;k<3;k++)add("point",0x99cadf,x+(k-1)*.68,.71,z+1.17,.54,1.26,.55,.13,k*.4,-.32);
+  });
+  for(const s of edge)box(0x7792ae,s*4.2,2.6,far-2.16,.29,4.4,.31,s*.24);
+  box(0x9db3d1,0,4.26,far-2.16,10.84,.11,.16);box(0xd9d4be,0,3.02,far-2.16,2.24,1.13,1.36);
+  box(0x708cad,0,3.15,far-1.45,1.79,.52,.08);
+ }
+ function scene15(random){
+  // Orchard of Lanterns: ripe fruit, bamboo lattice, hanging lantern garlands.
+  pairs((s,j)=>{
+   const x=s*(9.25+j%2*.64),z=-10+j*4.65;
+   cliff(0x764b62,x,z,3.25,4.24);
+   add("round",0x78595f,x,.49,z,.44,2.22,.44,0,0,s*.12);
+   for(let k=0;k<4;k++){
+    const w=.87+random()*.5;
+    add("ball",k%2?0xab6975:0xd58b80,x+(k%2-.5)*1.34,1.41+k*.19,z+(k>1?.46:-.46),w*1.6,w,w*1.37);
+    shine("ball",0xfab777,x+(k%2-.5)*1.63,1.18+k*.18,z+.67,.26,.27,.25);
+   }
+   if(j%2===1)lamp(x-s*.85,.95,z+1.4,0xf6ae93);
+  });
+  for(const s of edge)box(0x9d6776,s*4.2,1.18,far-2.1,.32,3.52,.38);
+  box(0xae8a81,0,2.84,far-2.1,10.1,.15,.41);box(0x8c6172,0,3.27,far-2.1,10.3,.49,.5);
+  for(let i=0;i<9;i++)lamp(i-4,2.67-Math.sin(i/8*Math.PI)*.55,far-1.9,i%2?0xffc789:0xffa299);
+ }
+ function scene16(random){
+  // Obsidian Caldera: shattered volcanic blades, stepped magma basin and vents.
+  box(0x522d44,0,-3.04,-1,43,.16,44);
+  pairs((s,j)=>{
+   const x=s*(9.43+j%2*.8),z=-10+j*4.67;
+   rock(0x514356,x,-.83,z,4.65,3.54,4.3,j*.67);
+   for(let k=0;k<3;k++){
+    const h=1.2+random()*1.6;
+    add("gem",k%2?0x63495b:0x473a4d,x+(k-1)*.83,h*.57,z+(k%2-.5)*.75,.76,h,1.16,.22,k*.55,(k-1)*.35);
+    shine("box",0xef7267,x+(k-1)*.63,.51,z+.99,.12,.87,.08,0,0,(k-1)*.42);
+   }
+   shine("rock",0xff996e,x+s*2.32,-1.8,z,1.58,.44,3.45,0,j*.37,0);
+  });
+  for(let k=0;k<6;k++){
+   const width=12-k*1.29;
+   add("cap",k%2?0x6a4757:0x503b50,0,-1.65+k*.48,far-3.55,width,.63,width*.55,0,k*.13);
+  }
+  shine("cap",0xff8b69,0,1.25,far-3.55,3.8,.19,2.24);
+  for(let i=0;i<12;i++)shine("ball",0xffb274,(i%5-2)*.51,1.64+(i%4)*.38,far-3.55+(i%3-1)*.54,.12,.14,.12);
+ }
+ function scene17(){
+  // Whispering Tomb: sunken sarcophagi, scarab seals and violet votives.
+  const stone=0x8d7e90, ash=0xa89ba3, pewter=0x5b536d;
+  pairs((s,j)=>{
+   const x=s*(9.38+j%2*.39),z=-10+j*4.69;
+   box(pewter,x,-1.28,z,3.56,2.15,4.49);box(ash,x,-.13,z,3.45,.18,4.4);
+   box(stone,x,.34,z,1.26,.78,2.01);
+   add("cap",ash,x,.82,z,1.31,.27,2.1);
+   add("ball",pewter,x,.98,z-.21,.58,.21,.79);
+   shine("gem",0xc4b1ef,x,1.17,z+.52,.28,.31,.28);
+   if(j%2===0)lamp(x+s*1.2,.68,z-1.08,0xcbb5fa);
+  });
+  for(const s of edge){box(stone,s*3.2,1.25,far-1.81,1.02,3.9,1.27);box(ash,s*3.2,3.16,far-1.81,1.38,.34,1.55);lamp(s*2.4,1.42,far-1.15,0xd4bcff);}
+  box(pewter,0,2.94,far-1.91,7.2,.54,1.7);
+  shine("ring",0xbcc2ff,0,1.48,far-1.5,2.92,2.92,2.92,0,0,0);
+ }
+ function scene18(random){
+  // Astral Causeway: suspended basalt islands, stars, planets and orbital arcs.
+  for(let i=0;i<33;i++)shine("ball",i%4?0xb8b8e5:0xf5dfa8,(random()-.5)*35,-.4+random()*8,far-3-random()*16,.07+random()*.11,.1,.1);
+  pairs((s,j)=>{
+   const x=s*(9.65+j%2*.8),z=-10+j*4.73;
+   rock(0x56678d,x,-1.12,z,3.89,2.81,3.83,j*.54);
+   add("gem",0x7a92be,x,.69,z,.77,1.65,.77,.24,j*.49,s*.22);
+   add("ring",0xbdb8da,x,1.31,z,1.52,1.52,1.52,.24,j*.29,s*.34);
+   shine("box",0xa7cbef,x-s*1.29,-.07,z,.16,.09,3.46);
+  });
+  add("ball",0x6a76b0,-2.8,2.45,far-4.35,4.35,4.22,4.19);
+  add("ring",0xd2b1cc,-2.8,2.45,far-4.35,6.72,6.7,6.72,.71,.23,.5);
+  add("ball",0x967ca7,4.36,1.95,far-4.6,2.72,2.68,2.7);
+  shine("ball",0xb1c8f5,6.3,3.4,far-5.6,.72,.72,.72);
+ }
+ function scene19(){
+  // Phoenix Throne: lacquered imperial stairs and flaring gold firebird crest.
+  const dark=0x643e57, ruby=0xa65863, gold=0xe0a366;
+  pairs((s,j)=>{
+   const x=s*(9.39+j%2*.7),z=-10+j*4.65;
+   box(dark,x,-1.43,z,4.16,2.35,4.47);box(ruby,x,-.17,z,3.93,.23,4.32);
+   add("round",ruby,x,1.13,z,.64,2.51,.65);
+   for(const y of [.14,1.98,2.28])box(gold,x,y,z,.93,.12,.89);
+   add("point",ruby,x,2.63,z,1.9,.77,1.74,0,Math.PI/4,0);
+   if(j%2===0)lamp(x-s*.84,.83,z,0xffc175);
+  });
+  for(let i=0;i<5;i++)box(i%2?0xc17f72:dark,0,-.97+i*.26,far-2.9-i*.23,10.5-i*.89,.27,2.3);
+  box(ruby,0,1.31,far-3.8,3.12,2.36,1.3);
+  box(gold,0,2.56,far-3.8,4.14,.21,1.59);
+  shine("gem",0xffbb81,0,2.32,far-2.9,.86,1.7,.68);
+  for(const s of edge)for(let k=0;k<5;k++)shine("gem",k%2?0xffc784:0xf88e71,s*(.69+k*.53),2.42+k*.26,far-2.95-k*.13,.77,1.42,.36,0,0,s*(.66+k*.13));
+ }
+ const scenes=[scene0,scene1,scene2,scene3,scene4,scene5,scene6,scene7,scene8,scene9,scene10,scene11,scene12,scene13,scene14,scene15,scene16,scene17,scene18,scene19];
  function setChapter(index){
   const normalized=Number.isInteger(index)?Math.max(0,Math.min(scenes.length-1,index)):0;
   if(active===normalized)return normalized;

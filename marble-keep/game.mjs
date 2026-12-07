@@ -1,7 +1,8 @@
 // src/main.ts
 import * as THREE2 from "three";
-import { makeChapters, chapterDrafts, SPECIALISTS } from "./campaign.mjs?v=formations1";
-import { createChapterScenery } from "./scenes.mjs?v=campaign1";
+import { makeChapters, chapterDrafts, SPECIALISTS } from "./campaign.mjs?v=warfront1";
+import {WAR_ENEMIES, ENEMY_BOOK, warIgnored, warGuard, warHit, warDeath, warStep} from "./campaign-enemies.mjs?v=warfront1";
+import { createChapterScenery } from "./scenes.mjs?v=warfront1";
 
 // src/audio.ts
 var SFX_LIST = [
@@ -358,7 +359,10 @@ var PinballSim = class {
     this.cb = cb;
     this.buildBoardWalls();
   }
+  duelMode = false;
+  duelRules = null;
   get maxMarbles() {
+    if (this.duelMode) return this.duelRules?.ammo ?? 3;
     return Math.min(this.chapter.ammo, getMaxMarblesForStage(this.stageIndex) + (this.chapterIndex>=7 ? 1 : 0));
   }
   get activeMarbleCount() {
@@ -474,6 +478,10 @@ var PinballSim = class {
   createEnemy(kind, col, z) {
     const pos = tileToWorld(col, 0);
     const id = this.nextEnemyId++;
+    const war = WAR_ENEMIES[kind];
+    if(war) return {id,kind,x:pos.x,z,laneCol:col,hp:war.hp,maxHp:war.hp,armor:war.armor,maxArmor:war.armor,
+      war,skillTimer:Math.max(.6,war.firstPeriod*.46+(id%3)*.27),skillActive:0,usedWar:false,
+      hitFlash:0,shieldFlash:0,burnTimer:0,speed:war.speed,radius:war.radius,animPhase:id*1.37,telegraphTimer:2,surgeTimer:0,alive:true};
     const trait = SPECIALISTS[kind];
     if (trait) {
       return {id,kind,x:pos.x,z,laneCol:col, hp:trait.hp,maxHp:trait.hp,armor:0,maxArmor:0,
@@ -680,7 +688,7 @@ var PinballSim = class {
     const speed = BOARD.MIN_LAUNCH_SPEED + p * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED);
     const marble = this.createLaunchedMarble(nx * speed, nz * speed);
     this.marbles.push(marble);
-    this.launchCooldown = this.chapter.interval;
+    this.launchCooldown = this.duelMode ? (this.duelRules?.interval ?? .40) : this.chapter.interval;
     this.launcherFeedbackTimer = 0;
     this.launcherFeedbackKind = null;
     this.cb.onSound("launch", 0.65);
@@ -828,7 +836,7 @@ var PinballSim = class {
       }
     }
     if (this.screen !== "playing") return;
-    this.advanceReinforcements(dt);
+    if (!this.duelMode) this.advanceReinforcements(dt);
     if (this.launchCooldown > 0) {
       this.launchCooldown = Math.max(0, this.launchCooldown - dt);
       if (this.launchCooldown === 0) {
@@ -893,7 +901,7 @@ var PinballSim = class {
       return;
     }
     const aliveCount = this.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0);
-    if (aliveCount === 0 && this.pendingEnemies === 0) {
+    if (!this.duelMode && aliveCount === 0 && this.pendingEnemies === 0) {
       this.cb.onSound("stage_clear", 0.65);
       this.score += 150 * (this.stageIndex + 1);
       if (this.stageIndex >= this.chapter.stages.length - 1) {
@@ -1197,7 +1205,7 @@ var PinballSim = class {
   collideEnemies(m) {
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      if (e.trait === "leap" && e.surgeTimer > 0 && m.hopY < 0.65) continue;
+      if ((e.trait === "leap" && e.surgeTimer > 0 && m.hopY < 0.65) || warIgnored(e,m)) continue;
       const dx = m.x - e.x;
       const dz = m.z - e.z;
       const dist = Math.hypot(dx, dz);
@@ -1228,7 +1236,7 @@ var PinballSim = class {
         const guarded = e.kind === "shield" && nz > 0.48 ||
           e.trait === "shell" && e.surgeTimer > 0 ||
           e.trait === "reflect" && spd < 16.9 && nz > 0.2;
-        if (guarded && !isAirborne && !piercing) {
+        if ((guarded && !isAirborne && !piercing) || warGuard(this,e,m,{nx,nz,spd,piercing,airborne:isAirborne})) {
           if(e.trait === "reflect") {
             m.vx *= 1.22;
             m.vz *= 1.22;
@@ -1247,7 +1255,7 @@ var PinballSim = class {
           });
           continue;
         }
-        if (e.kind === "boss" && e.armor > 0) {
+        if (e.armor > 0) {
           e.armor = Math.max(0, e.armor - (piercing ? 2 : 1));
           e.hitFlash = 1;
           e.z = Math.max(BOARD.TOP_Z + 1.4, e.z - 0.35);
@@ -1273,14 +1281,15 @@ var PinballSim = class {
         if (!piercing && dmg>1 && e.trait!=="formation" && e.maxHp <= 4 &&
             this.enemies.some(a => a.alive && a.trait==="formation" && Math.hypot(e.x-a.x,e.z-a.z)<2.5)) dmg--;
         if (e.trait === "chill") {m.vx*=0.63;m.vz*=0.63;}
-        this.damageEnemy(e, dmg, nx, nz);
+        this.damageEnemy(e, warHit(this,e,m,dmg,{nx,nz,spd,piercing}), nx, nz);
       }
     }
   }
   damageEnemy(e, dmg, hitNx, hitNz) {
     e.hp -= dmg;
     e.hitFlash = 1;
-    e.z = Math.max(BOARD.TOP_Z + 1, e.z - (e.kind === "golem" || e.kind === "boss" ? 0.22 : 0.48));
+    const inert = e.war?.ability==="heavy" ? 0 : (e.war?.ability==="rage" && e.hp<=e.maxHp*.5) || e.kind==="golem" || e.kind==="boss" ? .22 : .48;
+    e.z = Math.max(BOARD.TOP_Z + 1, e.z - inert);
     this.score += 35 * dmg;
     this.screenShake = Math.max(this.screenShake, 0.25);
     this.cb.onSpark({
@@ -1292,6 +1301,7 @@ var PinballSim = class {
     });
     if (e.hp <= 0) {
       e.alive = false;
+      warDeath(this,e);
       this.score += e.kind === "boss" ? 500 : 100;
       this.cb.onSound("kill", 0.6);
       this.cb.onSpark({ x: e.x, y: 0.65, z: e.z, color: 16755285, count: 22 });
@@ -1411,6 +1421,7 @@ var PinballSim = class {
           moveSpeed *= e.trait==="surge" ? 3.1 : e.trait==="leap" ? 1.95 : e.trait==="shell" ? .53 : 1;
         }
       }
+      moveSpeed=warStep(this,e,moveSpeed,dt,tileToWorld);
       for (const d of this.devices) {
         if (d.kind !== "frost") continue;
         const p = tileToWorld(d.col, d.row);
@@ -1423,7 +1434,7 @@ var PinballSim = class {
       if(e.rallyTimer > 0) moveSpeed *= 1.34;
       e.z += moveSpeed * dt;
       for (const d of this.devices) {
-        if (d.kind === "lava" && e.trait !== "forge") {
+        if (d.kind === "lava" && e.trait !== "forge" && e.war?.ability !== "fire") {
           const lp = tileToWorld(d.col, d.row);
           if (Math.abs(e.x - lp.x) < 1.05 && Math.abs(e.z - lp.z) < 1.05) {
             e.burnTimer += dt;
@@ -1438,7 +1449,7 @@ var PinballSim = class {
       }
       if (e.alive && e.z >= BOARD.GATE_Z) {
         e.alive = false;
-        const dmg = e.kind === "boss" || e.trait === "breach" ? 2 : 1;
+        const dmg = e.kind === "boss" || e.trait === "breach" || e.war?.ability==="gate" || e.war?.ability==="paladin" ? 2 : 1;
         this.lives = Math.max(0, this.lives - dmg);
         this.gateFlash = 1;
         this.screenShake = 0.75;
@@ -2130,6 +2141,39 @@ var DioramaRenderer = class {
         halo.rotation.x=Math.PI/2.1;
         for(const side of [-1,1]) crystal(.15,glow,side*.30,.79,-.16,.80,1.23,.85);
       }
+      if(signature.ability){
+        const groupKinds={
+          nimbus:["veil","fade","float","flicker","low","wind","orbit","skim","sweep","hop","sidestep","sprint"],
+          armor:["front","back","side","firstguard","plate","fire","heavy","rage","paladin","gate","glance","duel","inertia"],
+          pulse:["siphon","pull","crosswind","bubble","snare","echo","refract","blast","toll"],
+          growth:["fork","thorn","ferment","wake","rewind"],
+          support:["mend","brace","ritual","ward","signal","push","swap"]
+        };
+        const kind=Object.keys(groupKinds).find(k=>groupKinds[k].includes(signature.ability));
+        if(kind==="nimbus"){for(const side of [-1,1]){
+          const sail=add(new THREE.SphereGeometry(.29,10,7),clay,side*.33,.62,-.09,.9,.20,1.31);
+          sail.rotation.z=side*.5;sail.rotation.y=side*.51;
+        }}
+        if(kind==="armor"){
+          const plating=add(new THREE.CylinderGeometry(.28,.32,.10,6),garnish,0,.55,signature.ability==="back"?-.43:.45);
+          plating.rotation.x=Math.PI/2;
+          if(signature.ability==="side"){plating.position.x=.42;plating.rotation.y=Math.PI/2;}
+          for(const side of [-1,1])add(new THREE.BoxGeometry(.19,.18,.30),accent,side*.29,.49,0).rotation.y=side*.30;
+        }
+        if(kind==="pulse"){
+          const arc=add(new THREE.TorusGeometry(.29,.044,6,18),glow,0,1.05,-.14);
+          arc.rotation.x=Math.PI/2.6;
+          for(const side of [-1,1]) crystal(.12,clay,side*.31,.68,.03,.64,1.36,.68);
+        }
+        if(kind==="growth"){
+          for(const side of [-1,1]) add(new THREE.SphereGeometry(.15,10,7),glow,side*.26,.39,-.30,.82,1.18,.78);
+        }
+        if(kind==="support"){
+          add(new THREE.CylinderGeometry(.025,.036,.83,7),accent,.37,.57,0);
+          const totem=add(new THREE.ConeGeometry(.15,.31,6),glow,.37,1.03,0);
+          if(signature.ability==="signal")totem.rotation.z=-Math.PI/2.5;
+        }
+      }
       const crest = new THREE.Mesh(
         signature.habit==="reflect" ? new THREE.OctahedronGeometry(.23) :
         signature.habit==="shell" || signature.habit==="formation" ? new THREE.CylinderGeometry(.24,.31,.11,7) :
@@ -2153,7 +2197,9 @@ var DioramaRenderer = class {
     };
     const tpl = this.gltfTemplates.get(modelMap[e.kind]);
     let body;
-    if (e.trait) {
+    if (e.war) {
+      body = this.createExpansionEnemy(e.war.mesh, e.war);
+    } else if (e.trait) {
       body = this.createExpansionEnemy(SPECIALISTS[e.kind].mesh, SPECIALISTS[e.kind]);
     } else if (["raider","scout","medic"].includes(e.kind)) {
       body = this.createExpansionEnemy(e.kind);
@@ -2191,7 +2237,7 @@ var DioramaRenderer = class {
     g.userData.hpFill = hpFill;
     g.userData.hpMat = hpMat;
     g.userData.barW = barW;
-    if (e.kind === "boss" || e.kind === "scout" || e.kind === "medic" || ["leap","shell","surge","stitch","ward","drum","burrow"].includes(e.trait)) {
+    if (e.war || e.kind === "boss" || e.kind === "scout" || e.kind === "medic" || ["leap","shell","surge","stitch","ward","drum","burrow"].includes(e.trait)) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(e.kind === "boss" ? 0.95 : 0.55, e.kind === "boss" ? 1.32 : 0.78, 28),
         new THREE.MeshBasicMaterial({ color: 16765514, side: THREE.DoubleSide, transparent: true, opacity: 0 })
@@ -2452,7 +2498,9 @@ var DioramaRenderer = class {
         this.enemyMeshes.set(e.id, g);
       }
       const hop = e.kind === "slime" || e.kind === "mini_slime" || e.kind === "split_slime" ? Math.abs(Math.sin(e.animPhase)) * 0.24 : Math.abs(Math.sin(e.animPhase)) * 0.08;
-      g.position.set(e.x, hop + (e.trait==="leap" && e.surgeTimer>0 ? Math.sin(e.surgeTimer/.52 * Math.PI)*0.88 : 0), e.z);
+      const raised=e.war && ["hop","veil","float"].includes(e.war.ability) && e.skillActive>0;
+      g.position.set(e.x, hop + (raised?Math.sin(Math.min(1,e.skillActive/.65)*Math.PI)*.79:0) + (e.trait==="leap" && e.surgeTimer>0 ? Math.sin(e.surgeTimer/.52 * Math.PI)*0.88 : 0), e.z);
+      if(e.war){g.userData.body.visible=true; if(e.war.ability==="fade" && e.skillActive>0)g.userData.body.visible=(Math.floor(sim.time*22+e.id)%3)!==0;}
       g.rotation.z = Math.sin(e.animPhase) * (e.kind === "golem" ? 0.09 : 0.06);
       const body = g.userData.body;
       if (e.hitFlash > 0.05) {
@@ -2464,15 +2512,16 @@ var DioramaRenderer = class {
       const hpFill = g.userData.hpFill;
       const hpMat = g.userData.hpMat;
       const barW = g.userData.barW;
-      const ratio = e.kind === "boss" && e.armor > 0 ? e.armor / e.maxArmor : Math.max(0.02, e.hp / e.maxHp);
+      const ratio = e.armor > 0 ? e.armor / e.maxArmor : Math.max(0.02, e.hp / e.maxHp);
       hpFill.scale.x = ratio;
       hpFill.position.x = -(barW * (1 - ratio)) * 0.5;
-      if (e.kind === "boss") {
-        hpMat.color.setHex(e.armor > 0 ? 8173017 : 16763719);
+      if (e.kind === "boss" || e.war?.armor) {
+        hpMat.color.setHex(e.armor > 0 ? 8173017 : e.kind === "boss" ? 16763719 : 16740167);
       }
       const ring = g.userData.telegraphRing;
       if (ring) {
         const mat = ring.material;
+        if(e.war){mat.color.setHex(e.war.color);mat.opacity=e.skillActive>0?.6:e.shieldFlash>0?.52:e.guardToken?.3:0;ring.scale.setScalar(1+Math.min(.5,e.skillActive*.65));continue;}
         if (e.trait === "drum" || e.trait === "burrow") {
           mat.color.setHex(e.trait === "drum" ? 0xf8bf66 : 0xcd9ed8);
           mat.opacity = e.surgeTimer > 0 ? .84 : 0;
@@ -2766,8 +2815,15 @@ var UiController = class {
             <select id="chapter-select" class="campaign-select clay-btn"></select>
             <p id="campaign-guide" class="campaign-guide"></p>
           </div>
+          <details id="enemy-book" class="enemy-book">
+            <summary id="enemy-book-summary"></summary>
+            <label for="enemy-book-filter" class="enemy-book-label" id="enemy-book-label"></label>
+            <input id="enemy-book-filter" type="search" class="enemy-book-filter" autocomplete="off">
+            <ul id="enemy-book-list" class="enemy-book-list"></ul>
+          </details>
           <div class="title-actions">
             <button id="btn-start" class="clay-btn primary-btn big-btn" type="button">\u958B\u59CB\u5B88\u57CE</button>
+            <a id="btn-duel" class="clay-btn duel-entry" href="./duel.html?lang=zh">⚔ 五心對打</a>
             <button id="btn-title-lang" class="clay-btn secondary-btn" type="button">EN</button>
           </div>
         </div>
@@ -2836,6 +2892,7 @@ var UiController = class {
     this.titleSubEl = this.q("#title-sub");
     this.startBtn = this.q("#btn-start");
     this.titleLangBtn = this.q("#btn-title-lang");
+    this.duelLink = this.q("#btn-duel");
     this.draftOverlay = this.q("#draft-overlay");
     this.draftTitleEl = this.q("#draft-title");
     this.draftSubEl = this.q("#draft-sub");
@@ -2863,6 +2920,13 @@ var UiController = class {
     this.chapterSelect = this.q("#chapter-select");
     this.chapterLabel = this.q("#campaign-label");
     this.chapterGuide = this.q("#campaign-guide");
+    this.enemyBook = this.q("#enemy-book");
+    this.enemyBookSummary = this.q("#enemy-book-summary");
+    this.enemyBookFilter = this.q("#enemy-book-filter");
+    this.enemyBookLabel = this.q("#enemy-book-label");
+    this.enemyBookList = this.q("#enemy-book-list");
+    this.enemyBookFilter.addEventListener("input", () => this.syncEnemyBook(this.enemyBookLang||"zh"));
+    this.enemyBook.addEventListener("toggle", () => this.syncEnemyBook(this.enemyBookLang||"zh"));
     this.mapBtn = this.q("#btn-chapter-map");
     this.nextChapterBtn = this.q("#btn-next-chapter");
     this.endMapBtn = this.q("#btn-end-map");
@@ -2883,6 +2947,31 @@ var UiController = class {
     this.playAgainBtn.addEventListener("click", () => this.handlers.onRestart());
   }
   lastDraftSig = "";
+  syncEnemyBook(lang) {
+    this.enemyBookLang = lang;
+    const zh=lang==="zh";
+    const count=Object.keys(ENEMY_BOOK).length;
+    this.enemyBookSummary.textContent=zh?"敵人圖鑑 · "+count:"Enemy Field Guide · "+count;
+    this.enemyBookLabel.textContent=zh?"搜尋敵人或技能":"Search enemies or skills";
+    this.enemyBookFilter.placeholder=zh?"搜尋敵人…":"Search enemies…";
+    if(!this.enemyBook.open)return;
+    const value=this.enemyBookFilter.value.trim().toLocaleLowerCase();
+    const key=lang+"|"+value;
+    if(this.enemyBookSig===key)return;
+    this.enemyBookSig=key;
+    const nodes=[];
+    for(const entry of Object.values(ENEMY_BOOK)){
+      if(value&&!([entry.nameZh,entry.nameEn,entry.cueZh,entry.cueEn,entry.ability].filter(Boolean).join(" ").toLocaleLowerCase().includes(value)))continue;
+      const li=document.createElement("li"), name=document.createElement("strong"), cue=document.createElement("span");
+      name.textContent=zh?entry.nameZh:entry.nameEn;
+      cue.textContent=zh?entry.cueZh:entry.cueEn;
+      li.append(name,cue);nodes.push(li);
+    }
+    if(!nodes.length){
+      const li=document.createElement("li");li.textContent=zh?"搵唔到配對嘅敵人。":"No matching enemies.";nodes.push(li);
+    }
+    this.enemyBookList.replaceChildren(...nodes);
+  }
   sync(sim, muted) {
     const lang = sim.lang;
     const pageLang = lang === "en" ? "en" : "zh-Hant";
@@ -2898,8 +2987,10 @@ var UiController = class {
     this.titleMainEl.textContent = t.title;
     const zh = lang === "zh";
     const totalStages = sim.chapter.stages.length;
-    this.titleSubEl.textContent = zh ? "11 大關・99 波" : "11 worlds · 99 waves";
+    const waves=CHAPTERS.reduce((sum,c)=>sum+c.stages.length,0);
+    this.titleSubEl.textContent = zh ? `${CHAPTERS.length} 大關・${waves} 波` : `${CHAPTERS.length} worlds · ${waves} waves`;
     if(scr === "title") {
+      this.syncEnemyBook(lang);
       const sig = lang + "_" + [...sim.completedChapters].sort((a,b)=>a-b).join(",");
       if(this.chapterSig !== sig) {
         this.chapterSig = sig;
@@ -2913,9 +3004,14 @@ var UiController = class {
       this.chapterSelect.value = String(sim.chapterIndex);
       this.chapterLabel.textContent = zh ? "選擇關卡" : "Choose level";
       const c=sim.chapter;
-      this.chapterGuide.textContent = (zh ? `難度 ${c.difficulty}/11 · ${c.patternZh} · ${c.cueZh}` : `Difficulty ${c.difficulty}/11 · ${c.patternEn} · ${c.cueEn}`);
+      this.chapterGuide.textContent = (zh ? `難度 ${c.difficulty}/${CHAPTERS.length} · ${c.patternZh} · ${c.cueZh}` : `Difficulty ${c.difficulty}/${CHAPTERS.length} · ${c.patternEn} · ${c.cueEn}`);
     }
     this.startBtn.textContent = t.play;
+    const duelLabel = zh ? "⚔ 五心對打" : "⚔ Five-Heart Duel";
+    if (this.duelLink.textContent !== duelLabel) {
+      this.duelLink.textContent = duelLabel;
+      this.duelLink.href = "./duel.html?lang=" + lang;
+    }
     this.mapBtn.title = zh ? "選擇關卡" : "Choose level";
     this.mapBtn.setAttribute("aria-label",this.mapBtn.title);
     this.titleLangBtn.textContent = lang === "zh" ? "EN" : "\u7E41\u4E2D";
@@ -3211,7 +3307,7 @@ async function bootstrap() {
   window.addEventListener("keydown", (e) => {
     audio.unlock();
     keysHeld.add(e.code);
-    if (sim.screen === "title" && (e.code === "Space" || e.code === "Enter") && !e.target?.closest?.("select, button, input")) {
+    if (sim.screen === "title" && (e.code === "Space" || e.code === "Enter") && !e.target?.closest?.("select, button, input, summary")) {
       e.preventDefault();
       sim.startNewChapter();
       return;
@@ -3349,6 +3445,7 @@ async function bootstrap() {
     getChapters() {
       return CHAPTERS.map(c=>({id:c.id,nameZh:c.nameZh,nameEn:c.nameEn,waveCount:c.stages.length}));
     },
+    getEnemyBook() {return Object.values(ENEMY_BOOK).map(({kind,nameZh,nameEn,cueZh,cueEn})=>({kind,nameZh,nameEn,cueZh,cueEn}));},
     getEnemies() {
       return sim.enemies.filter((e) => e.alive).map((e) => ({ id: e.id, kind: e.kind, x: +e.x.toFixed(2), z: +e.z.toFixed(2), hp: e.hp, armor: e.armor }));
     },
@@ -3406,4 +3503,5 @@ async function bootstrap() {
   };
   requestAnimationFrame(animate);
 }
-void bootstrap();
+export { PinballSim, DioramaRenderer, BOARD };
+if (typeof document !== "undefined" && document.querySelector("#game-canvas")) void bootstrap();
