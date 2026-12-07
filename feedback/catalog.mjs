@@ -5,5 +5,6 @@ export const games = Object.freeze({
   'monster-wash':['怪獸洗衣房','../monster-wash/'],
   'bubble-squad':['泡泡特攻隊','../bubble-squad/'],
   'rainy-night-cafe':['港式茶記','../rainy-night-cafe/'],
-  'lantern-bastion':['風雪燈城','https://tobychito92.github.io/lantern-bastion/']
+  'lantern-bastion':['風雪燈城','https://tobychito92.github.io/lantern-bastion/'],
+  'moonlight-mix':['月光小酌','../moonlight-mix/']
 });

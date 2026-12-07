@@ -1,5 +1,5 @@
 import {config} from './config.mjs';
-import {games} from './catalog.mjs';
+import {games} from './catalog.mjs?v=2';
 import {connect,rpc,el,stamp} from './client.mjs';
 
 const qas=[...document.querySelectorAll('.game-tile')];
