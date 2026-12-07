@@ -1,6 +1,6 @@
 # 3D Playground · 3D遊樂場
 
-Eight playable 3D browser games: 妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記、風雪燈城、月光小酌. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
+Ten playable 3D browser games: 妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記、風雪燈城、月光小酌、彈珠守城、香港泊車誌. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
 
 ## 2026-12 expansion
 
@@ -21,3 +21,11 @@ The gallery links to the [published 3D tower-defense game](https://tobychito92.g
 ## 月光小酌 · Moonlight Mix
 
 [Play the 3D cocktail bar](https://tobychito92.github.io/3d-playground/moonlight-mix/). Original standalone Pillowfort browser export (Cantonese and English), with locally served game assets.
+
+## 彈珠守城 · Marble Keep
+
+[Play Marble Keep](https://tobychito92.github.io/3d-playground/marble-keep/). Traditional Chinese and English switch in-game, with the last selection stored locally.
+
+## 香港泊車誌 · Hong Kong Parking Diary
+
+[Play Hong Kong Parking Diary](https://tobychito92.github.io/3d-playground/hong-kong-parking-diary/). Traditional Chinese and English switch in-game, with the last selection stored locally.
