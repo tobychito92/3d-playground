@@ -24,8 +24,8 @@ The gallery links to the [published 3D tower-defense game](https://tobychito92.g
 
 ## 彈珠守城 · Marble Keep
 
-[Play Marble Keep](https://tobychito92.github.io/3d-playground/marble-keep/). Traditional Chinese and English switch in-game, with the last selection stored locally.
+[Play Marble Keep](https://tobychito92.github.io/3d-playground/marble-keep/). The 12-wave campaign adds four rail layouts, three enemy behaviors and three contraptions. Traditional Chinese and English switch in-game, with the last selection stored locally.
 
 ## 香港泊車誌 · Hong Kong Parking Diary
 
-[Play Hong Kong Parking Diary](https://tobychito92.github.io/3d-playground/hong-kong-parking-diary/). Traditional Chinese and English switch in-game, with the last selection stored locally.
+[Play Hong Kong Parking Diary](https://tobychito92.github.io/3d-playground/hong-kong-parking-diary/). Five redesigned vehicle exteriors and cockpits, with more detailed streets, garages and terminals across six locations. Traditional Chinese and English switch in-game, with the last selection stored locally.
