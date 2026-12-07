@@ -340,6 +340,8 @@ export interface GameHandle {
     language: Language;
     score: number;
     lives: number;
+    endless: boolean;
+    marketTier: number;
     night: number;
     timer: number;
     clearing: boolean;

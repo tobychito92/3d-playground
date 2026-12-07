@@ -27,6 +27,13 @@ const MESSAGES = {
 
     // Title screen
     'title.start': '開舖',
+    'market.title': '無盡夜市',
+    'market.best': '最佳：{n} 單',
+    'market.tier': '夜市 · {n}',
+    'market.lives': '可走單 {n} 次',
+    'market.stop': '收檔計分',
+    'market.home': '返回主頁',
+    'market.open': '夜市開檔！',
     'title.menu': '餐牌',
     'title.helpAria': '玩法說明',
 
@@ -198,6 +205,13 @@ const MESSAGES = {
 
     // Title screen
     'title.start': 'Open Shop',
+    'market.title': 'Endless Night Market',
+    'market.best': 'Best: {n} orders',
+    'market.tier': 'Market · {n}',
+    'market.lives': '{n} misses left',
+    'market.stop': 'Close & Score',
+    'market.home': 'Main Menu',
+    'market.open': 'Night Market is open!',
     'title.menu': 'Menu',
     'title.helpAria': 'How to Play',
 

@@ -321,6 +321,22 @@
     #status-banner.danger { border-color: #e05248; background: rgba(66, 18, 16, 0.92); }
     #status-banner.success { border-color: #4bd18c; background: rgba(18, 56, 38, 0.92); }
 
+    #practice-tools:not([hidden]) {
+      position: absolute;
+      left: 50%;
+      bottom: max(98px, calc(env(safe-area-inset-bottom) + 86px));
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+      z-index: 19;
+      white-space: nowrap;
+    }
+    #practice-tools .hk-btn { min-height: 44px; padding: 5px 9px; font-size: 12px; }
+    #practice-tools .hk-btn:disabled, #wm-rewind:disabled { opacity: .5; cursor: default; }
+    #wm-rewind[hidden] { display: none; }
+    #t-practice-btn { min-height: 42px; }
+
     /* Bottom Driving Controls */
     .controls-bottom {
       position: absolute;
@@ -767,6 +783,6 @@
     <canvas id="gl-canvas"></canvas>
     <div id="ui-layer"></div>
   </div>
-  <script type="module" src="./game.mjs?v=parking-hint-1"></script>
+  <script type="module" src="./game.mjs?v=practice-rewind-1"></script>
 </body>
 </html>

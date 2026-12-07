@@ -729,6 +729,13 @@ var DICT = {
   revLockoutMsg: { zh: "\u884C\u99DB\u4E2D\u9396\u5B9A\u5012\u6CE2\uFF0C\u8ACB\u5148\u505C\u8ECA", en: "Reverse lockout \u2014 stop before R" },
   needBrakeShiftMsg: { zh: "\u8ACB\u6E1B\u901F\u4E26\u8F15\u8E29\u715E\u8ECA\u8F49\u6CE2", en: "Slow down & press Brake to shift" },
   contactMsg: { zh: "\u6CE8\u610F\u78B0\u64E6\uFF01", en: "Bump! Watch clearance" },
+  practice: { zh: "練習模式", en: "Practice" },
+  practiceNoScore: { zh: "練習不計成績", en: "Practice · No scores saved" },
+  practiceDone: { zh: "練習完成！", en: "Practice complete!" },
+  practiceExit: { zh: "返回挑戰", en: "Back to challenge" },
+  rewind: { zh: "↶ 3 秒", en: "↶ 3s" },
+  rewindLabel: { zh: "倒帶 3 秒", en: "Rewind 3 seconds" },
+  rewound: { zh: "已倒帶 3 秒", en: "Rewound 3 seconds" },
   parkAlignLeft: { zh: "車頭向左校正", en: "Nose a little left" },
   parkAlignRight: { zh: "車頭向右校正", en: "Nose a little right" },
   parkWrongWay: { zh: "車頭方向掉轉咗", en: "Facing the wrong way" },
@@ -1232,6 +1239,16 @@ var VehiclePhysics = class {
     this.state = this.createInitialState(transmission, forgivingClutch);
     this.updateSurfaceAndBay();
   }
+  capturePracticeState() {
+    return {
+      car: { ...this.state, cornersInBay: [...this.state.cornersInBay] },
+      cooldowns: [...this.contactCooldowns]
+    };
+  }
+  restorePracticeState(snapshot) {
+    this.state = { ...snapshot.car, cornersInBay: [...snapshot.car.cornersInBay] };
+    this.contactCooldowns = new Map(snapshot.cooldowns);
+  }
   createInitialState(transmission, forgivingClutch) {
     const { x, z, yaw } = this.challenge.spawn;
     const y = getGroundHeight(this.challenge, x, z);
@@ -1549,6 +1566,39 @@ var VehiclePhysics = class {
     return "bronze";
   }
 };
+
+// Snapshots use simulation time, so a paused tab does not fill the buffer.
+const REWIND_SECONDS = 3;
+class PracticeHistory {
+  time = 0;
+  frames = [];
+  reset(physics = null) {
+    this.time = 0;
+    this.frames = physics ? [{ time: 0, snapshot: physics.capturePracticeState() }] : [];
+  }
+  advance(dt, physics) {
+    this.time += dt;
+    const previous = this.frames.at(-1);
+    if (!previous || this.time - previous.time >= 1 / 30) {
+      this.frames.push({ time: this.time, snapshot: physics.capturePracticeState() });
+    }
+    // Keep the last sample before the target as well as everything after it.
+    while (this.frames.length > 1 && this.frames[1].time <= this.time - REWIND_SECONDS) {
+      this.frames.shift();
+    }
+  }
+  canRewind() {
+    return !!this.frames.length && this.time - this.frames[0].time >= REWIND_SECONDS - 1e-9;
+  }
+  rewind(physics) {
+    if (!this.canRewind()) return false;
+    const frame = this.frames[0];
+    physics.restorePracticeState(frame.snapshot);
+    this.time = frame.time;
+    this.frames.length = 1;
+    return true;
+  }
+}
 
 // src/platform.ts
 var SAVE_KEY = "hk_parking_diary_v1";
@@ -2355,6 +2405,9 @@ var UIController = class {
   hudLayer;
   statusBanner;
   displayedStatus = "";
+  practiceTools;
+  practiceRewindBtn;
+  practiceWinRewindBtn;
   statusTimer = 0;
   mirrorHits;
   mirrorLabels;
@@ -2424,6 +2477,7 @@ var UIController = class {
           </div>
           <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
             <button class="hk-btn amber" id="t-stages-btn" style="padding:12px 18px; font-size:15px;"></button>
+            <button class="hk-btn dark" id="t-practice-btn" type="button"></button>
             <button class="hk-btn primary title-cta" id="t-start-btn" aria-label="Start" data-start="true"></button>
           </div>
         </div>
@@ -2446,6 +2500,11 @@ var UIController = class {
             <button class="hk-btn dark" id="h-mute-btn">\u{1F50A}</button>
             <button class="hk-btn dark" id="h-lang-btn">EN</button>
           </div>
+        </div>
+
+        <div id="practice-tools" hidden>
+          <button class="hk-btn amber" type="button" id="h-rewind-btn" disabled></button>
+          <button class="hk-btn dark" type="button" id="h-practice-exit"></button>
         </div>
 
         <!-- 3 Live Mirror Interactive Hitboxes -->
@@ -2586,7 +2645,8 @@ var UIController = class {
                 <div style="font-size:12px;" id="wm-veh-lbl">\u79C1\u5BB6\u8ECA</div>
               </div>
             </div>
-            <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:4px;">
+            <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; margin-top:4px;">
+              <button class="hk-btn amber" type="button" id="wm-rewind" hidden disabled></button>
               <button class="hk-btn" id="wm-replay"></button>
               <button class="hk-btn primary" id="wm-next"></button>
             </div>
@@ -2597,6 +2657,9 @@ var UIController = class {
     this.titleOverlay = this.root.querySelector("#title-overlay");
     this.hudLayer = this.root.querySelector("#hud-layer");
     this.statusBanner = this.root.querySelector("#status-banner");
+    this.practiceTools = this.root.querySelector("#practice-tools");
+    this.practiceRewindBtn = this.root.querySelector("#h-rewind-btn");
+    this.practiceWinRewindBtn = this.root.querySelector("#wm-rewind");
     this.mirrorHits = {
       left: this.root.querySelector("#m-hit-left"),
       center: this.root.querySelector("#m-hit-center"),
@@ -2643,7 +2706,11 @@ var UIController = class {
         });
       }
     };
-    tap("#t-start-btn", () => this.cb.onStart());
+    tap("#t-start-btn", () => this.cb.onStart(false));
+    tap("#t-practice-btn", () => this.cb.onStart(true));
+    tap("#h-practice-exit", () => this.cb.onStart(false));
+    tap("#h-rewind-btn", () => this.cb.onRewind());
+    tap("#wm-rewind", () => this.cb.onRewind());
     tap("#t-stages-btn", () => this.openPicker());
     tap("#t-lang-btn", () => this.cb.onToggleLang());
     tap("#t-mute-btn", () => this.cb.onToggleMute());
@@ -2809,6 +2876,14 @@ var UIController = class {
     this.root.querySelector("#t-sub").textContent = lang === "zh" ? "HONG KONG PARKING DIARY \xB7 \u53F3\u8EDA\u5BE6\u666F\u4E09\u93E1" : "HONG KONG PARKING DIARY \xB7 RHD 3-MIRROR";
     this.root.querySelector("#t-start-btn").textContent = `\u25B6 ${t("start", lang)}`;
     this.root.querySelector("#t-stages-btn").textContent = t("stages", lang);
+    const practiceBtn = this.root.querySelector("#t-practice-btn");
+    practiceBtn.textContent = t("practice", lang);
+    practiceBtn.title = t("practiceNoScore", lang);
+    this.root.querySelector("#h-practice-exit").textContent = t("practiceExit", lang);
+    for (const rewindBtn of [this.practiceRewindBtn, this.practiceWinRewindBtn]) {
+      rewindBtn.textContent = t("rewind", lang);
+      rewindBtn.setAttribute("aria-label", t("rewindLabel", lang));
+    }
     this.root.querySelector("#t-lang-btn").textContent = lang === "zh" ? "EN" : "\u7E41\u4E2D";
     this.root.querySelector("#t-mute-btn").textContent = muted ? "\u{1F507}" : "\u{1F50A}";
     this.root.querySelector("#t-inspired").textContent = t("inspiredNote", lang);
@@ -2853,6 +2928,13 @@ var UIController = class {
     this.hudLayer.classList.toggle("hidden", screen === "title");
     if (screen !== "won") {
       this.winModal.classList.add("hidden");
+    }
+  }
+  syncPracticeControls(practice, canRewind) {
+    if (this.practiceTools.hidden === practice) this.practiceTools.hidden = !practice;
+    if (this.practiceWinRewindBtn.hidden === practice) this.practiceWinRewindBtn.hidden = !practice;
+    for (const btn of [this.practiceRewindBtn, this.practiceWinRewindBtn]) {
+      if (btn.disabled === canRewind) btn.disabled = !canRewind;
     }
   }
   openPicker(save, challenge, vehicle) {
@@ -2936,10 +3018,11 @@ var UIController = class {
     });
   }
   showWinModal(lang, challenge, vehicle, state, medal) {
-    this.root.querySelector("#wm-title").textContent = t("parkSuccessTitle", lang);
+    const practice = medal === null;
+    this.root.querySelector("#wm-title").textContent = t(practice ? "practiceDone" : "parkSuccessTitle", lang);
     const mEl = this.root.querySelector("#wm-medal");
-    mEl.className = `medal-badge medal-${medal}`;
-    mEl.textContent = medal === "gold" ? t("medalGold", lang) : medal === "silver" ? t("medalSilver", lang) : t("medalBronze", lang);
+    mEl.className = practice ? "medal-badge" : `medal-badge medal-${medal}`;
+    mEl.textContent = practice ? t("practiceNoScore", lang) : medal === "gold" ? t("medalGold", lang) : medal === "silver" ? t("medalSilver", lang) : t("medalBronze", lang);
     this.root.querySelector("#wm-stage").textContent = `${challenge.index}. ${lang === "zh" ? challenge.locationZh : challenge.locationEn} \u2014 ${lang === "zh" ? challenge.titleZh : challenge.titleEn}`;
     this.root.querySelector("#wm-acc").textContent = `${state.accuracyPct}%`;
     this.root.querySelector("#wm-acc-lbl").textContent = t("accuracy", lang);
@@ -3005,6 +3088,8 @@ var HKParkingGame = class {
   physics;
   save = { ...DEFAULT_SAVE, medals: {}, bestAccuracy: {} };
   screen = "title";
+  practice = false;
+  practiceHistory = new PracticeHistory();
   paused = false;
   cameraMode = "cockpit";
   currentChallenge = CHALLENGES[0];
@@ -3014,6 +3099,7 @@ var HKParkingGame = class {
   playerRig = null;
   titleOrbitAngle = 0.55;
   isLoadingStage = false;
+  stageLoadVersion = 0;
   unsubscribeAutoSave = () => {
   };
   constructor() {
@@ -3050,7 +3136,8 @@ var HKParkingGame = class {
       () => this.screen === "playing" && !this.paused
     );
     this.ui = new UIController(this.uiRoot, this.input, {
-      onStart: () => this.startGame(),
+      onStart: (practice) => this.startGame(practice),
+      onRewind: () => this.rewindPractice(),
       onSelectChallenge: (id) => {
         this.audio.play("ui_click", 0.45);
         this.selectChallenge(id);
@@ -3164,7 +3251,9 @@ var HKParkingGame = class {
     this.requestNextFrame();
   }
   async loadStageAndVehicle(challenge, vehicle) {
+    const loadVersion = ++this.stageLoadVersion;
     this.isLoadingStage = true;
+    this.clearPracticeHistory(false);
     this.currentChallenge = challenge;
     this.currentVehicle = vehicle;
     if (this.envGroup) {
@@ -3179,13 +3268,16 @@ var HKParkingGame = class {
     const built = this.sceneBuilder.buildEnvironment(this.scene, challenge);
     this.envGroup = built.envGroup;
     this.sunLight = built.sunLight;
-    this.playerRig = await this.sceneBuilder.buildPlayerRig(vehicle);
+    const playerRig = await this.sceneBuilder.buildPlayerRig(vehicle);
+    if (loadVersion !== this.stageLoadVersion) return;
+    this.playerRig = playerRig;
     this.scene.add(this.playerRig.root);
     this.mirrors.attachToVehicle(this.playerRig.root, vehicle);
     this.physics.reset(vehicle, challenge, this.save.transmission, this.save.forgivingClutch);
     this.syncVehicleTransform();
-    this.syncUI();
     this.isLoadingStage = false;
+    this.clearPracticeHistory();
+    this.syncUI();
   }
   syncUI() {
     this.ui.syncStaticText(
@@ -3198,12 +3290,40 @@ var HKParkingGame = class {
       this.save.muted,
       this.save
     );
+    this.refreshPracticeControls();
   }
-  startGame() {
-    this.audio.unlock();
-    this.audio.play("ignition", 0.55);
+  clearPracticeHistory(seed = true) {
+    this.practiceHistory.reset(seed && this.practice && !this.isLoadingStage ? this.physics : null);
+    this.refreshPracticeControls();
+  }
+  refreshPracticeControls() {
+    this.ui.syncPracticeControls(this.practice, this.canRewind());
+  }
+  canRewind() {
+    return this.practice && !this.isLoadingStage &&
+      (this.screen === "playing" || this.screen === "won") && this.practiceHistory.canRewind();
+  }
+  rewindPractice() {
+    if (!this.canRewind() || !this.practiceHistory.rewind(this.physics)) return false;
     this.screen = "playing";
     this.ui.setScreen("playing");
+    this.syncVehicleTransform();
+    this.ui.showBanner(t("rewound", this.save.lang), "success", 1.15);
+    this.refreshPracticeControls();
+    this.updateWindowState();
+    return true;
+  }
+  startGame(practice = false) {
+    this.audio.unlock();
+    this.audio.play("ignition", 0.55);
+    const fromPractice = this.practice;
+    this.practice = practice === true;
+    // Never inherit a practice pose when returning to the scored challenge.
+    if (fromPractice || this.practice) this.resetCurrentStage();
+    this.screen = "playing";
+    this.ui.setScreen("playing");
+    if (this.practice) this.ui.showBanner(t("practiceNoScore", this.save.lang), "info", 2.3);
+    else if (fromPractice) this.ui.showBanner("", "info", 0);
     this.syncUI();
   }
   selectChallenge(id) {
@@ -3230,6 +3350,7 @@ var HKParkingGame = class {
     if (typeof forgiving === "boolean") this.save.forgivingClutch = forgiving;
     persistSave(this.save);
     this.physics.setTransmission(mode, this.save.forgivingClutch);
+    this.clearPracticeHistory();
     this.syncUI();
   }
   shiftGear(gear) {
@@ -3263,6 +3384,7 @@ var HKParkingGame = class {
       this.screen = "playing";
       this.ui.setScreen("playing");
     }
+    this.clearPracticeHistory();
     this.syncVehicleTransform();
   }
   handleResize = () => {
@@ -3357,6 +3479,10 @@ var HKParkingGame = class {
     if (this.screen === "playing") {
       const inp = this.input.poll();
       this.physics.step(dt, inp);
+      if (this.practice) {
+        this.practiceHistory.advance(dt, this.physics);
+        this.refreshPracticeControls();
+      }
       this.syncVehicleTransform();
       const s = this.physics.state;
       if (s.parkReady) {
@@ -3366,8 +3492,19 @@ var HKParkingGame = class {
   }
   handleWin() {
     this.screen = "won";
-    const medal = this.physics.computeMedal();
+    const medal = this.practice ? null : this.physics.computeMedal();
     this.audio.play("park_chime", 0.75);
+    if (!this.practice) this.recordChallengeResult(medal);
+    this.refreshPracticeControls();
+    this.ui.showWinModal(
+      this.save.lang,
+      this.currentChallenge,
+      this.currentVehicle,
+      this.physics.state,
+      medal
+    );
+  }
+  recordChallengeResult(medal) {
     const cid = this.currentChallenge.id;
     const rank = { none: 0, bronze: 1, silver: 2, gold: 3 };
     const prev = this.save.medals[cid] ?? "none";
@@ -3379,13 +3516,6 @@ var HKParkingGame = class {
       this.physics.state.accuracyPct
     );
     persistSave(this.save);
-    this.ui.showWinModal(
-      this.save.lang,
-      this.currentChallenge,
-      this.currentVehicle,
-      this.physics.state,
-      medal
-    );
   }
   requestNextFrame() {
     requestAnimationFrame(this.loop);
@@ -3433,6 +3563,8 @@ var HKParkingGame = class {
       allCornersIn: s.allCornersIn,
       parkReady: s.parkReady,
       parkingHint: s.parkingHint,
+      practice: this.practice,
+      canRewind: this.canRewind(),
       cameraMode: this.cameraMode,
       enlargedMirror: this.mirrors.getEnlargedSlot(),
       lang: this.save.lang,
@@ -3488,6 +3620,8 @@ var HKParkingGame = class {
         this.paused = false;
       },
       startGame: () => this.startGame(),
+      startPractice: () => this.startGame(true),
+      rewindPractice: () => this.rewindPractice(),
       selectChallenge: (id) => this.selectChallenge(id),
       selectVehicle: (id) => this.selectVehicle(id),
       setTransmission: (mode, forgiving) => this.setTransmission(mode, forgiving),
@@ -3501,6 +3635,7 @@ var HKParkingGame = class {
       toggleMirrorZoom: (slot) => this.mirrors.toggleZoom(slot),
       placeVehicle: (x, z, yaw) => {
         this.physics.placeVehicle(x, z, yaw);
+        this.clearPracticeHistory();
         this.syncVehicleTransform();
         this.updateWindowState();
       },

@@ -1,5 +1,5 @@
 (() => {
-  // ../home/sandbox/node_modules/three/build/three.core.js
+  // ../arcade-source/vendor/three/build/three.core.js
   var REVISION = "186";
   var CullFaceNone = 0;
   var CullFaceBack = 1;
@@ -19306,7 +19306,7 @@
     }
   }
 
-  // ../home/sandbox/node_modules/three/build/three.module.js
+  // ../arcade-source/vendor/three/build/three.module.js
   function WebGLAnimation() {
     let context = null;
     let isAnimating = false;
@@ -30936,7 +30936,7 @@ void main() {
     }
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js
+  // ../arcade-source/vendor/three/examples/jsm/utils/BufferGeometryUtils.js
   function toTrianglesDrawMode(geometry, drawMode) {
     if (drawMode === TrianglesDrawMode) {
       console.warn("THREE.BufferGeometryUtils.toTrianglesDrawMode(): Geometry already defined as triangles.");
@@ -30991,7 +30991,7 @@ void main() {
     }
   }
 
-  // ../home/sandbox/node_modules/three/examples/jsm/utils/SkeletonUtils.js
+  // ../arcade-source/vendor/three/examples/jsm/utils/SkeletonUtils.js
   function clone(source) {
     const sourceLookup = /* @__PURE__ */ new Map();
     const cloneLookup = /* @__PURE__ */ new Map();
@@ -31021,7 +31021,7 @@ void main() {
     }
   }
 
-  // ../home/sandbox/node_modules/three/examples/jsm/loaders/GLTFLoader.js
+  // ../arcade-source/vendor/three/examples/jsm/loaders/GLTFLoader.js
   var GLTFLoader = class extends Loader {
     /**
      * Constructs a new glTF loader.
@@ -33594,7 +33594,7 @@ void main() {
     });
   }
 
-  // ../home/sandbox/node_modules/three/examples/jsm/shaders/CopyShader.js
+  // ../arcade-source/vendor/three/examples/jsm/shaders/CopyShader.js
   var CopyShader = {
     name: "CopyShader",
     uniforms: {
@@ -33634,7 +33634,7 @@ void main() {
     )
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/postprocessing/Pass.js
+  // ../arcade-source/vendor/three/examples/jsm/postprocessing/Pass.js
   var Pass = class {
     /**
      * Constructs a new pass.
@@ -33725,7 +33725,7 @@ void main() {
     }
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/postprocessing/ShaderPass.js
+  // ../arcade-source/vendor/three/examples/jsm/postprocessing/ShaderPass.js
   var ShaderPass = class extends Pass {
     /**
      * Constructs a new shader pass.
@@ -33790,7 +33790,7 @@ void main() {
     }
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/postprocessing/MaskPass.js
+  // ../arcade-source/vendor/three/examples/jsm/postprocessing/MaskPass.js
   var MaskPass = class extends Pass {
     /**
      * Constructs a new mask pass.
@@ -33878,7 +33878,7 @@ void main() {
     }
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/postprocessing/EffectComposer.js
+  // ../arcade-source/vendor/three/examples/jsm/postprocessing/EffectComposer.js
   var EffectComposer = class {
     /**
      * Constructs a new effect composer.
@@ -34063,7 +34063,7 @@ void main() {
     }
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/postprocessing/RenderPass.js
+  // ../arcade-source/vendor/three/examples/jsm/postprocessing/RenderPass.js
   var RenderPass = class extends Pass {
     /**
      * Constructs a new render pass.
@@ -34136,7 +34136,7 @@ void main() {
     }
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/shaders/LuminosityHighPassShader.js
+  // ../arcade-source/vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js
   var LuminosityHighPassShader = {
     name: "LuminosityHighPassShader",
     uniforms: {
@@ -34188,7 +34188,7 @@ void main() {
     )
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/postprocessing/UnrealBloomPass.js
+  // ../arcade-source/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js
   var UnrealBloomPass = class _UnrealBloomPass extends Pass {
     /**
      * Constructs a new Unreal Bloom pass.
@@ -34527,7 +34527,7 @@ void main() {
   UnrealBloomPass.BlurDirectionX = new Vector2(1, 0);
   UnrealBloomPass.BlurDirectionY = new Vector2(0, 1);
 
-  // ../home/sandbox/node_modules/three/examples/jsm/shaders/OutputShader.js
+  // ../arcade-source/vendor/three/examples/jsm/shaders/OutputShader.js
   var OutputShader = {
     name: "OutputShader",
     uniforms: {
@@ -34615,7 +34615,7 @@ void main() {
     )
   };
 
-  // ../home/sandbox/node_modules/three/examples/jsm/postprocessing/OutputPass.js
+  // ../arcade-source/vendor/three/examples/jsm/postprocessing/OutputPass.js
   var OutputPass = class extends Pass {
     /**
      * Constructs a new output pass.
@@ -35046,6 +35046,13 @@ void main() {
       "touch.interact": "\u4E92\u52D5",
       // Title screen
       "title.start": "\u958B\u8216",
+      "market.title": "\u7121\u76E1\u591C\u5E02",
+      "market.best": "\u6700\u4F73\uFF1A{n} \u55AE",
+      "market.tier": "\u591C\u5E02 \xB7 {n}",
+      "market.lives": "\u53EF\u8D70\u55AE {n} \u6B21",
+      "market.stop": "\u6536\u6A94\u8A08\u5206",
+      "market.home": "\u8FD4\u56DE\u4E3B\u9801",
+      "market.open": "\u591C\u5E02\u958B\u6A94\uFF01",
       "title.menu": "\u9910\u724C",
       "title.helpAria": "\u73A9\u6CD5\u8AAA\u660E",
       // HUD labels & aria
@@ -35203,6 +35210,13 @@ void main() {
       "touch.interact": "Act",
       // Title screen
       "title.start": "Open Shop",
+      "market.title": "Endless Night Market",
+      "market.best": "Best: {n} orders",
+      "market.tier": "Market \xB7 {n}",
+      "market.lives": "{n} misses left",
+      "market.stop": "Close & Score",
+      "market.home": "Main Menu",
+      "market.open": "Night Market is open!",
       "title.menu": "Menu",
       "title.helpAria": "How to Play",
       // HUD labels & aria
@@ -37083,6 +37097,10 @@ void main() {
         if (!activeKeys.has(key)) {
           this.scene.remove(vis.group);
           if (vis.servedDish) this.scene.remove(vis.servedDish);
+          vis.group.traverse((obj) => {
+            const mesh = obj;
+            if (mesh.isMesh && !Array.isArray(mesh.material)) mesh.material.dispose();
+          });
           this.customerVisuals.delete(key);
         }
       }
@@ -37509,6 +37527,40 @@ void main() {
     return getHeldItemLabel(held);
   }
 
+  // src/endless.ts
+  var FOODS = ["pineapple_bun", "pineapple_butter", "luncheon_noodles", "french_toast", "club_sandwich", "curry_fishballs"];
+  var DRINKS = ["hot_milk_tea", "iced_milk_tea", "iced_lemon_tea", "yuenyeung"];
+  var MARKET_MISSES = 3;
+  var MARKET_STORAGE = "hk_cafe_market_v1";
+  function marketTier(served) {
+    return Math.min(6, 1 + Math.floor(served / 4));
+  }
+  function marketStream(seed) {
+    let state = seed >>> 0 || 1831565813;
+    const rng = () => {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      return (state >>> 0) / 4294967296;
+    };
+    const pick = (pool) => pool[Math.floor(rng() * pool.length)];
+    let admitted = 0;
+    let lastDish;
+    return (served) => {
+      const tier = marketTier(served);
+      const nextIn = Math.max(11, 22 - (tier - 1) * 2 + rng() * 4 - 2);
+      const group = admitted >= 3 && admitted % 4 === 3;
+      const opening = admitted < 2;
+      const takeaway = admitted === 0 || !opening && rng() < 0.5;
+      admitted++;
+      if (group) return { entry: { time: 0, kind: "group", groupItems: [pick(FOODS), pick(DRINKS)] }, nextIn };
+      const pool = opening ? [...FOODS.slice(0, 2), ...DRINKS.slice(0, 2)] : [...FOODS, ...DRINKS];
+      const recipe = pick(pool.filter((r) => r !== lastDish));
+      lastDish = recipe;
+      return { entry: { time: 0, kind: takeaway ? "takeaway" : "dine_in", recipe }, nextIn };
+    };
+  }
+
   // src/simulation.ts
   var NIGHT_CONFIGS = [
     {
@@ -37596,6 +37648,18 @@ void main() {
     nightTimer = NIGHT_CONFIGS[0].duration;
     nightElapsed = 0;
     clearing = false;
+    endless = false;
+    marketUnlocked = false;
+    marketBest = 0;
+    get marketLives() {
+      return Math.max(0, MARKET_MISSES - this.nightStats.lost);
+    }
+    get marketTier() {
+      return marketTier(this.nightStats.served);
+    }
+    marketNext = 2;
+    marketOffer = null;
+    marketDraw = marketStream(1);
     cash = 0;
     totalRevenue = 0;
     totalOrders = 0;
@@ -37721,6 +37785,7 @@ void main() {
       return computeWalkableMetrics(this.upgrades.extraTable);
     }
     resetAll() {
+      this.endless = false;
       this.night = 1;
       this.cash = 0;
       this.totalRevenue = 0;
@@ -37754,9 +37819,61 @@ void main() {
       this.resetAll();
       this.screen = "playing";
       this.audio.unlock();
+      this.audio.setPaused(false);
       this.audio.playSfx("ui_click");
       this.showMessageKey("toast.openShop", "info", 2);
       this.onStateChange?.(this);
+    }
+    loadNightMarket() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(MARKET_STORAGE) ?? "{}");
+        this.marketUnlocked = saved?.unlocked === true;
+        this.marketBest = Number.isSafeInteger(saved?.best) && saved.best > 0 ? saved.best : 0;
+      } catch {
+      }
+    }
+    saveNightMarket() {
+      try {
+        window.localStorage.setItem(MARKET_STORAGE, JSON.stringify({ unlocked: this.marketUnlocked, best: this.marketBest }));
+      } catch {
+      }
+    }
+    startNightMarket(seed) {
+      if (!this.marketUnlocked) return;
+      this.resetAll();
+      this.endless = true;
+      this.upgrades = { fastPrep: true, extraTable: true };
+      this.seenFlows = { dine_in: true, takeaway: true, group: true, checkout: true };
+      this.setupNight(3);
+      this.marketDraw = marketStream(seed ?? (Date.now() ^ Math.floor(Math.random() * 4294967295)) >>> 0);
+      this.marketNext = 2;
+      this.marketOffer = null;
+      this.screen = "playing";
+      this.audio.unlock();
+      this.audio.setPaused(false);
+      this.audio.playSfx("ui_click");
+      this.showMessageKey("market.open", "info", 2.2);
+      this.onStateChange?.(this);
+    }
+    stopNightMarket() {
+      if (!this.endless || this.screen !== "playing" && this.screen !== "paused") return;
+      if (this.nightStats.served > this.marketBest) {
+        this.marketBest = this.nightStats.served;
+        this.saveNightMarket();
+      }
+      this.marketOffer = null;
+      this.setupMarketResult();
+      this.audio.setPaused(false);
+      this.audio.playSfx("night_end");
+      this.screen = "gameover";
+      this.onStateChange?.(this);
+    }
+    setupMarketResult() {
+      this.pendingQueue = [];
+      this.groupTable.group = null;
+      this.takeawayCustomers = [];
+      this.checkoutQueue = [];
+      for (const table of this.tables) table.customer = null;
     }
     startNextNight() {
       if (this.night >= 3) {
@@ -38098,11 +38215,25 @@ void main() {
     releaseIntroArrivals() {
       if (!this.introArrivalPaused) return;
       this.introArrivalPaused = false;
-      // Leave two seconds before the first takeaway; keep the rest of Night 1 spaced.
       this.nightElapsed = Math.max(12, this.nightElapsed);
     }
-
+    updateNightMarket(dt) {
+      this.nightElapsed += dt;
+      this.marketNext = Math.max(0, this.marketNext - dt);
+      if (this.marketNext > 0 || this.getActiveCustomerCount() >= 4 || this.marketLives === 0) return;
+      this.marketOffer ??= this.marketDraw(this.nightStats.served);
+      const { entry, nextIn } = this.marketOffer;
+      if (!this.trySpawnEntry(entry)) {
+        if (this.getActiveCustomerCount() !== 0 || !this.trySpawnEntry({ time: 0, kind: "takeaway", recipe: entry.recipe ?? "hot_milk_tea" })) return;
+      }
+      this.marketOffer = null;
+      this.marketNext = nextIn;
+    }
     updateNightSchedule(dt) {
+      if (this.endless) {
+        this.updateNightMarket(dt);
+        return;
+      }
       const cfg = NIGHT_CONFIGS[this.night - 1];
       if (this.introArrivalPaused && this.nextArrivalIdx > 0) return;
       this.nightElapsed += dt;
@@ -38520,6 +38651,14 @@ void main() {
       return false;
     }
     checkNightCompletion() {
+      if (this.endless) {
+        if (this.nightStats.served > this.marketBest) {
+          this.marketBest = this.nightStats.served;
+          this.saveNightMarket();
+        }
+        if (this.marketLives === 0) this.stopNightMarket();
+        return;
+      }
       if (!this.clearing) return;
       const cfg = NIGHT_CONFIGS[this.night - 1];
       if (this.nextArrivalIdx < cfg.arrivals.length || this.pendingQueue.length > 0) return;
@@ -38530,6 +38669,8 @@ void main() {
       if (anyDineIn || anyGroup || anyTakeaway || anyCheckout) return;
       this.audio.playSfx("night_end");
       if (this.night >= 3) {
+        this.marketUnlocked = true;
+        this.saveNightMarket();
         this.screen = "gameover";
       } else {
         this.screen = "night_summary";
@@ -40615,8 +40756,12 @@ void main() {
       this.hudLayer.style.display = isPlaying ? "flex" : "none";
       this.worldLayer.style.display = isPlaying ? "block" : "none";
       if (this.sim.screen !== "title") {
-        this.hudNightEl.textContent = t("hud.night", { n: this.sim.night });
-        if (this.sim.clearing) {
+        this.hudNightEl.textContent = this.sim.endless ? t("market.tier", { n: this.sim.marketTier }) : t("hud.night", { n: this.sim.night });
+        if (this.sim.endless) {
+          this.hudTimerEl.textContent = "\u2665".repeat(this.sim.marketLives) + "\u2661".repeat(3 - this.sim.marketLives);
+          this.hudTimerPill.setAttribute("aria-label", t("market.lives", { n: this.sim.marketLives }));
+          this.hudTimerPill.className = this.sim.marketLives === 1 ? "hud-pill rush-pill" : "hud-pill";
+        } else if (this.sim.clearing) {
           this.hudTimerEl.textContent = t("hud.clearing");
           this.hudTimerPill.className = "hud-pill rush-pill";
         } else {
@@ -40627,7 +40772,8 @@ void main() {
           this.hudTimerPill.className = secs <= 20 ? "hud-pill rush-pill" : "hud-pill";
         }
         this.hudCashEl.textContent = `$${this.sim.cash}`;
-        this.hudOrdersEl.textContent = `${this.sim.totalOrders}/${ORDER_GOAL}`;
+        if (!this.sim.endless) this.hudTimerPill.setAttribute("aria-label", t("hud.timerAria"));
+        this.hudOrdersEl.textContent = this.sim.endless ? String(this.sim.totalOrders) : `${this.sim.totalOrders}/${ORDER_GOAL}`;
         const checkoutCount = this.sim.getWaitingCheckoutCount();
         if (checkoutCount > 0 && isPlaying) {
           this.hudCheckoutEl.style.display = "inline-flex";
@@ -40690,7 +40836,7 @@ void main() {
     }
     renderOverlayIfChanged() {
       const lang = getLanguage();
-      const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}`;
+      const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}`;
       if (key === this.lastOverlayKey) return;
       this.lastOverlayKey = key;
       if (this.sim.screen === "playing" && !this.helpOpen && !this.menuOpen) {
@@ -40785,8 +40931,10 @@ void main() {
             ${this.renderLangToggleBtn("btn-title-lang")}
           </div>
           <div class="title-badge">${t("game.title")}</div>
+          ${this.sim.marketUnlocked ? `<p class="market-best">${t("market.best", { n: this.sim.marketBest })}</p>` : ""}
           <div class="cta-row">
             <button class="btn-cartoon" id="btn-start" type="button">${t("title.start")}</button>
+            ${this.sim.marketUnlocked ? `<button class="btn-cartoon mint" id="btn-market" type="button">${t("market.title")}</button>` : ""}
             <button class="btn-cartoon secondary" id="btn-title-menu" type="button">${t("title.menu")}</button>
             <button class="btn-help-circle" id="btn-title-help" type="button" aria-label="${t("title.helpAria")}" title="${t("title.helpAria")}">?</button>
           </div>
@@ -40798,6 +40946,7 @@ void main() {
           this.menuOpen = false;
           this.sim.startNewGame();
         });
+        document.getElementById("btn-market")?.addEventListener("click", () => this.sim.startNightMarket());
         document.getElementById("btn-title-menu")?.addEventListener("click", () => {
           this.audio.unlock();
           this.audio.playSfx("ui_click");
@@ -40821,7 +40970,7 @@ void main() {
           </div>
           <div class="cta-row">
             <button class="btn-cartoon" id="btn-resume" type="button">${t("pause.resume")}</button>
-            <button class="btn-cartoon secondary" id="btn-restart" type="button">${t("pause.restart")}</button>
+            <button class="btn-cartoon secondary" id="btn-restart" type="button">${t(this.sim.endless ? "market.stop" : "pause.restart")}</button>
           </div>
         </div>
       `;
@@ -40831,7 +40980,8 @@ void main() {
           this.sim.resume();
         });
         document.getElementById("btn-restart")?.addEventListener("click", () => {
-          this.sim.startNewGame();
+          if (this.sim.endless) this.sim.stopNightMarket();
+          else this.sim.startNewGame();
         });
         return;
       }
@@ -40904,6 +41054,26 @@ void main() {
         });
         return;
       }
+      if (this.sim.screen === "gameover" && this.sim.endless) {
+        this.overlayLayer.innerHTML = `
+        <div class="sticker-card">
+          <div class="modal-head-row"><h2 class="modal-title">${t("market.title")}</h2>${this.renderLangToggleBtn("btn-market-lang")}</div>
+          <div class="stats-grid">
+            <div class="stat-sticker"><div class="k">${SVG.receipt} ${t("summary.orders")}</div><div class="v">${this.sim.totalOrders}</div></div>
+            <div class="stat-sticker"><div class="k">${SVG.coin} ${t("gameover.revenue")}</div><div class="v">$${this.sim.totalRevenue}</div></div>
+          </div>
+          <p class="market-best">${t("market.best", { n: this.sim.marketBest })}</p>
+          <div class="cta-row">
+            <button class="btn-cartoon mint" id="btn-market-again" type="button">${t("gameover.replay")}</button>
+            <button class="btn-cartoon secondary" id="btn-market-home" type="button">${t("market.home")}</button>
+          </div>
+        </div>
+      `;
+        this.bindLangToggle("btn-market-lang");
+        document.getElementById("btn-market-again")?.addEventListener("click", () => this.sim.startNightMarket());
+        document.getElementById("btn-market-home")?.addEventListener("click", () => this.sim.resetAll());
+        return;
+      }
       if (this.sim.screen === "gameover") {
         const reachedGoal = this.sim.totalOrders >= ORDER_GOAL;
         this.overlayLayer.innerHTML = `
@@ -40932,10 +41102,14 @@ void main() {
               <div class="v">$${this.sim.cash}</div>
             </div>
           </div>
-          <button class="btn-cartoon" id="btn-replay" type="button">${t("gameover.replay")}</button>
+          <div class="cta-row">
+            <button class="btn-cartoon mint" id="btn-unlock-market" type="button">${t("market.title")}</button>
+            <button class="btn-cartoon secondary" id="btn-replay" type="button">${t("gameover.replay")}</button>
+          </div>
         </div>
       `;
         this.bindLangToggle("btn-gameover-lang");
+        document.getElementById("btn-unlock-market")?.addEventListener("click", () => this.sim.startNightMarket());
         document.getElementById("btn-replay")?.addEventListener("click", () => {
           this.sim.startNewGame();
         });
@@ -41198,6 +41372,7 @@ void main() {
       syncWindowGameState();
       syncUI();
     });
+    sim.loadNightMarket();
     const { canvas, renderer: cafeRenderer } = createCafeRenderer(initialCanvas, sim);
     ui = new GameUI(sim, audio);
     const getViewportSize = () => {
@@ -41311,7 +41486,9 @@ void main() {
           screen: sim.screen,
           language: getLanguage(),
           score: sim.totalRevenue,
-          lives: sim.night,
+          lives: sim.endless ? sim.marketLives : sim.night,
+          endless: sim.endless,
+          marketTier: sim.marketTier,
           night: sim.night,
           timer: Number(sim.nightTimer.toFixed(2)),
           clearing: sim.clearing,
@@ -41429,14 +41606,8 @@ void main() {
     bootstrap();
   }
 })();
-/*! Bundled license information:
-
-three/build/three.core.js:
-three/build/three.module.js:
-  (**
-   * @license
-   * Copyright 2010-2026 Three.js Authors
-   * SPDX-License-Identifier: MIT
-   *)
-*/
-
+/**
+ * @license
+ * Copyright 2010-2026 Three.js Authors
+ * SPDX-License-Identifier: MIT
+ */

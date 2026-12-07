@@ -72,6 +72,7 @@ function bootstrap(): void {
     syncUI();
   });
 
+  sim.loadNightMarket();
   const { canvas, renderer: cafeRenderer } = createCafeRenderer(initialCanvas, sim);
   ui = new GameUI(sim, audio);
 
@@ -212,7 +213,9 @@ function bootstrap(): void {
         screen: sim.screen,
         language: getLanguage(),
         score: sim.totalRevenue,
-        lives: sim.night,
+        lives: sim.endless ? sim.marketLives : sim.night,
+      endless: sim.endless,
+      marketTier: sim.marketTier,
         night: sim.night,
         timer: Number(sim.nightTimer.toFixed(2)),
         clearing: sim.clearing,

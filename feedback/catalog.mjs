@@ -6,5 +6,7 @@ export const games = Object.freeze({
   'bubble-squad':['泡泡特攻隊','../bubble-squad/'],
   'rainy-night-cafe':['港式茶記','../rainy-night-cafe/'],
   'lantern-bastion':['風雪燈城','https://tobychito92.github.io/lantern-bastion/'],
-  'moonlight-mix':['月光小酌','../moonlight-mix/']
+  'moonlight-mix':['月光小酌','../moonlight-mix/'],
+  'marble-keep':['彈珠守城','../marble-keep/'],
+  'hong-kong-parking-diary':['香港泊車誌','../hong-kong-parking-diary/']
 });

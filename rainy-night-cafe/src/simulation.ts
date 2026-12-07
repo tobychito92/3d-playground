@@ -54,6 +54,8 @@ import {
   WalkableAreaMetrics,
 } from './types';
 
+import { MARKET_MISSES, MARKET_STORAGE, marketStream, marketTier } from './endless';
+
 export const NIGHT_CONFIGS: NightConfig[] = [
   {
     night: 1,
@@ -145,6 +147,14 @@ export class GameSimulation {
   public nightTimer = NIGHT_CONFIGS[0].duration;
   public nightElapsed = 0;
   public clearing = false;
+  public endless = false;
+  public marketUnlocked = false;
+  public marketBest = 0;
+  public get marketLives(): number { return Math.max(0, MARKET_MISSES - this.nightStats.lost); }
+  public get marketTier(): number { return marketTier(this.nightStats.served); }
+  private marketNext = 2;
+  private marketOffer: ReturnType<ReturnType<typeof marketStream>> | null = null;
+  private marketDraw = marketStream(1);
 
   public cash = 0;
   public totalRevenue = 0;
@@ -289,6 +299,7 @@ export class GameSimulation {
   }
 
   public resetAll(): void {
+    this.endless = false;
     this.night = 1;
     this.cash = 0;
     this.totalRevenue = 0;
@@ -324,9 +335,65 @@ export class GameSimulation {
     this.resetAll();
     this.screen = 'playing';
     this.audio.unlock();
+    this.audio.setPaused(false);
     this.audio.playSfx('ui_click');
     this.showMessageKey('toast.openShop', 'info', 2.0);
     this.onStateChange?.(this);
+  }
+
+  public loadNightMarket(): void {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(MARKET_STORAGE) ?? '{}');
+      this.marketUnlocked = saved?.unlocked === true;
+      this.marketBest = Number.isSafeInteger(saved?.best) && saved.best > 0 ? saved.best : 0;
+    } catch { /* Private mode: progress remains available in this tab. */ }
+  }
+
+  private saveNightMarket(): void {
+    try {
+      window.localStorage.setItem(MARKET_STORAGE, JSON.stringify({ unlocked: this.marketUnlocked, best: this.marketBest }));
+    } catch { /* Storage may be unavailable; the current run stays playable. */ }
+  }
+
+  public startNightMarket(seed?: number): void {
+    if (!this.marketUnlocked) return;
+    this.resetAll();
+    this.endless = true;
+    // Fresh run, with the rapid-prep station and third table already available.
+    this.upgrades = { fastPrep: true, extraTable: true };
+    this.seenFlows = { dine_in: true, takeaway: true, group: true, checkout: true };
+    this.setupNight(3);
+    this.marketDraw = marketStream(seed ?? ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0));
+    this.marketNext = 2;
+    this.marketOffer = null;
+    this.screen = 'playing';
+    this.audio.unlock();
+    this.audio.setPaused(false);
+    this.audio.playSfx('ui_click');
+    this.showMessageKey('market.open', 'info', 2.2);
+    this.onStateChange?.(this);
+  }
+
+  public stopNightMarket(): void {
+    if (!this.endless || (this.screen !== 'playing' && this.screen !== 'paused')) return;
+    if (this.nightStats.served > this.marketBest) {
+      this.marketBest = this.nightStats.served;
+      this.saveNightMarket();
+    }
+    this.marketOffer = null;
+    this.setupMarketResult();
+    this.audio.setPaused(false);
+    this.audio.playSfx('night_end');
+    this.screen = 'gameover';
+    this.onStateChange?.(this);
+  }
+
+  private setupMarketResult(): void {
+    this.pendingQueue = [];
+    this.groupTable.group = null;
+    this.takeawayCustomers = [];
+    this.checkoutQueue = [];
+    for (const table of this.tables) table.customer = null;
   }
 
   public startNextNight(): void {
@@ -716,7 +783,26 @@ export class GameSimulation {
     this.nightElapsed = Math.max(12, this.nightElapsed);
   }
 
+  private updateNightMarket(dt: number): void {
+    this.nightElapsed += dt;
+    this.marketNext = Math.max(0, this.marketNext - dt);
+    if (this.marketNext > 0 || this.getActiveCustomerCount() >= 4 || this.marketLives === 0) return;
+    this.marketOffer ??= this.marketDraw(this.nightStats.served);
+    const { entry, nextIn } = this.marketOffer;
+    if (!this.trySpawnEntry(entry)) {
+      // A full table should not stall business. With no guests left, offer a takeaway instead.
+      if (this.getActiveCustomerCount() !== 0 ||
+          !this.trySpawnEntry({ time: 0, kind: 'takeaway', recipe: entry.recipe ?? 'hot_milk_tea' })) return;
+    }
+    this.marketOffer = null;
+    this.marketNext = nextIn;
+  }
+
   private updateNightSchedule(dt: number): void {
+    if (this.endless) {
+      this.updateNightMarket(dt);
+      return;
+    }
     const cfg = NIGHT_CONFIGS[this.night - 1];
     if (this.introArrivalPaused && this.nextArrivalIdx > 0) return;
     this.nightElapsed += dt;
@@ -1190,6 +1276,14 @@ export class GameSimulation {
   }
 
   private checkNightCompletion(): void {
+    if (this.endless) {
+      if (this.nightStats.served > this.marketBest) {
+        this.marketBest = this.nightStats.served;
+        this.saveNightMarket();
+      }
+      if (this.marketLives === 0) this.stopNightMarket();
+      return;
+    }
     if (!this.clearing) return;
     const cfg = NIGHT_CONFIGS[this.night - 1];
     if (this.nextArrivalIdx < cfg.arrivals.length || this.pendingQueue.length > 0) return;
@@ -1202,6 +1296,8 @@ export class GameSimulation {
 
     this.audio.playSfx('night_end');
     if (this.night >= 3) {
+      this.marketUnlocked = true;
+      this.saveNightMarket();
       this.screen = 'gameover';
     } else {
       this.screen = 'night_summary';

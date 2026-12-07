@@ -1515,6 +1515,11 @@ export class CafeScene implements CafeRenderer {
       if (!activeKeys.has(key)) {
         this.scene.remove(vis.group);
         if (vis.servedDish) this.scene.remove(vis.servedDish);
+        // Customer instances own their recolored materials, but share template geometry/maps.
+        vis.group.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh && !Array.isArray(mesh.material)) mesh.material.dispose();
+        });
         this.customerVisuals.delete(key);
       }
     }

@@ -342,8 +342,12 @@ export class GameUI {
     this.worldLayer.style.display = isPlaying ? 'block' : 'none';
 
     if (this.sim.screen !== 'title') {
-      this.hudNightEl.textContent = t('hud.night', { n: this.sim.night });
-      if (this.sim.clearing) {
+      this.hudNightEl.textContent = this.sim.endless ? t('market.tier', { n: this.sim.marketTier }) : t('hud.night', { n: this.sim.night });
+      if (this.sim.endless) {
+        this.hudTimerEl.textContent = '♥'.repeat(this.sim.marketLives) + '♡'.repeat(3 - this.sim.marketLives);
+        this.hudTimerPill.setAttribute('aria-label', t('market.lives', { n: this.sim.marketLives }));
+        this.hudTimerPill.className = this.sim.marketLives === 1 ? 'hud-pill rush-pill' : 'hud-pill';
+      } else if (this.sim.clearing) {
         this.hudTimerEl.textContent = t('hud.clearing');
         this.hudTimerPill.className = 'hud-pill rush-pill';
       } else {
@@ -354,7 +358,8 @@ export class GameUI {
         this.hudTimerPill.className = secs <= 20 ? 'hud-pill rush-pill' : 'hud-pill';
       }
       this.hudCashEl.textContent = `$${this.sim.cash}`;
-      this.hudOrdersEl.textContent = `${this.sim.totalOrders}/${ORDER_GOAL}`;
+      if (!this.sim.endless) this.hudTimerPill.setAttribute('aria-label', t('hud.timerAria'));
+      this.hudOrdersEl.textContent = this.sim.endless ? String(this.sim.totalOrders) : `${this.sim.totalOrders}/${ORDER_GOAL}`;
 
       const checkoutCount = this.sim.getWaitingCheckoutCount();
       if (checkoutCount > 0 && isPlaying) {
@@ -427,7 +432,7 @@ export class GameUI {
 
   private renderOverlayIfChanged(): void {
     const lang = getLanguage();
-    const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}`;
+    const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}`;
     if (key === this.lastOverlayKey) return;
     this.lastOverlayKey = key;
 
@@ -531,8 +536,10 @@ export class GameUI {
             ${this.renderLangToggleBtn('btn-title-lang')}
           </div>
           <div class="title-badge">${t('game.title')}</div>
+          ${this.sim.marketUnlocked ? `<p class="market-best">${t('market.best', { n: this.sim.marketBest })}</p>` : ''}
           <div class="cta-row">
             <button class="btn-cartoon" id="btn-start" type="button">${t('title.start')}</button>
+            ${this.sim.marketUnlocked ? `<button class="btn-cartoon mint" id="btn-market" type="button">${t('market.title')}</button>` : ''}
             <button class="btn-cartoon secondary" id="btn-title-menu" type="button">${t('title.menu')}</button>
             <button class="btn-help-circle" id="btn-title-help" type="button" aria-label="${t('title.helpAria')}" title="${t('title.helpAria')}">?</button>
           </div>
@@ -544,6 +551,7 @@ export class GameUI {
         this.menuOpen = false;
         this.sim.startNewGame();
       });
+      document.getElementById('btn-market')?.addEventListener('click', () => this.sim.startNightMarket());
       document.getElementById('btn-title-menu')?.addEventListener('click', () => {
         this.audio.unlock();
         this.audio.playSfx('ui_click');
@@ -568,7 +576,7 @@ export class GameUI {
           </div>
           <div class="cta-row">
             <button class="btn-cartoon" id="btn-resume" type="button">${t('pause.resume')}</button>
-            <button class="btn-cartoon secondary" id="btn-restart" type="button">${t('pause.restart')}</button>
+            <button class="btn-cartoon secondary" id="btn-restart" type="button">${t(this.sim.endless ? 'market.stop' : 'pause.restart')}</button>
           </div>
         </div>
       `;
@@ -578,7 +586,8 @@ export class GameUI {
         this.sim.resume();
       });
       document.getElementById('btn-restart')?.addEventListener('click', () => {
-        this.sim.startNewGame();
+        if (this.sim.endless) this.sim.stopNightMarket();
+        else this.sim.startNewGame();
       });
       return;
     }
@@ -655,6 +664,27 @@ export class GameUI {
       return;
     }
 
+    if (this.sim.screen === 'gameover' && this.sim.endless) {
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card">
+          <div class="modal-head-row"><h2 class="modal-title">${t('market.title')}</h2>${this.renderLangToggleBtn('btn-market-lang')}</div>
+          <div class="stats-grid">
+            <div class="stat-sticker"><div class="k">${SVG.receipt} ${t('summary.orders')}</div><div class="v">${this.sim.totalOrders}</div></div>
+            <div class="stat-sticker"><div class="k">${SVG.coin} ${t('gameover.revenue')}</div><div class="v">$${this.sim.totalRevenue}</div></div>
+          </div>
+          <p class="market-best">${t('market.best', { n: this.sim.marketBest })}</p>
+          <div class="cta-row">
+            <button class="btn-cartoon mint" id="btn-market-again" type="button">${t('gameover.replay')}</button>
+            <button class="btn-cartoon secondary" id="btn-market-home" type="button">${t('market.home')}</button>
+          </div>
+        </div>
+      `;
+      this.bindLangToggle('btn-market-lang');
+      document.getElementById('btn-market-again')?.addEventListener('click', () => this.sim.startNightMarket());
+      document.getElementById('btn-market-home')?.addEventListener('click', () => this.sim.resetAll());
+      return;
+    }
+
     if (this.sim.screen === 'gameover') {
       const reachedGoal = this.sim.totalOrders >= ORDER_GOAL;
       this.overlayLayer.innerHTML = `
@@ -683,10 +713,14 @@ export class GameUI {
               <div class="v">$${this.sim.cash}</div>
             </div>
           </div>
-          <button class="btn-cartoon" id="btn-replay" type="button">${t('gameover.replay')}</button>
+          <div class="cta-row">
+            <button class="btn-cartoon mint" id="btn-unlock-market" type="button">${t('market.title')}</button>
+            <button class="btn-cartoon secondary" id="btn-replay" type="button">${t('gameover.replay')}</button>
+          </div>
         </div>
       `;
       this.bindLangToggle('btn-gameover-lang');
+      document.getElementById('btn-unlock-market')?.addEventListener('click', () => this.sim.startNightMarket());
       document.getElementById('btn-replay')?.addEventListener('click', () => {
         this.sim.startNewGame();
       });
