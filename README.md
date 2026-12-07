@@ -24,7 +24,7 @@ The gallery links to the [published 3D tower-defense game](https://tobychito92.g
 
 ## 彈珠守城 · Marble Keep
 
-[Play Marble Keep](https://tobychito92.github.io/3d-playground/marble-keep/). The 12-wave campaign adds four rail layouts, three enemy behaviors and three contraptions. Traditional Chinese and English switch in-game, with the last selection stored locally.
+[Play Marble Keep](https://tobychito92.github.io/3d-playground/marble-keep/). The campaign has 11 individually selectable 3D locations, nine waves each, each with its own enemy specialty and board rails. Between-wave drafts have illustrated cards in both languages. Completion marks, high scores, and the last language selection are saved locally.
 
 ## 香港泊車誌 · Hong Kong Parking Diary
 

@@ -613,6 +613,15 @@
         padding: 5px 10px;
       }
     }
+
+    .campaign-select-wrap{display:grid; gap:.3rem; width:min(24rem,79vw); margin:.6rem auto .75rem;text-align:left}
+    .campaign-label{font-size:.78rem;font-weight:800;letter-spacing:.04em;color:#e5eedd;text-shadow:0 2px 3px #223845}
+    .campaign-select{width:100%;background:#f7f0d9;color:#243444;border:2px solid #758f79;padding:.55rem .75rem;font:inherit;font-size:.92rem;font-weight:800}
+    .campaign-select:focus-visible{outline:3px solid #f7cd73;outline-offset:2px}
+    .campaign-guide{margin:0;min-height:1.75em;font-size:.74rem;font-weight:700;color:#fcf5d7;line-height:1.28;text-shadow:0 2px 4px #263044}
+    .end-actions{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.4rem}
+    .end-actions .primary-btn{flex-basis:100%}
+    @media(max-width:560px){.campaign-select-wrap{margin:.35rem auto .45rem}.campaign-select{min-height:44px}.campaign-guide{min-height:2.4em}}
   </style>
 </head>
 <body>
@@ -620,6 +629,6 @@
     <canvas id="game-canvas"></canvas>
     <div id="ui-root"></div>
   </div>
-  <script type="module" src="./game.mjs?v=draft-icons-1"></script>
+  <script type="module" src="./game.mjs?v=campaign1"></script>
 </body>
 </html>

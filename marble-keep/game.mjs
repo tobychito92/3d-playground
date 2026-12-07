@@ -1,5 +1,7 @@
 // src/main.ts
 import * as THREE2 from "three";
+import { makeChapters, chapterDrafts, SPECIALISTS } from "./campaign.mjs?v=campaign1";
+import { createChapterScenery } from "./scenes.mjs?v=campaign1";
 
 // src/audio.ts
 var SFX_LIST = [
@@ -102,7 +104,7 @@ var AudioSystem = class {
 };
 
 // src/chapters.ts
-var CHAPTERS = [
+var OLD_OUTPOST = [
   {
     id: "mistvale_outpost",
     nameZh: "\u9727\u8C37\u524D\u54E8",
@@ -221,6 +223,7 @@ var CHAPTERS = [
     ]
   }
 ];
+var CHAPTERS = makeChapters(OLD_OUTPOST[0].stages);
 var DRAFT_TABLE = [
   ["bumper", "paddle", "wind"],
   // After Stage 1
@@ -253,6 +256,15 @@ var EXPANSION_RAILS = {
   11: [[-5.65,-3.8,-5.1,-2.15],[5.10,-2.15,5.65,-3.8],[-0.95,-8.2,0.95,-8.2]]
 };
 var STAGE_MARBLE_CAPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+function campaignRails(chapterIndex, waveIndex) {
+  if (chapterIndex === 0) return EXPANSION_RAILS[waveIndex] || [];
+  if (waveIndex < 2) return [];
+  const inner = -1.45 - ((chapterIndex + waveIndex) % 3) * 1.1;
+  const layout = chapterIndex % 3;
+  if (layout===0) return [[-5.7,inner-1.3,-5.15,inner],[5.15,inner,5.7,inner-1.3]];
+  if (layout===1) return [[-5.7,inner,-5.11,inner-1.6],[5.1,-7.7,5.7,-6.2]];
+  return [[-5.7,-6.2,-5.1,-7.7],[5.12,inner-1.4,5.7,inner]];
+}
 function getMaxMarblesForStage(stageIndex) {
   const idx = Math.max(0, Math.min(STAGE_MARBLE_CAPS.length - 1, stageIndex));
   return STAGE_MARBLE_CAPS[idx];
@@ -435,7 +447,10 @@ var PinballSim = class {
   lives = 5;
   maxLives = 5;
   stageIndex = 0;
-  // 0..7
+  chapterIndex = 0;
+  completedChapters = new Set();
+  chapterBest = {};
+  get chapter() { return CHAPTERS[this.chapterIndex]; }
   marbles = [];
   launchCooldown = 0;
   launcherFeedbackTimer = 0;
@@ -515,7 +530,10 @@ var PinballSim = class {
       { ax: hw, az: 5.9, bx: 4.95, bz: 6.75, restitution: 0.84 }
     ];
   }
-  startNewChapter() {
+  startNewChapter(chapterIndex = this.chapterIndex) {
+    if (!Number.isInteger(chapterIndex) || !CHAPTERS[chapterIndex]) return false;
+    this.chapterIndex = chapterIndex;
+    this.paused = false;
     this.score = 0;
     this.lives = this.maxLives;
     this.stageIndex = 0;
@@ -527,12 +545,27 @@ var PinballSim = class {
     this.screenShake = 0;
     this.loadStage(0);
     this.setScreen("playing");
+    return true;
+  }
+  selectChapter(chapterIndex) {
+    if (!Number.isInteger(chapterIndex) || !CHAPTERS[chapterIndex]) return false;
+    this.chapterIndex = chapterIndex;
+    this.loadStage(0);
+    return true;
+  }
+  openCampaign() {
+    this.devices = [];
+    this.draftChoices = [];
+    this.pendingDeviceKind = null;
+    this.previewTile = null;
+    this.loadStage(0);
+    this.setScreen("title");
   }
   loadStage(idx) {
     this.stageIndex = idx;
-    const stageDef = CHAPTERS[0].stages[idx];
+    const stageDef = this.chapter.stages[idx];
     this.buildBoardWalls();
-    for (const [ax,az,bx,bz] of EXPANSION_RAILS[idx] || []) this.walls.push({ax,az,bx,bz,restitution:0.94});
+    for (const [ax,az,bx,bz] of campaignRails(this.chapterIndex, idx)) this.walls.push({ax,az,bx,bz,restitution:0.94});
     this.enemies = [];
     for (const sp of stageDef.spawns) {
       this.enemies.push(this.createEnemy(sp.kind, sp.col, sp.zOffset));
@@ -544,6 +577,12 @@ var PinballSim = class {
   createEnemy(kind, col, z) {
     const pos = tileToWorld(col, 0);
     const id = this.nextEnemyId++;
+    const trait = SPECIALISTS[kind];
+    if (trait) {
+      return {id,kind,x:pos.x,z,laneCol:col, hp:trait.hp,maxHp:trait.hp,armor:0,maxArmor:0,
+        trait:trait.habit,hitFlash:0,shieldFlash:0,burnTimer:0,speed:trait.speed,radius:trait.radius,
+        animPhase:id*1.37,telegraphTimer:1.5+id%3*.35,surgeTimer:0,traitUsed:false,alive:true};
+    }
     switch (kind) {
       case "raider":
       case "scout":
@@ -959,11 +998,14 @@ var PinballSim = class {
     if (aliveCount === 0) {
       this.cb.onSound("stage_clear", 0.65);
       this.score += 150 * (this.stageIndex + 1);
-      if (this.stageIndex >= CHAPTERS[0].stages.length - 1) {
+      if (this.stageIndex >= this.chapter.stages.length - 1) {
+        this.completedChapters.add(this.chapterIndex);
+        this.chapterBest[this.chapterIndex] = Math.max(this.chapterBest[this.chapterIndex]||0,this.score);
+        this.cb.onChapterCleared?.();
         this.resetMarbles();
         this.setScreen("victory");
       } else {
-        this.draftChoices = getDraftChoicesForBreak(this.stageIndex);
+        this.draftChoices = chapterDrafts(this.chapterIndex, this.stageIndex, getDraftChoicesForBreak);
         this.resetMarbles();
         this.setScreen("draft");
       }
@@ -1257,6 +1299,7 @@ var PinballSim = class {
   collideEnemies(m) {
     for (const e of this.enemies) {
       if (!e.alive) continue;
+      if (e.trait === "leap" && e.surgeTimer > 0 && m.hopY < 0.65) continue;
       const dx = m.x - e.x;
       const dz = m.z - e.z;
       const dist = Math.hypot(dx, dz);
@@ -1284,7 +1327,14 @@ var PinballSim = class {
         const piercing = !!m.prismCharge;
         m.prismCharge = false;
         const isAirborne = m.hopY > 0.38;
-        if (e.kind === "shield" && !isAirborne && !piercing && nz > 0.48) {
+        const guarded = e.kind === "shield" && nz > 0.48 ||
+          e.trait === "shell" && e.surgeTimer > 0 ||
+          e.trait === "reflect" && spd < 16.9 && nz > 0.2;
+        if (guarded && !isAirborne && !piercing) {
+          if(e.trait === "reflect") {
+            m.vx *= 1.22;
+            m.vz *= 1.22;
+          }
           e.shieldFlash = 1;
           this.cb.onSound("shield", 0.6);
           this.cb.onSpark({ x: e.x, y: 0.6, z: e.z + e.radius, color: 16766315, count: 12 });
@@ -1321,7 +1371,10 @@ var PinballSim = class {
           this.cb.onHudDirty();
           continue;
         }
-        const dmg = (isAirborne || spd > 18.5 ? 2 : 1) + (piercing ? 1 : 0);
+        let dmg = (isAirborne || spd > 18.5 ? 2 : 1) + (piercing ? 1 : 0);
+        if (!piercing && dmg>1 && e.trait!=="formation" && e.maxHp <= 4 &&
+            this.enemies.some(a => a.alive && a.trait==="formation" && Math.hypot(e.x-a.x,e.z-a.z)<2.5)) dmg--;
+        if (e.trait === "chill") {m.vx*=0.63;m.vz*=0.63;}
         this.damageEnemy(e, dmg, nx, nz);
       }
     }
@@ -1344,7 +1397,7 @@ var PinballSim = class {
       this.score += e.kind === "boss" ? 500 : 100;
       this.cb.onSound("kill", 0.6);
       this.cb.onSpark({ x: e.x, y: 0.65, z: e.z, color: 16755285, count: 22 });
-      if (e.kind === "split_slime") {
+      if (e.kind === "split_slime" || e.trait === "moon") {
         const leftX = Math.max(-BOARD.HALF_W + 0.9, e.x - 0.85);
         const rightX = Math.min(BOARD.HALF_W - 0.9, e.x + 0.85);
         const m1 = this.createEnemy("mini_slime", e.laneCol, Math.max(BOARD.TOP_Z + 1, e.z - 0.2));
@@ -1411,6 +1464,33 @@ var PinballSim = class {
         }
         e.surgeTimer = Math.max(0, e.surgeTimer - dt);
       }
+      if (e.trait === "leap" || e.trait === "shell" || e.trait === "surge" ||
+          e.trait === "stitch" || e.trait === "ward") {
+        e.telegraphTimer -= dt;
+        e.surgeTimer = Math.max(0,e.surgeTimer-dt);
+        if (e.telegraphTimer <= 0) {
+          e.telegraphTimer = e.trait==="surge" ? 2.1 : e.trait==="shell" ? 3.2 : e.trait==="leap" ? 3.3 : 2.9;
+          if (e.trait === "stitch") {
+            const ally = this.enemies.find(a => a !== e && a.alive && !a.trait && a.hp < a.maxHp && Math.hypot(a.x-e.x,a.z-e.z) <= 3.7);
+            if (ally) {
+              ally.hp = Math.min(ally.maxHp, ally.hp+2);
+              this.cb.onSpark({x:ally.x,y:0.65,z:ally.z,color:0xffd799,count:12});
+              e.surgeTimer=0.48;
+            }
+          } else if (e.trait === "ward") {
+            const ally = this.enemies.find(a => a.alive && a.kind === "boss" && a.armor < a.maxArmor && Math.hypot(a.x-e.x,a.z-e.z)<3.5);
+            if (ally && !e.traitUsed) {
+              ally.armor++; e.traitUsed=true; e.surgeTimer=.52;
+              this.cb.onSpark({x:ally.x,y:1,z:ally.z,color:0xb5ddff,count:14});
+            }
+          } else {
+            e.surgeTimer = e.trait==="shell" ? 0.8 : 0.52;
+          }
+        }
+        if (e.surgeTimer > 0) {
+          moveSpeed *= e.trait==="surge" ? 3.1 : e.trait==="leap" ? 1.95 : e.trait==="shell" ? .53 : 1;
+        }
+      }
       for (const d of this.devices) {
         if (d.kind !== "frost") continue;
         const p = tileToWorld(d.col, d.row);
@@ -1422,7 +1502,7 @@ var PinballSim = class {
       }
       e.z += moveSpeed * dt;
       for (const d of this.devices) {
-        if (d.kind === "lava") {
+        if (d.kind === "lava" && e.trait !== "forge") {
           const lp = tileToWorld(d.col, d.row);
           if (Math.abs(e.x - lp.x) < 1.05 && Math.abs(e.z - lp.z) < 1.05) {
             e.burnTimer += dt;
@@ -1437,7 +1517,7 @@ var PinballSim = class {
       }
       if (e.alive && e.z >= BOARD.GATE_Z) {
         e.alive = false;
-        const dmg = e.kind === "boss" ? 2 : 1;
+        const dmg = e.kind === "boss" || e.trait === "breach" ? 2 : 1;
         this.lives = Math.max(0, this.lives - dmg);
         this.gateFlash = 1;
         this.screenShake = 0.75;
@@ -1655,6 +1735,7 @@ var DioramaRenderer = class {
     this.previewPortalExitMesh.visible = false;
     this.placementGroup.add(this.previewPortalExitMesh);
     this.buildPlacementGrid();
+    this.chapterScenery = createChapterScenery(THREE, this.scene, BOARD, {boardGroup:this.boardGroup, mistPlanes:this.mistPlanes});
     this.resizeHandler = () => this.updateCameraFraming();
     window.addEventListener("resize", this.resizeHandler);
     this.canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
@@ -1950,9 +2031,9 @@ var DioramaRenderer = class {
       this.camera.position.set(0, 20.6, 16.5);
       this.camera.lookAt(0, -0.5, 0.95);
     } else {
-      this.camera.fov = 39;
+      this.camera.fov = 44.5;
       this.camera.position.set(0, 20.2, 16.2);
-      this.camera.lookAt(0, -0.5, 1);
+      this.camera.lookAt(0, 0.0, -0.50);
     }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
@@ -1988,10 +2069,10 @@ var DioramaRenderer = class {
       });
     }
   }
-  createExpansionEnemy(kind) {
+  createExpansionEnemy(kind, signature) {
     const group = new THREE.Group();
     const isScout = kind === "scout", isMedic = kind === "medic";
-    const palette = isMedic ? [0x58b88d,0xd9ffb0,0x214d43] : isScout ? [0xe77f5d,0xffe18d,0x633b54] : [0x9167bf,0xc8a6f4,0x3d365e];
+    const palette = signature ? [signature.color,0xe9f9ed,0x344e62] : isMedic ? [0x58b88d,0xd9ffb0,0x214d43] : isScout ? [0xe77f5d,0xffe18d,0x633b54] : [0x9167bf,0xc8a6f4,0x3d365e];
     const clay = new THREE.MeshStandardMaterial({color:palette[0],roughness:0.62});
     const garnish = new THREE.MeshStandardMaterial({color:palette[1],roughness:0.43,metalness:0.16});
     const accent = new THREE.MeshStandardMaterial({color:palette[2],roughness:0.82});
@@ -1999,6 +2080,44 @@ var DioramaRenderer = class {
     const add=(geo,mat,x,y,z,sx=1,sy=1,sz=1)=>{
       const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.scale.set(sx,sy,sz); m.castShadow=true; group.add(m); return m;
     };
+    const trait = signature?.habit;
+    const orb = (r,mat,x,y,z,sx=1,sy=1,sz=1)=>add(new THREE.SphereGeometry(r,12,9),mat,x,y,z,sx,sy,sz);
+    const crystal = (r,mat,x,y,z,sx=1,sy=1,sz=1)=>add(new THREE.OctahedronGeometry(r),mat,x,y,z,sx,sy,sz);
+    if (trait==="shell") {
+      // Low shell, side claws and articulated legs present a true crab silhouette from overhead.
+      orb(.48,accent,0,.30,-.035,1.05,.70,.82);
+      orb(.40,clay,0,.43,-.055,1.13,.83,.91);
+      for(const side of [-1,1]){
+        for(let j=0;j<3;j++)add(new THREE.CapsuleGeometry(.036,.25,2,6),clay,side*(.38+j*.023),.22,.17-j*.19).rotation.z=side*(.91+j*.18);
+        orb(.19,clay,side*.43,.31,.32,1.05,.86,1.12);
+        orb(.115,clay,side*.51,.34,.47,.86,.79,1.29);
+        orb(.076,accent,side*.14,.49,.29);
+        orb(.046,glow,side*.14,.51,.343);
+      }
+      const shellBand=add(new THREE.TorusGeometry(.32,.031,6,20),garnish,0,.63,-.055);
+      shellBand.rotation.x=Math.PI/2;
+      return group;
+    }
+    if (trait==="chill") {
+      crystal(.43,clay,0,.62,0,.88,1.38,.86);
+      crystal(.34,glow,0,.66,.10,.64,1.1,.57);
+      for(const side of [-1,1]){
+        crystal(.16,clay,side*.36,.67,-.08,.72,1.5,.9).rotation.z=side*.32;
+        orb(.048,accent,side*.094,.68,.33);
+      }
+      const halo=add(new THREE.TorusGeometry(.41,.022,6,21),garnish,0,.46,0);halo.rotation.x=Math.PI/2.3;
+      return group;
+    }
+    if (trait==="moon") {
+      for(const side of [-1,1]){
+        orb(.25,clay,side*.225,.45,-side*.08,.88,1.24,.79);
+        orb(.12,accent,side*.225,.54,.14,1,.74,.51);
+        orb(.047,glow,side*.225,.55,.218);
+        const arc=add(new THREE.TorusGeometry(.20,.045,7,20,Math.PI*1.32),glow,side*.25,.74,-side*.10);
+        arc.rotation.z=side*.35+.64;
+      }
+      return group;
+    }
     if (isMedic) {
       add(new THREE.CylinderGeometry(0.25,0.42,0.54,12),clay,0,0.41,0);
       add(new THREE.SphereGeometry(0.29,16,12),clay,0,0.89,0);
@@ -2030,6 +2149,52 @@ var DioramaRenderer = class {
       add(new THREE.ConeGeometry(0.12,0.48,4),garnish,0.43,0.58,0.17).rotation.z=-0.63;
       add(new THREE.TorusGeometry(0.31,0.035,8,20),garnish,0,0.38,0).rotation.x=Math.PI/2;
     }
+    if (signature) {
+      if (trait==="breach") {
+        for(const side of [-1,1]) {
+          add(new THREE.ConeGeometry(.111,.41,6),garnish,side*.24,1.03,-.04).rotation.z=-side*.43;
+          add(new THREE.BoxGeometry(.245,.22,.25),clay,side*.36,.63,.02).rotation.z=side*.22;
+        }
+      } else if (trait==="leap") {
+        for(const side of [-1,1]) {
+          crystal(.21,clay,side*.28,.58,-.20,.58,.56,1.33).rotation.y=side*.51;
+          add(new THREE.ConeGeometry(.10,.55,6),garnish,side*.22,.24,-.24).rotation.x=-1.11;
+        }
+      } else if (trait==="forge") {
+        add(new THREE.CylinderGeometry(.28,.23,.48,10),accent,0,.58,-.38);
+        add(new THREE.TorusGeometry(.234,.056,8,14),garnish,0,.83,-.38).rotation.x=Math.PI/2;
+        crystal(.25,glow,0,.95,-.37,.79,1.18,.85);
+      } else if (trait==="stitch") {
+        for(const side of [-1,1]){
+          add(new THREE.CylinderGeometry(.15,.19,.36,8),garnish,side*.23,.42,-.31);
+          add(new THREE.TorusGeometry(.143,.026,6,13),clay,side*.23,.48,-.31).rotation.x=Math.PI/2;
+        }
+      } else if (trait==="reflect") {
+        for(const [x,y,r] of [[-.31,.65,.28],[.31,.65,.28],[0,1.17,.36]]) {
+          crystal(r,clay,x,y,-.16,.81,1.38,.91).rotation.z=x*.9;
+        }
+      } else if (trait==="surge") {
+        for(const side of [-1,1]) {
+          add(new THREE.ConeGeometry(.14,.68,4),glow,side*.25,.66,-.30).rotation.x=-1.06;
+          crystal(.15,garnish,side*.36,.50,.10,.55,.71,1.55).rotation.z=side*.45;
+        }
+      } else if (trait==="formation") {
+        add(new THREE.CylinderGeometry(.36,.36,.095,7),clay,.29,.62,.40).rotation.x=Math.PI/2;
+        add(new THREE.CylinderGeometry(.25,.25,.098,7),garnish,.29,.62,.45).rotation.x=Math.PI/2;
+        crystal(.14,clay,.29,.62,.51,.89,1.17,.60);
+      } else if (trait==="ward") {
+        const halo=add(new THREE.TorusGeometry(.31,.041,8,19),garnish,0,1.19,-.03);
+        halo.rotation.x=Math.PI/2.1;
+        for(const side of [-1,1]) crystal(.15,glow,side*.30,.79,-.16,.80,1.23,.85);
+      }
+      const crest = new THREE.Mesh(
+        signature.habit==="reflect" ? new THREE.OctahedronGeometry(.23) :
+        signature.habit==="shell" || signature.habit==="formation" ? new THREE.CylinderGeometry(.24,.31,.11,7) :
+        signature.habit==="ward" || signature.habit==="stitch" ? new THREE.TorusGeometry(.19,.049,8,16) : new THREE.ConeGeometry(.18,.34,5),
+        glow);
+      crest.position.set(.05,1.07,.025);crest.rotation.x=signature.habit==="shell" ? Math.PI*.5 : 0;
+      crest.castShadow=true;group.add(crest);
+    }
     return group;
   }
   createEnemyVisual(e) {
@@ -2045,7 +2210,9 @@ var DioramaRenderer = class {
     };
     const tpl = this.gltfTemplates.get(modelMap[e.kind]);
     let body;
-    if (["raider","scout","medic"].includes(e.kind)) {
+    if (e.trait) {
+      body = this.createExpansionEnemy(SPECIALISTS[e.kind].mesh, SPECIALISTS[e.kind]);
+    } else if (["raider","scout","medic"].includes(e.kind)) {
       body = this.createExpansionEnemy(e.kind);
     } else if (tpl) {
       body = tpl.clone(true);
@@ -2060,6 +2227,7 @@ var DioramaRenderer = class {
     }
     g.add(body);
     g.userData.body = body;
+    g.userData.ownsBody = !tpl || !!e.trait;
     const barW = e.kind === "boss" ? 1.7 : 0.95;
     const barBg = new THREE.Mesh(
       new THREE.PlaneGeometry(barW + 0.08, 0.16),
@@ -2080,7 +2248,7 @@ var DioramaRenderer = class {
     g.userData.hpFill = hpFill;
     g.userData.hpMat = hpMat;
     g.userData.barW = barW;
-    if (e.kind === "boss" || e.kind === "scout" || e.kind === "medic") {
+    if (e.kind === "boss" || e.kind === "scout" || e.kind === "medic" || ["leap","shell","surge","stitch","ward"].includes(e.trait)) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(e.kind === "boss" ? 0.95 : 0.55, e.kind === "boss" ? 1.32 : 0.78, 28),
         new THREE.MeshBasicMaterial({ color: 16765514, side: THREE.DoubleSide, transparent: true, opacity: 0 })
@@ -2191,9 +2359,10 @@ var DioramaRenderer = class {
     g.rotation.y = -rotation * (Math.PI / 2);
     return g;
   }
-  syncExpansionRails(stageIndex) {
-    if (this.expansionRailStage === stageIndex) return;
-    this.expansionRailStage = stageIndex;
+  syncExpansionRails(chapterIndex, stageIndex) {
+    const railKey=chapterIndex*10+stageIndex;
+    if (this.expansionRailStage === railKey) return;
+    this.expansionRailStage = railKey;
     if (this.expansionRailGroup) {
       this.expansionRailGroup.traverse(node => {
         if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); }
@@ -2201,9 +2370,9 @@ var DioramaRenderer = class {
       this.boardGroup.remove(this.expansionRailGroup);
     }
     const g = new THREE.Group();
-    for (const [ax,az,bx,bz] of EXPANSION_RAILS[stageIndex] || []) {
+    for (const [ax,az,bx,bz] of campaignRails(chapterIndex,stageIndex)) {
       const len = Math.hypot(bx-ax,bz-az);
-      const color = [0xe993fe,0x8acaff,0x91edbb,0xffc281][stageIndex - 8];
+      const color = [0xe993fe,0x8acaff,0x91edbb,0xffc281][(stageIndex+chapterIndex)%4];
       const stand=new THREE.Mesh(new THREE.BoxGeometry(len,0.30,0.23),new THREE.MeshStandardMaterial({color:0x43475d,roughness:0.51,metalness:0.2}));
       stand.position.set((ax+bx)/2,0.15,(az+bz)/2);
       stand.rotation.y = -Math.atan2(bz-az,bx-ax);
@@ -2220,7 +2389,8 @@ var DioramaRenderer = class {
     this.boardGroup.add(g);
   }
   syncAndRender(sim, dt, aimPoints) {
-    this.syncExpansionRails(sim.stageIndex);
+    this.chapterScenery.setChapter(sim.chapterIndex);
+    this.syncExpansionRails(sim.chapterIndex, sim.stageIndex);
     for (const mp of this.mistPlanes) {
       mp.position.x = mp.userData.baseX + Math.sin(sim.time * mp.userData.speed + mp.userData.phase) * 1.4;
     }
@@ -2339,7 +2509,7 @@ var DioramaRenderer = class {
         this.enemyMeshes.set(e.id, g);
       }
       const hop = e.kind === "slime" || e.kind === "mini_slime" || e.kind === "split_slime" ? Math.abs(Math.sin(e.animPhase)) * 0.24 : Math.abs(Math.sin(e.animPhase)) * 0.08;
-      g.position.set(e.x, hop, e.z);
+      g.position.set(e.x, hop + (e.trait==="leap" && e.surgeTimer>0 ? Math.sin(e.surgeTimer/.52 * Math.PI)*0.88 : 0), e.z);
       g.rotation.z = Math.sin(e.animPhase) * (e.kind === "golem" ? 0.09 : 0.06);
       const body = g.userData.body;
       if (e.hitFlash > 0.05) {
@@ -2360,8 +2530,12 @@ var DioramaRenderer = class {
       const ring = g.userData.telegraphRing;
       if (ring) {
         const mat = ring.material;
-        if (e.kind === "medic") {
-          mat.color.setHex(0x8effb0);
+        if (e.trait === "shell") {
+          mat.color.setHex(0x77def8);
+          mat.opacity = e.surgeTimer > 0 ? .85 : 0;
+          ring.scale.setScalar(1.02);
+        } else if (e.kind === "medic" || e.trait === "stitch" || e.trait === "ward") {
+          mat.color.setHex(e.trait === "ward" ? 0x96d9ff : 0x8effb0);
           mat.opacity = e.surgeTimer > 0 ? e.surgeTimer * 1.4 : 0;
           ring.scale.setScalar(1 + (0.5 - e.surgeTimer)*2.8);
         } else if (e.surgeTimer > 0) {
@@ -2372,7 +2546,7 @@ var DioramaRenderer = class {
           mat.color.setHex(16765514);
           mat.opacity = 0.45 + 0.45 * Math.sin(sim.time * 18);
           ring.scale.setScalar(1 + 0.15 * Math.sin(sim.time * 18));
-        } else if (e.armor === 0) {
+        } else if (e.kind === "boss" && e.armor === 0) {
           mat.color.setHex(16769382);
           mat.opacity = 0.35;
           ring.scale.setScalar(1);
@@ -2384,6 +2558,18 @@ var DioramaRenderer = class {
     for (const [id, g] of this.enemyMeshes) {
       if (!activeIds.has(id)) {
         this.boardGroup.remove(g);
+        const geos = new Set(), mats = new Set();
+        const body = g.userData.body;
+        for (const child of g.children) {
+          if (child === body && !g.userData.ownsBody) continue; // shared GLB geometry/materials
+          child.traverse((node) => {
+            if (!node.isMesh) return;
+            if (node.geometry) geos.add(node.geometry);
+            for (const mat of Array.isArray(node.material) ? node.material : [node.material]) if (mat) mats.add(mat);
+          });
+        }
+        for (const geometry of geos) geometry.dispose();
+        for (const material of mats) material.dispose();
         this.enemyMeshes.delete(id);
       }
     }
@@ -2523,6 +2709,7 @@ var DioramaRenderer = class {
   }
   dispose() {
     window.removeEventListener("resize", this.resizeHandler);
+    this.chapterScenery.dispose();
     this.renderer.dispose();
   }
 };
@@ -2604,6 +2791,7 @@ var UiController = class {
           <button id="btn-relaunch" class="clay-btn icon-btn" type="button" title="Recall">\u21BA</button>
           <button id="btn-mute" class="clay-btn icon-btn" type="button" title="Mute">\u{1F50A}</button>
           <button id="btn-lang" class="clay-btn icon-btn" type="button" title="Language">\u7E41</button>
+          <button id="btn-chapter-map" class="clay-btn icon-btn" type="button" title="Campaign">☰</button>
           <button id="btn-restart" class="clay-btn icon-btn warn-btn" type="button" title="Restart">\u27F3</button>
         </div>
       </div>
@@ -2626,6 +2814,11 @@ var UiController = class {
         <div class="title-plaque">
           <div class="title-badge" id="title-sub">\u9727\u8C37\u524D\u54E8</div>
           <h1 class="title-main" id="title-main">\u5F48\u73E0\u5B88\u57CE</h1>
+          <div class="campaign-select-wrap">
+            <label for="chapter-select" id="campaign-label" class="campaign-label"></label>
+            <select id="chapter-select" class="campaign-select clay-btn"></select>
+            <p id="campaign-guide" class="campaign-guide"></p>
+          </div>
           <div class="title-actions">
             <button id="btn-start" class="clay-btn primary-btn big-btn" type="button">\u958B\u59CB\u5B88\u57CE</button>
             <button id="btn-title-lang" class="clay-btn secondary-btn" type="button">EN</button>
@@ -2666,7 +2859,11 @@ var UiController = class {
           <h2 id="end-title"></h2>
           <p id="end-sub"></p>
           <div id="end-stats" class="end-stats"></div>
-          <button id="btn-play-again" class="clay-btn primary-btn big-btn" type="button"></button>
+          <div class="end-actions">
+            <button id="btn-next-chapter" class="clay-btn primary-btn big-btn hidden" type="button"></button>
+            <button id="btn-play-again" class="clay-btn secondary-btn" type="button"></button>
+            <button id="btn-end-map" class="clay-btn secondary-btn" type="button"></button>
+          </div>
         </div>
       </div>
     `;
@@ -2716,6 +2913,16 @@ var UiController = class {
     return el;
   }
   bindEvents() {
+    this.chapterSelect = this.q("#chapter-select");
+    this.chapterLabel = this.q("#campaign-label");
+    this.chapterGuide = this.q("#campaign-guide");
+    this.mapBtn = this.q("#btn-chapter-map");
+    this.nextChapterBtn = this.q("#btn-next-chapter");
+    this.endMapBtn = this.q("#btn-end-map");
+    this.chapterSelect.addEventListener("change", () => this.handlers.onSelectChapter(Number(this.chapterSelect.value)));
+    this.mapBtn.addEventListener("click", () => this.handlers.onCampaign());
+    this.endMapBtn.addEventListener("click", () => this.handlers.onCampaign());
+    this.nextChapterBtn.addEventListener("click", () => this.handlers.onNextChapter());
     this.startBtn.addEventListener("click", () => this.handlers.onStart());
     this.titleLangBtn.addEventListener("click", () => this.handlers.onToggleLang());
     this.muteBtn.addEventListener("click", () => this.handlers.onToggleMute());
@@ -2742,8 +2949,27 @@ var UiController = class {
     this.placingBar.classList.toggle("hidden", scr !== "placing");
     this.endOverlay.classList.toggle("hidden", scr !== "victory" && scr !== "gameover");
     this.titleMainEl.textContent = t.title;
-    this.titleSubEl.textContent = t.subtitle;
+    const zh = lang === "zh";
+    const totalStages = sim.chapter.stages.length;
+    this.titleSubEl.textContent = zh ? "11 大關・99 波" : "11 worlds · 99 waves";
+    if(scr === "title") {
+      const sig = lang + "_" + [...sim.completedChapters].sort((a,b)=>a-b).join(",");
+      if(this.chapterSig !== sig) {
+        this.chapterSig = sig;
+        this.chapterSelect.replaceChildren(...CHAPTERS.map((chapter, i) => {
+          const option = document.createElement("option");
+          option.value = String(i);
+          option.textContent = String(i+1).padStart(2,"0") + " · " + (zh ? chapter.nameZh : chapter.nameEn) + (sim.completedChapters.has(i) ? "  ★" : "");
+          return option;
+        }));
+      }
+      this.chapterSelect.value = String(sim.chapterIndex);
+      this.chapterLabel.textContent = zh ? "選擇關卡" : "Choose level";
+      this.chapterGuide.textContent = sim.chapter[zh ? "cueZh" : "cueEn"];
+    }
     this.startBtn.textContent = t.play;
+    this.mapBtn.title = zh ? "選擇關卡" : "Choose level";
+    this.mapBtn.setAttribute("aria-label",this.mapBtn.title);
     this.titleLangBtn.textContent = lang === "zh" ? "EN" : "\u7E41\u4E2D";
     this.muteBtn.textContent = muted ? "\u{1F507}" : "\u{1F50A}";
     this.langBtn.textContent = lang === "zh" ? "EN" : "\u7E41";
@@ -2754,8 +2980,8 @@ var UiController = class {
       heartsHtml += `<span class="heart ${i < sim.lives ? "full" : "empty"}">\u2665</span>`;
     }
     this.heartsEl.innerHTML = heartsHtml;
-    const totalStages = CHAPTERS[0].stages.length;
-    this.stageLabelEl.textContent = `${sim.stageIndex + 1}/${totalStages}`;
+    this.stageLabelEl.textContent = `${sim.chapterIndex+1} · ${sim.stageIndex + 1}/${totalStages}`;
+    this.stageLabelEl.title = sim.chapter[zh ? "nameZh" : "nameEn"];
     let dotsHtml = "";
     for (let i = 0; i < totalStages; i++) {
       const cls = i < sim.stageIndex ? "done" : i === sim.stageIndex ? "now" : "todo";
@@ -2797,7 +3023,7 @@ var UiController = class {
     this.aimCueEl.textContent = isCoarse ? t.aimCueMobile : t.aimCue;
     this.aimCueEl.classList.toggle("dim", availM === 0);
     if (scr === "playing" && sim.stageBannerTimer > 0) {
-      const st = CHAPTERS[0].stages[sim.stageIndex];
+      const st = sim.chapter.stages[sim.stageIndex];
       this.stageToastEl.classList.remove("hidden");
       this.stageToastEl.innerHTML = `<strong>${lang === "zh" ? st.nameZh : st.nameEn}</strong> \xB7 ${lang === "zh" ? st.cueZh : st.cueEn}`;
     } else {
@@ -2845,8 +3071,11 @@ var UiController = class {
     }
     if (scr === "victory" || scr === "gameover") {
       const won = scr === "victory";
-      this.endTitleEl.textContent = won ? t.victoryTitle : t.defeatTitle;
-      this.endSubEl.textContent = won ? t.victorySub : t.defeatSub;
+      this.endTitleEl.textContent = won ? (zh ? sim.chapter.nameZh+"守住咗！" : sim.chapter.nameEn+" Defended!") : t.defeatTitle;
+      this.endSubEl.textContent = won ? (zh ? "成功守住全部 "+totalStages+" 波" : "All "+totalStages+" waves cleared") : t.defeatSub;
+      this.nextChapterBtn.textContent = zh ? "下一關 →" : "Next Level →";
+      this.nextChapterBtn.classList.toggle("hidden", !won || sim.chapterIndex >= CHAPTERS.length-1);
+      this.endMapBtn.textContent = zh ? "選擇關卡" : "Level Select";
       this.endStatsEl.textContent = `${t.stageLabel} ${sim.stageIndex + 1}/${totalStages} \xB7 \u2665 ${sim.lives}/${sim.maxLives} \xB7 \u2605 ${sim.score}`;
       this.playAgainBtn.textContent = t.playAgain;
     }
@@ -2871,7 +3100,8 @@ async function bootstrap() {
     },
     onHudDirty: () => {
       hudDirty = true;
-    }
+    },
+    onChapterCleared: () => saveSetting("campaign-v1",JSON.stringify({done:[...sim.completedChapters],best:sim.chapterBest}))
   });
   void loadSetting("lang").then((v) => {
     if (v === "en" || v === "zh") {
@@ -2885,6 +3115,15 @@ async function bootstrap() {
       hudDirty = true;
     }
   });
+  void loadSetting("campaign-v1").then(raw => {
+    if (!raw) return;
+    try {
+      const p=JSON.parse(raw);
+      for(const i of Array.isArray(p.done)?p.done:[]) if(Number.isInteger(i)&&CHAPTERS[i]) sim.completedChapters.add(i);
+      for (const [i,score] of Object.entries(p.best||{})) if(CHAPTERS[i]&&Number.isFinite(score)) sim.chapterBest[i]=Math.max(sim.chapterBest[i]||0,score);
+      hudDirty=true;
+    } catch { /* tolerate old or malformed storage */ }
+  });
   sim.loadStage(0);
   let aimPointerId = null;
   let aimDirX = 0;
@@ -2892,6 +3131,9 @@ async function bootstrap() {
   let aimPower = 0.78;
   let keyAimAngle = 0;
   const ui = new UiController(uiRoot, {
+    onSelectChapter: index => { if(sim.screen==="title") sim.selectChapter(index); },
+    onCampaign: () => sim.openCampaign(),
+    onNextChapter: () => { if(sim.screen==="victory") sim.startNewChapter(sim.chapterIndex+1); },
     onStart: () => {
       audio.unlock();
       audio.play("ui", 0.5);
@@ -3019,7 +3261,7 @@ async function bootstrap() {
   window.addEventListener("keydown", (e) => {
     audio.unlock();
     keysHeld.add(e.code);
-    if (sim.screen === "title" && (e.code === "Space" || e.code === "Enter")) {
+    if (sim.screen === "title" && (e.code === "Space" || e.code === "Enter") && !e.target?.closest?.("select, button, input")) {
       e.preventDefault();
       sim.startNewChapter();
       return;
@@ -3071,7 +3313,11 @@ async function bootstrap() {
       score: sim.score,
       lives: sim.lives,
       stage: sim.stageIndex + 1,
-      totalStages: CHAPTERS[0].stages.length,
+      totalStages: sim.chapter.stages.length,
+      chapter: sim.chapterIndex+1,
+      chapterId:sim.chapter.id,
+      chapters:CHAPTERS.length,
+      completedChapters:[...sim.completedChapters],
       enemiesRemaining: sim.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0),
       placedDevices: sim.devices.length,
       marbleInCradle: sim.canLaunch(),
@@ -3111,8 +3357,8 @@ async function bootstrap() {
     resume() {
       sim.paused = false;
     },
-    startGame() {
-      sim.startNewChapter();
+    startGame(chapterIndex = sim.chapterIndex) {
+      sim.startNewChapter(chapterIndex);
       handle.state = buildState();
       ui.sync(sim, audio.isMuted());
     },
@@ -3148,6 +3394,9 @@ async function bootstrap() {
       sim.lang = lang;
       handle.state = buildState();
       ui.sync(sim, audio.isMuted());
+    },
+    getChapters() {
+      return CHAPTERS.map(c=>({id:c.id,nameZh:c.nameZh,nameEn:c.nameEn,waveCount:c.stages.length}));
     },
     getEnemies() {
       return sim.enemies.filter((e) => e.alive).map((e) => ({ id: e.id, kind: e.kind, x: +e.x.toFixed(2), z: +e.z.toFixed(2), hp: e.hp, armor: e.armor }));
