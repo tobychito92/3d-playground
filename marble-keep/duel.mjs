@@ -1,4 +1,5 @@
-import {PinballSim,DioramaRenderer,BOARD} from "./game.mjs?v=warfront1";
+import {PinballSim,DioramaRenderer,BOARD} from "./game.mjs?v=dual3d1";
+import {Mesh, RingGeometry, MeshBasicMaterial, DoubleSide} from "three";
 
 const UNITS=[
  {kind:"scout",cost:5,unlock:0,icon:"➤",color:"#f28d69",zh:"斥候",en:"Scout",hintZh:"突然衝刺",hintEn:"Bursts forward"},
@@ -111,16 +112,18 @@ export function createDuel({mode="cpu",seed=1709,onSpark=()=>{},onSound=()=>{},o
 }
 
 const I18N={
- zh:{title:"雙城對決",campaign:"‹ 戰役",cpu:"對戰電腦",local:"同機雙人",start:"開始對決",restart:"重開一局",intro:"同時守城同派兵。先攻破對方 5 顆心珠即勝。",p0:"琥珀堡",p1:"青玉堡",computer:"電腦 · 青玉堡",lane:"派兵路線",fire:"● 發射",role0:"拖曳瞄準／放手發射",role1:"戰術地圖 · 拖曳瞄準",roleCPU:"對手戰場 · 即時",hint0:"Q / E 瞄準 · 空白發射 · A / D 揀線 · 1–4 派兵",hint1:"← / → 瞄準 · Enter 發射 · J / L 揀線 · 7–0 派兵",hintCPU:"電腦會守城同派兵；雙方都會遇到中立攻勢。",wait:"揀模式，撳「開始對決」。",round:"守城！有補給就可以派兵。",phase:["前哨","增兵","決戰"],rift:"中立攻勢向兩邊推進！",queued:"已派出",toLane:"號路線",breach:"被攻破",win:"勝出",draw:"同時失守 · 平手",again:"再打一局",mute:"音效",fallback:"3D 暫不可用，已切到戰術視角。"},
- en:{title:"Castle Duel",campaign:"‹ Campaign",cpu:"Vs CPU",local:"Local 2P",start:"Start duel",restart:"Restart match",intro:"Defend and dispatch together. First to break all 5 enemy hearts wins.",p0:"Amber Keep",p1:"Jade Keep",computer:"CPU · Jade Keep",lane:"Send lane",fire:"● Fire",role0:"Drag to aim • release to fire",role1:"Tactical board • drag to aim",roleCPU:"Opponent board • live",hint0:"Q/E aim · Space fire · A/D lane · 1–4 send",hint1:"←/→ aim · Enter fire · J/L lane · 7–0 send",hintCPU:"The CPU defends and dispatches. Neutral attacks hit both keeps.",wait:"Choose a mode and start the duel.",round:"Defend the keep. Spend supply to dispatch.",phase:["Outpost","Mobilize","Siege"],rift:"Neutral reinforcements hit both keeps!",queued:"Sent",toLane:"lane",breach:"breached",win:"wins",draw:"Double breach · Draw",again:"Rematch",mute:"Sound",fallback:"3D unavailable; using the tactical view."}
+ zh:{title:"雙城對決",campaign:"‹ 戰役",cpu:"對戰電腦",local:"同機雙人",start:"開始對決",restart:"重開一局",intro:"同時守城同派兵。先攻破對方 5 顆心珠即勝。",p0:"琥珀堡",p1:"青玉堡",computer:"電腦 · 青玉堡",lane:"派兵路線",fire:"● 發射",role0:"拖曳瞄準／放手發射",role1:"拖曳瞄準／放手發射",roleCPU:"對手戰場 · 即時 3D",hint0:"Q / E 瞄準 · 空白發射 · A / D 揀線 · 1–4 派兵",hint1:"← / → 瞄準 · Enter 發射 · J / L 揀線 · 7–0 派兵",hintCPU:"電腦會守城同派兵；雙方都會遇到中立攻勢。",wait:"揀模式，撳「開始對決」。",round:"守城！有補給就可以派兵。",phase:["前哨","增兵","決戰"],rift:"中立攻勢向兩邊推進！",queued:"已派出",toLane:"號路線",breach:"被攻破",win:"勝出",draw:"同時失守 · 平手",again:"再打一局",mute:"音效",fallback:"兩邊 3D 畫面未能啟動。請重新載入，或試用支援 WebGL 嘅瀏覽器。"},
+ en:{title:"Castle Duel",campaign:"‹ Campaign",cpu:"Vs CPU",local:"Local 2P",start:"Start duel",restart:"Restart match",intro:"Defend and dispatch together. First to break all 5 enemy hearts wins.",p0:"Amber Keep",p1:"Jade Keep",computer:"CPU · Jade Keep",lane:"Send lane",fire:"● Fire",role0:"Drag to aim • release to fire",role1:"Drag to aim • release to fire",roleCPU:"Opponent board • live 3D",hint0:"Q/E aim · Space fire · A/D lane · 1–4 send",hint1:"←/→ aim · Enter fire · J/L lane · 7–0 send",hintCPU:"The CPU defends and dispatches. Neutral attacks hit both keeps.",wait:"Choose a mode and start the duel.",round:"Defend the keep. Spend supply to dispatch.",phase:["Outpost","Mobilize","Siege"],rift:"Neutral reinforcements hit both keeps!",queued:"Sent",toLane:"lane",breach:"breached",win:"wins",draw:"Double breach · Draw",again:"Rematch",mute:"Sound",fallback:"Both 3D boards are required. Reload or try a WebGL-capable browser."}
 };
 const $=id=>document.getElementById(id);
 function saved(key){try{return localStorage.getItem(key)}catch{return null}}
 function save(key,v){try{localStorage.setItem(key,v)}catch{}}
 const langParam=new URLSearchParams(location.search).get("lang");
 let lang=langParam==="en"||langParam==="zh"?langParam:(saved("marblekeep_lang")==="en"?"en":"zh");
-let mode="cpu", renderer=null, match=null, ready=false, visible=true, soundOn=saved("marblekeep_muted")!=="1",audio=null, lastMessage=null, lastHud=0, lastSig=["",""];
-const canvases=[$("duel-board"),$("duel-tactical")];
+const renderers = [null,null], warningRings = [[],[]];
+let graphicsReady=false, graphicsFailed=false;
+let mode="cpu", match=null, ready=false, visible=true, soundOn=saved("marblekeep_muted")!=="1",audio=null, lastMessage=null, lastHud=0, lastSig=["",""];
+const canvases=[$("duel-board"),$("duel-board-1")];
 const positions=[{angle:0,power:.9},{angle:0,power:.9}];
 const originalWidth=canvas=>canvas.getBoundingClientRect();
 const staffSounds={launch:[440,.08,"sine"],hit:[260,.08,"triangle"],shield:[510,.06,"triangle"],kill:[620,.08,"sine"],gate_hit:[106,.18,"triangle"]};
@@ -168,8 +171,8 @@ function showResult(){
 function clock(sec){const t=Math.floor(sec);return Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
 function makeMatch(live=false){
  ready=live;
- match=createDuel({mode,seed:1709,onSound:sound,onSpark:(side,ev)=>{if(side===0&&renderer)renderer.spawnSparks(ev)},onEvent:event});
- if(renderer?.particles?.length){for(const p of renderer.particles){renderer.boardGroup.remove(p.mesh);p.mesh.geometry?.dispose();p.mesh.material?.dispose();}renderer.particles=[];}
+ match=createDuel({mode,seed:1709,onSound:sound,onSpark:(side,ev)=>{renderers[side]?.spawnSparks(ev)},onEvent:event});
+ for(const renderer of renderers){if(renderer?.particles.length){for(const p of renderer.particles){renderer.boardGroup.remove(p.mesh);p.mesh.geometry?.dispose();p.mesh.material?.dispose();}renderer.particles=[];}}
  // Board ID ranges persist across restarts so removed meshes cannot retain old model identities.
  let n=(makeMatch.count=(makeMatch.count||0)+1)*10000;
  for(const side of match.sides){side.sim.nextEnemyId=n;side.sim.nextMarbleId=n;}
@@ -187,7 +190,7 @@ function renderLabels(){
  const d=dic();
  document.documentElement.lang=lang==="zh"?"zh-Hant":"en";
  document.body.classList.toggle("cpu-mode",mode==="cpu");
- for(const [id,v] of Object.entries({title:d.title,campaign:d.campaign,cpu:d.cpu,local:d.local,start:running()?d.restart:d.start,intro:d.intro,fort0:d.p0,fort1:sideName(1),role0:renderer?d.role0:d.fallback,role1:mode==="cpu"?d.roleCPU:d.role1,laneLabel0:d.lane,laneLabel1:d.lane,fire0:d.fire,fire1:d.fire,hint0:d.hint0,hint1:mode==="cpu"?d.hintCPU:d.hint1,lang:lang==="zh"?"EN":"繁中",replay:d.again,backEnd:d.campaign,mute:soundOn?"🔊":"🔇"})) $(id).textContent=v;
+ for(const [id,v] of Object.entries({title:d.title,campaign:d.campaign,cpu:d.cpu,local:d.local,start:running()?d.restart:d.start,intro:d.intro,fort0:d.p0,fort1:sideName(1),role0:d.role0,role1:mode==="cpu"?d.roleCPU:d.role1,laneLabel0:d.lane,laneLabel1:d.lane,fire0:d.fire,fire1:d.fire,hint0:d.hint0,hint1:mode==="cpu"?d.hintCPU:d.hint1,lang:lang==="zh"?"EN":"繁中",replay:d.again,backEnd:d.campaign,mute:soundOn?"🔊":"🔇"})) $(id).textContent=v;
  const modeBar=$("cpu").parentElement;
  modeBar.setAttribute("aria-label",lang==="zh"?"對決模式":"Duel mode");
  $("mute").setAttribute("aria-label",d.mute);
@@ -257,7 +260,7 @@ function deploy(i,u){
 }
 function aim(i,e){
  const p=positions[i],b=originalWidth(canvases[i]);
- const pt=(i===0&&renderer)?renderer.screenToBoard(e.clientX,e.clientY):null;
+ const pt=renderers[i]?.screenToBoard(e.clientX,e.clientY);
  const tx=pt?pt.x:clamp(((e.clientX-b.left)/b.width-.5)*15,-7,7);
  const tz=pt?pt.z:clamp(-9+((e.clientY-b.top)/b.height-.09)/.84*18,-9,9);
  const dy=BOARD.LAUNCH_Z-tz;
@@ -291,7 +294,7 @@ window.addEventListener("keydown",e=>{
  else if(action==="lane"){match.sides[i].lane=(match.sides[i].lane+v+5)%5;updateHUD()}
  else if(action==="send")deploy(i,v);
 });
-function startMatch(){wakeAudio();makeMatch(true);canvases[0].focus({preventScroll:true})}
+function startMatch(){if(!graphicsReady||graphicsFailed)return;wakeAudio();makeMatch(true);canvases[0].focus({preventScroll:true})}
 $("cpu").addEventListener("click",()=>applyMode("cpu"));
 $("local").addEventListener("click",()=>applyMode("local"));
 $("start").addEventListener("click",startMatch);
@@ -299,103 +302,58 @@ $("replay").addEventListener("click",startMatch);
 $("lang").addEventListener("click",()=>{lang=lang==="zh"?"en":"zh";save("marblekeep_lang",lang);renderLabels();updateHUD();});
 $("mute").addEventListener("click",()=>{soundOn=!soundOn;save("marblekeep_muted",soundOn?"0":"1");wakeAudio();renderLabels()});
 document.addEventListener("visibilitychange",()=>{visible=!document.hidden;previous=0;accum=0;});
-const inkMap={scout:"#f18d68",shield:"#8bd1ff",war_drummer:"#ffc970",golem:"#bf9de8",spearman:"#edf0c1",raider:"#f399a0"};
-function tactical(i, now){
- const canvas=canvases[i], c=canvas.getContext("2d");
- if(!c)return;
- const b=canvas.getBoundingClientRect();
- if(!b.width||!b.height)return;
- const scale=Math.min(1.6,window.devicePixelRatio||1),w=b.width,h=b.height;
- if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)}
- c.setTransform(scale,0,0,scale,0,0);
- const light=i===0?"#e7c282":"#96dbc4", deep=i===0?"#372b24":"#142e32";
- const sky=c.createLinearGradient(0,0,w,h);sky.addColorStop(0,deep);sky.addColorStop(1,"#0c1c1a");c.fillStyle=sky;c.fillRect(0,0,w,h);
- const sx=Math.min(w*.82,h*.77), ox=(w-sx)/2, head=h*.09, floor=h*.84;
- const Y=z=>head+clamp((z+9)/18,0,1)*floor;
- const X=x=>ox+sx*(x/12+.5);
- const p=positions[i], s=match.sides[i], sim=s.sim;
- c.save();
- c.globalAlpha=.33;c.fillStyle=light;
- for(let q=0;q<8;q++){
-  const x=ox+(q*.74%1)*sx;
-  c.beginPath();c.arc(x,head*.36+(q%3)*3,1+(q%3)*.25,0,Math.PI*2);c.fill();
- }
- c.globalAlpha=1;
- c.shadowColor="#080c0b";c.shadowBlur=15;c.shadowOffsetY=6;c.fillStyle="#152e29";
- c.beginPath();c.roundRect(ox,head,sx,floor,11);c.fill();c.shadowBlur=0;c.shadowOffsetY=0;
- c.beginPath();c.roundRect(ox,head,sx,floor,11);c.clip();
- const field=c.createLinearGradient(0,head,0,head+floor);field.addColorStop(0,"#485948");field.addColorStop(1,"#223e35");
- c.fillStyle=field;c.fillRect(ox,head,sx,floor);
- for(let row=0;row<15;row++)for(let col=-1;col<8;col++){
-  const tw=sx/7.4,th=floor/15,x=ox+tw*(col+(row%2)*.37), y=head+row*th;
-  c.fillStyle=row%3===col%3?"#435948":"#2d483a";
-  c.fillRect(x+1,y+1,tw-2,th-2);
- }
- c.strokeStyle="#a5c6ad55";c.lineWidth=1;c.setLineDash([4,6]);
- for(let n=0;n<5;n++){c.beginPath();c.moveTo(X(-4+2*n),head);c.lineTo(X(-4+2*n),Y(6.5));c.stroke();}
- c.setLineDash([]);
- for(const o of s.pending){
-  const x=X(-4+2*o.lane),y=Y(-7.9), r=6+3*Math.sin(now*7);
-  c.strokeStyle=inkMap[UNITS[o.unit].kind];c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke();
- }
- c.fillStyle=light;c.fillRect(ox,Y(BOARD.GATE_Z),sx,3);
- c.fillStyle="#101c18";c.fillRect(ox,Y(BOARD.GATE_Z)+3,sx,4);
- for(const x of [X(-4.85),X(4.85)]){
-  c.fillStyle="#1b302b";c.fillRect(x-10,Y(6.2)-9,20,17);
-  c.fillStyle=light;c.fillRect(x-12,Y(6.2)-9,24,4);
-  for(const d of [-8,0,8])c.fillRect(x+d-2,Y(6.2)-13,4,5);
- }
- c.strokeStyle="#d7f8dcaa";c.lineWidth=1.7;c.setLineDash([3,6]);c.beginPath();c.moveTo(X(0),Y(BOARD.LAUNCH_Z));
- const played=i===0||mode==="local", angle=played?p.angle:s.angle;
- c.lineTo(X(Math.sin(angle)*6.5),Y(BOARD.LAUNCH_Z-Math.cos(angle)*10));c.stroke();c.setLineDash([]);
- for(const m of sim.marbles){
-  const trail=m.trail??[];c.strokeStyle="#d0ffee80";c.beginPath();
-  for(const [j,t] of trail.entries())j?c.lineTo(X(t.x),Y(t.z)):c.moveTo(X(t.x),Y(t.z));c.stroke();
-  c.fillStyle="#efffdf";c.shadowBlur=9;c.shadowColor="#acffe2";c.beginPath();c.arc(X(m.x),Y(m.z),Math.max(3,sx*.019),0,Math.PI*2);c.fill();c.shadowBlur=0;
- }
- if(sim.canLaunch()){c.fillStyle="#adf3d0";c.beginPath();c.arc(X(0),Y(BOARD.LAUNCH_Z),4,0,Math.PI*2);c.fill();}
- for(const e of sim.enemies){
-  if(!e.alive)continue;
-  const x=X(e.x), y=Y(e.z), r=clamp(sx*e.radius/10.8,4.5,14);
-  c.fillStyle="#131c17bb";c.beginPath();c.ellipse(x,y+r*.40,r*1.08,r*.73,0,0,Math.PI*2);c.fill();
-  c.fillStyle=inkMap[e.kind]||"#e8b875";
-  if(e.kind==="shield"||e.kind==="golem"){
-   c.beginPath();for(let j=0;j<6;j++){const theta=j*Math.PI/3,x2=x+Math.cos(theta)*r,y2=y+Math.sin(theta)*r;j?c.lineTo(x2,y2):c.moveTo(x2,y2)}c.closePath();c.fill();
-  }else {c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
-  c.fillStyle="#0b2825";c.beginPath();c.arc(x-r*.32,y+r*.10,Math.max(1,r*.17),0,Math.PI*2);c.arc(x+r*.32,y+r*.10,Math.max(1,r*.17),0,Math.PI*2);c.fill();
-  if(e.surgeTimer>0||e.rallyTimer>0){
-   c.strokeStyle=e.rallyTimer>0?"#ffdb9b":"#edb676";c.beginPath();c.arc(x,y,r*1.3,0,Math.PI*2);c.stroke();
-  }
-  const hp=clamp(e.hp/e.maxHp,0,1);
-  c.fillStyle="#192322";c.fillRect(x-r,y-r-4,2*r,3);c.fillStyle="#f68871";c.fillRect(x-r,y-r-4,2*r*hp,2);
- }
- c.restore();
- c.strokeStyle=light;c.lineWidth=1.5;c.beginPath();c.roundRect(ox,head,sx,floor,11);c.stroke();
-}
 let previous=0,accum=0;
-try{
- renderer=new DioramaRenderer(canvases[0]);void renderer.loadModels().catch(()=>{});
-}catch{
- // Browser may not expose WebGL. Keep full gameplay in either case.
+function failGraphics(){
+ graphicsReady=false;graphicsFailed=true;ready=false;
+ $("start").disabled=true;$("replay").disabled=true;
+ $("graphics-reload").hidden=false;
  status("fallback");
 }
+$("graphics-reload").addEventListener("click",()=>location.reload());
 makeMatch(false);
-if(!renderer)$("role0").textContent=dic().fallback;
+try{
+ for(const [i,canvas] of canvases.entries()){
+  const r=renderers[i]=new DioramaRenderer(canvas);
+  const shape=new RingGeometry(.45,.57,28);
+  for(let lane=0;lane<5;lane++){
+   const mat=new MeshBasicMaterial({color:0xffdab0,side:DoubleSide,transparent:true,opacity:.9,depthWrite:false});
+   const ring=new Mesh(shape,mat);
+   ring.rotation.x=-Math.PI/2;
+   ring.position.set((lane-2)*2,.09,-7.55);
+   ring.visible=false;
+   r.boardGroup.add(ring);warningRings[i].push(ring);
+  }
+  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();failGraphics();});
+ }
+ Promise.all(renderers.map(r=>r.loadModels())).then(()=>{
+  if(graphicsFailed)return;
+  graphicsReady=true;$("start").disabled=false;
+ }).catch(failGraphics);
+}catch{failGraphics();}
 function frame(time){
  requestAnimationFrame(frame);
  if(!visible){previous=0;return;}
- const dt=previous?Math.min(.05,(time-previous)*.001):0;previous=time;
+ const dt=previous?Math.min(.12,(time-previous)*.001):0;previous=time;
  if(running()){
   accum+=dt;
   while(accum>=STEP){match.tick(STEP);accum-=STEP;}
  }
  if(time-lastHud>80){updateHUD();lastHud=time;}
- if(renderer){
-  const s=match.sides[0].sim,a=positions[0];
-  let pts=running()&&s.canLaunch()?s.computeAimTrajectory(Math.sin(a.angle),-Math.cos(a.angle),a.power):[];
-  renderer.syncAndRender(s,dt,pts);
- }else{tactical(0,time/1000)}
- tactical(1,time/1000);
+ if(!graphicsReady||graphicsFailed)return;
+ for(const [i,r] of renderers.entries()){
+  const side=match.sides[i],s=side.sim,a=i===1&&mode==="cpu"?side:positions[i];
+  const pts=running()&&s.canLaunch()?s.computeAimTrajectory(Math.sin(a.angle),-Math.cos(a.angle),a.power):[];
+  for(const [lane,ring] of warningRings[i].entries()){
+   const order=side.pending.find(o=>o.lane===lane);
+   ring.visible=!!order;
+   if(order){
+    ring.material.color.set(UNITS[order.unit].color);
+    ring.material.opacity=.72+.25*Math.sin(time*.015);
+    ring.scale.setScalar(.91+.17*Math.sin(time*.013));
+   }
+  }
+  r.syncAndRender(s,dt,pts);
+ }
 }
 requestAnimationFrame(frame);
-window.duelState=()=>({mode,ready,elapsed:match.elapsed,phase:match.phase,ended:match.ended,winner:match.winner,sides:match.sides.map(s=>({hearts:s.sim.lives,supply:Math.floor(s.gold),lane:s.lane,queued:s.pending.length,marbles:s.sim.activeMarbleCount,enemies:s.sim.enemies.filter(e=>e.alive).map(e=>({kind:e.kind,lane:e.laneCol,z:Math.round(e.z*100)/100}))}))});
+window.duelState=()=>({mode,ready,graphicsReady,boards:renderers.map(r=>r?"3d":"unavailable"),elapsed:match.elapsed,phase:match.phase,ended:match.ended,winner:match.winner,sides:match.sides.map(s=>({hearts:s.sim.lives,supply:Math.floor(s.gold),lane:s.lane,queued:s.pending.length,marbles:s.sim.activeMarbleCount,enemies:s.sim.enemies.filter(e=>e.alive).map(e=>({kind:e.kind,lane:e.laneCol,z:Math.round(e.z*100)/100}))}))});

@@ -2823,7 +2823,7 @@ var UiController = class {
           </details>
           <div class="title-actions">
             <button id="btn-start" class="clay-btn primary-btn big-btn" type="button">\u958B\u59CB\u5B88\u57CE</button>
-            <a id="btn-duel" class="clay-btn duel-entry" href="./duel.html?lang=zh">⚔ 五心對打</a>
+            <a id="btn-duel" class="clay-btn duel-entry" href="./duel.html?lang=zh&amp;v=dual3d1">⚔ 五心對打</a>
             <button id="btn-title-lang" class="clay-btn secondary-btn" type="button">EN</button>
           </div>
         </div>
@@ -3010,7 +3010,7 @@ var UiController = class {
     const duelLabel = zh ? "⚔ 五心對打" : "⚔ Five-Heart Duel";
     if (this.duelLink.textContent !== duelLabel) {
       this.duelLink.textContent = duelLabel;
-      this.duelLink.href = "./duel.html?lang=" + lang;
+      this.duelLink.href = "./duel.html?lang=" + lang + "&v=dual3d1";
     }
     this.mapBtn.title = zh ? "選擇關卡" : "Choose level";
     this.mapBtn.setAttribute("aria-label",this.mapBtn.title);
