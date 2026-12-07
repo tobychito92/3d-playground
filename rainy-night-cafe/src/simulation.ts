@@ -202,6 +202,7 @@ export class GameSimulation {
 
   private pendingQueue: NightArrivalEntry[] = [];
   private nextArrivalIdx = 0;
+  private introArrivalPaused = false;
   private nextCustomerId = 1;
   private nextOrderNumber = 1;
   private nextPopupId = 1;
@@ -351,6 +352,7 @@ export class GameSimulation {
     this.rushAnnounced = false;
     this.pendingQueue = [];
     this.nextArrivalIdx = 0;
+    this.introArrivalPaused = nightNum === 1;
     this.nightStats = { served: 0, lost: 0, revenue: 0, tips: 0 };
     this.selectedOrderKey = null;
     this.stationChoiceOverride = {};
@@ -707,8 +709,16 @@ export class GameSimulation {
     }
   }
 
+  private releaseIntroArrivals(): void {
+    if (!this.introArrivalPaused) return;
+    this.introArrivalPaused = false;
+    // Leave two seconds before the first takeaway; keep the rest of Night 1 spaced.
+    this.nightElapsed = Math.max(12, this.nightElapsed);
+  }
+
   private updateNightSchedule(dt: number): void {
     const cfg = NIGHT_CONFIGS[this.night - 1];
+    if (this.introArrivalPaused && this.nextArrivalIdx > 0) return;
     this.nightElapsed += dt;
 
     if (!this.clearing) {
@@ -726,6 +736,7 @@ export class GameSimulation {
     }
 
     while (
+      (!this.introArrivalPaused || this.nextArrivalIdx === 0) &&
       this.nextArrivalIdx < cfg.arrivals.length &&
       this.nightElapsed >= cfg.arrivals[this.nextArrivalIdx].time
     ) {
@@ -977,6 +988,7 @@ export class GameSimulation {
           cust.targetPos = { ...ENTRANCE_POS };
           this.nightStats.lost++;
           this.totalLost++;
+          this.releaseIntroArrivals();
           this.audio.playSfx('angry_leave');
           this.addPopupKey('popup.left', '#ff6b6b', table.pos.x, 2.0, table.pos.z);
           this.showMessageKey('toast.tableLeft', 'warn', 2.4, { table: { tableId: table.id } });
@@ -1079,7 +1091,11 @@ export class GameSimulation {
         const arrived = this.moveEntityToward(bill, bill.targetPos, dt, CUSTOMER_WALK_SPEED);
         if (arrived) {
           bill.status = 'waiting_checkout';
-          bill.yaw = Math.PI; // Facing counter (-Z)
+          bill.yaw = Math.PI;
+          if (this.introArrivalPaused) {
+            this.audio.playSfx('bell');
+            this.showMessageKey('toast.tutCheckout', 'cue', 4.8);
+          }
         }
       } else if (bill.status === 'waiting_checkout') {
         const drainRate = this.clearing ? 1.25 : 1.0;
@@ -1090,6 +1106,7 @@ export class GameSimulation {
           bill.targetPos = { ...ENTRANCE_POS };
           this.nightStats.lost++;
           this.totalLost++;
+          this.releaseIntroArrivals();
           this.audio.playSfx('angry_leave');
           this.addPopupKey('popup.walkout', '#ff6b6b', bill.pos.x, 2.0, bill.pos.z);
           this.showMessageKey('toast.checkoutLeft', 'warn', 2.4);
@@ -1637,6 +1654,7 @@ export class GameSimulation {
     oldest.status = 'leaving_happy';
     oldest.targetPos = { ...ENTRANCE_POS };
 
+    this.releaseIntroArrivals();
     this.cash += oldest.totalPay;
     this.totalRevenue += oldest.totalPay;
     this.totalOrders++;

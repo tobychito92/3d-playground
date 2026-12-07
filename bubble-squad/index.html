@@ -595,6 +595,23 @@
       transition: transform 0.08s ease;
     }
 
+    #reticle[data-blaster="1"] .ret-ring { border-radius: 8px; transform: rotate(45deg); border-color: #ffc95b; }
+    #reticle[data-blaster="1"] .ret-dot { background: #ffc95b; }
+    #reticle[data-blaster="2"] .ret-ring { inset: 3px; border-style: dashed; border-color: #be9bff; }
+    #reticle[data-blaster="2"] .ret-dot { background: #be9bff; }
+    .bubble-progress {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(#8ff7ed var(--bubble-progress, 0%), transparent 0);
+      mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+      filter: drop-shadow(0 0 2px #203344);
+    }
+    .bubble-progress.bubble-ready {
+      background: #ffe783;
+      transform: scale(1.18);
+    }
+
     .ret-dot {
       position: absolute;
       left: 50%;
@@ -1202,6 +1219,7 @@
       .milestone-desc { display: none; }
     }
   </style>
+  <script src="../shared/3d-start.js?v=1"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -1210,6 +1228,7 @@
 
     <div id="reticle">
       <div class="ret-ring" id="ret-ring"></div>
+      <div id="bubble-progress" class="bubble-progress" hidden aria-hidden="true"></div>
       <div class="ret-dot"></div>
     </div>
     <div id="hit-marker">✕</div>
@@ -1556,6 +1575,6 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=20261206-ready"></script>
+  <script type="module" src="dist/bundle.js?v=20261207-bubble-intro"></script>
 </body>
 </html>

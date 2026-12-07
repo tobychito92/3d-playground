@@ -536,6 +536,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     /* End Overlay */
@@ -640,12 +641,13 @@
 
     @media(max-width:560px){.title-actions{gap:7px}.title-plaque{padding:16px 17px 20px}.title-main{margin-bottom:12px}}
   </style>
+  <script src="../shared/3d-start.js?v=1"></script>
 </head>
 <body>
   <div id="game-wrap">
     <canvas id="game-canvas"></canvas>
     <div id="ui-root"></div>
   </div>
-  <script type="module" src="./game.mjs?v=dual3d1"></script>
+  <script type="module" src="./game.mjs?v=firstshot1"></script>
 </body>
 </html>

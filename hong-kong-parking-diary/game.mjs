@@ -729,7 +729,12 @@ var DICT = {
   revLockoutMsg: { zh: "\u884C\u99DB\u4E2D\u9396\u5B9A\u5012\u6CE2\uFF0C\u8ACB\u5148\u505C\u8ECA", en: "Reverse lockout \u2014 stop before R" },
   needBrakeShiftMsg: { zh: "\u8ACB\u6E1B\u901F\u4E26\u8F15\u8E29\u715E\u8ECA\u8F49\u6CE2", en: "Slow down & press Brake to shift" },
   contactMsg: { zh: "\u6CE8\u610F\u78B0\u64E6\uFF01", en: "Bump! Watch clearance" },
-  parkAlmostMsg: { zh: "\u56DB\u8F2A\u5165\u4F4D\uFF01\u505C\u8ECA\u4E26\u62C9\u624B\u63A3\uFF0F\u5165P\u6CE2\u5B8C\u6210", en: "In bay! Stop & pull P-Brake or P" },
+  parkAlignLeft: { zh: "車頭向左校正", en: "Nose a little left" },
+  parkAlignRight: { zh: "車頭向右校正", en: "Nose a little right" },
+  parkWrongWay: { zh: "車頭方向掉轉咗", en: "Facing the wrong way" },
+  parkStop: { zh: "煞停架車", en: "Brake to a stop" },
+  parkSecureAuto: { zh: "拉手掣或入 P 波", en: "Handbrake or shift to P" },
+  parkSecureManual: { zh: "拉手掣", en: "Set the handbrake" },
   parkSuccessTitle: { zh: "\u6CCA\u8ECA\u5B8C\u6210\uFF01", en: "Parked Cleanly!" },
   medalGold: { zh: "\u91D1\u724C", en: "GOLD" },
   medalSilver: { zh: "\u9280\u724C", en: "SILVER" },
@@ -1191,6 +1196,19 @@ function satMTV(polyA, polyB) {
   const sign = dir < 0 ? -1 : 1;
   return { x: bestAxis.x * sign * minOverlap, z: bestAxis.z * sign * minOverlap, depth: minOverlap };
 }
+// One ordered set of finish conditions drives both the HUD and win detection.
+function parkingFinishHint(s, headingErrorRad) {
+  if (!s.allCornersIn) return null;
+  if (s.headingErrDeg > 13) {
+    if (s.headingErrDeg >= 90) return "parkWrongWay";
+    return headingErrorRad > 0 ? "parkAlignLeft" : "parkAlignRight";
+  }
+  if (Math.abs(s.speed) >= 0.08) return "parkStop";
+  if (!s.handbrake && !(s.transmission === "auto" && s.gear === "P")) {
+    return s.transmission === "auto" ? "parkSecureAuto" : "parkSecureManual";
+  }
+  return null;
+}
 function normalizeAngle(rad) {
   let a = rad;
   while (a > Math.PI) a -= Math.PI * 2;
@@ -1246,7 +1264,8 @@ var VehiclePhysics = class {
       headingErrDeg: 90,
       centerErrM: 10,
       accuracyPct: 0,
-      parkReady: false
+      parkReady: false,
+      parkingHint: null
     };
   }
   reset(vehicle, challenge, transmission, forgivingClutch) {
@@ -1508,19 +1527,19 @@ var VehiclePhysics = class {
     }
     s.cornersInBay = flags;
     s.allCornersIn = inCount === 4;
-    let errRad = Math.abs(normalizeAngle(s.yaw - bay.yaw));
+    let headingErrorRad = normalizeAngle(bay.yaw - s.yaw);
     if (bay.anyDirection) {
-      const altErr = Math.abs(normalizeAngle(s.yaw - (bay.yaw + Math.PI)));
-      errRad = Math.min(errRad, altErr);
+      const altError = normalizeAngle(bay.yaw + Math.PI - s.yaw);
+      if (Math.abs(altError) < Math.abs(headingErrorRad)) headingErrorRad = altError;
     }
-    s.headingErrDeg = errRad * 180 / Math.PI;
+    s.headingErrDeg = Math.abs(headingErrorRad) * 180 / Math.PI;
     s.centerErrM = Math.hypot(s.x - bay.x, s.z - bay.z);
     const headingScore = Math.max(0, 1 - s.headingErrDeg / 16);
     const centerScore = Math.max(0, 1 - s.centerErrM / 1.2);
     const cornerRatio = inCount / 4;
     s.accuracyPct = Math.round((headingScore * 0.45 + centerScore * 0.35 + cornerRatio * 0.2) * 100);
-    const parkedSecured = s.handbrake || s.transmission === "auto" && s.gear === "P";
-    s.parkReady = s.allCornersIn && s.headingErrDeg <= 13 && Math.abs(s.speed) < 0.08 && parkedSecured;
+    s.parkingHint = parkingFinishHint(s, headingErrorRad);
+    s.parkReady = s.allCornersIn && s.parkingHint === null;
   }
   computeMedal() {
     const s = this.state;
@@ -2335,6 +2354,7 @@ var UIController = class {
   titleOverlay;
   hudLayer;
   statusBanner;
+  displayedStatus = "";
   statusTimer = 0;
   mirrorHits;
   mirrorLabels;
@@ -2441,7 +2461,7 @@ var UIController = class {
         </div>
 
         <!-- Center Status Toast -->
-        <div id="status-banner"></div>
+        <div id="status-banner" role="status"></div>
 
         <!-- Bottom Controls -->
         <div class="controls-bottom">
@@ -2768,9 +2788,15 @@ var UIController = class {
       this.gearBoxEl.appendChild(wrap);
     }
   }
-  showBanner(msg, variant = "info", duration = 2.2) {
+  renderBanner(msg, variant = "info") {
+    const signature = msg ? variant + ":" + msg : "";
+    if (signature === this.displayedStatus) return;
+    this.displayedStatus = signature;
     this.statusBanner.textContent = msg;
-    this.statusBanner.className = `visible${variant === "danger" ? " danger" : variant === "success" ? " success" : ""}`;
+    this.statusBanner.className = msg ? `visible${variant === "danger" ? " danger" : variant === "success" ? " success" : ""}` : "";
+  }
+  showBanner(msg, variant = "info", duration = 2.2) {
+    this.renderBanner(msg, variant);
     this.statusTimer = duration;
   }
   syncStaticText(lang, challenge, vehicle, trans, forgiving, cameraMode, muted, save) {
@@ -2925,12 +2951,10 @@ var UIController = class {
     this.root.querySelector("#wm-next").textContent = t("nextStage", lang);
     this.winModal.classList.remove("hidden");
   }
-  updateFrame(dt, state, vehicle, mirrorRects, enlargedMirror) {
-    if (this.statusTimer > 0) {
-      this.statusTimer -= dt;
-      if (this.statusTimer <= 0) {
-        this.statusBanner.classList.remove("visible");
-      }
+  updateFrame(dt, state, vehicle, mirrorRects, enlargedMirror, parkingHint) {
+    this.statusTimer = Math.max(0, this.statusTimer - dt);
+    if (this.statusTimer === 0) {
+      this.renderBanner(parkingHint ? t(parkingHint, this.lastLang) : "");
     }
     const slots = ["left", "center", "right"];
     for (const s of slots) {
@@ -2989,7 +3013,6 @@ var HKParkingGame = class {
   sunLight = null;
   playerRig = null;
   titleOrbitAngle = 0.55;
-  almostHintCooldown = 0;
   isLoadingStage = false;
   unsubscribeAutoSave = () => {
   };
@@ -3336,13 +3359,6 @@ var HKParkingGame = class {
       this.physics.step(dt, inp);
       this.syncVehicleTransform();
       const s = this.physics.state;
-      if (s.allCornersIn && s.headingErrDeg <= 13 && !s.parkReady) {
-        this.almostHintCooldown -= dt;
-        if (this.almostHintCooldown <= 0) {
-          this.almostHintCooldown = 3.2;
-          this.ui.showBanner(t("parkAlmostMsg", this.save.lang), "success", 2.4);
-        }
-      }
       if (s.parkReady) {
         this.handleWin();
       }
@@ -3394,7 +3410,8 @@ var HKParkingGame = class {
     this.renderer.render(this.scene, this.mainCamera);
     if (this.screen !== "title") {
       this.mirrors.renderOverlay(this.renderer);
-      this.ui.updateFrame(dt, s, this.currentVehicle, this.mirrors.rects, this.mirrors.getEnlargedSlot());
+      this.ui.updateFrame(dt, s, this.currentVehicle, this.mirrors.rects, this.mirrors.getEnlargedSlot(),
+        this.screen === "playing" && !this.isLoadingStage ? s.parkingHint : null);
     }
     this.updateWindowState();
   };
@@ -3415,6 +3432,7 @@ var HKParkingGame = class {
       accuracyPct: s.accuracyPct,
       allCornersIn: s.allCornersIn,
       parkReady: s.parkReady,
+      parkingHint: s.parkingHint,
       cameraMode: this.cameraMode,
       enlargedMirror: this.mirrors.getEnlargedSlot(),
       lang: this.save.lang,

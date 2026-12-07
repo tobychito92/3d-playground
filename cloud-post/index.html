@@ -1086,7 +1086,11 @@
       .boost-track { width: 48px; }
       #hud-toast { top: calc(56px + var(--safe-top)); padding: 5px 14px; font-size: 13px; }
     }
-  </style>
+    #hud-approach { display: block; width: fit-content; margin-top: 4px; padding: 2px 7px; border-radius: 12px; background: #462914; color: #ffdd9d; font-weight: 800; font-size: 12px; line-height: 1.2; }
+  #hud-approach[data-cue="ready"] { background: #174638; color: #c0ffe0; }
+  #hud-approach[hidden] { display: none; }
+</style>
+  <script src="../shared/3d-start.js?v=1"></script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -1191,6 +1195,7 @@
               <span id="hud-timer-text">00:00</span>
             </span>
           </div>
+          <span id="hud-approach" hidden></span>
         </div>
       </div>
 
@@ -1271,6 +1276,6 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js"></script>
+  <script type="module" src="dist/bundle.js?v=20261207-approach"></script>
 </body>
 </html>

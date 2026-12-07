@@ -345,6 +345,7 @@ var PinballSim = class {
   draftChoices = [];
   pendingDeviceKind = null;
   previewTile = null;
+  practice = null;
   paused = false;
   time = 0;
   gateFlash = 0;
@@ -697,6 +698,7 @@ var PinballSim = class {
     return true;
   }
   setScreen(screen) {
+    if (screen !== "placing") this.practice = null;
     if (screen === "draft") {
       const valid = this.draftChoices.filter((kind) => typeof kind === "string" && Object.hasOwn(DEVICE_CATALOG, kind));
       this.draftChoices = Array.from(new Set([...valid, "bumper", "ramp", "wind"])).slice(0, 3);
@@ -773,14 +775,111 @@ var PinballSim = class {
     if (this.screen !== "placing" || !this.pendingDeviceKind) return false;
     const rot = rotation !== void 0 ? (rotation % 4 + 4) % 4 : this.previewTile?.rotation ?? 0;
     this.previewTile = { col, row, rotation: rot };
+    this.practice = null;
     this.cb.onHudDirty();
     return this.isValidPlacement(this.pendingDeviceKind, col, row, rot);
   }
   rotatePreview() {
     if (this.screen !== "placing" || !this.previewTile) return;
     this.previewTile.rotation = (this.previewTile.rotation + 1) % 4;
+    this.practice = null;
     this.cb.onSound("ui", 0.45);
     this.cb.onHudDirty();
+  }
+  canPracticePlacement() {
+    const p = this.previewTile;
+    const kind = this.pendingDeviceKind;
+    return this.screen === "placing" && !!p && !!kind && kind !== "frost" &&
+      !this.devices.some(d => d.kind === kind) &&
+      this.isValidPlacement(kind, p.col, p.row, p.rotation);
+  }
+  testPlacement() {
+    if (!this.canPracticePlacement() || this.practice?.running) return false;
+    const pending = { id: this.nextDeviceId, kind: this.pendingDeviceKind, ...this.previewTile, pulse: 0, slidePhase: 0 };
+    if (pending.kind === "portal") {
+      const exit = this.getPortalExit(pending.col, pending.row, pending.rotation);
+      pending.exitCol = exit.col;
+      pending.exitRow = exit.row;
+    }
+    const target = tileToWorld(pending.col, pending.row);
+    const dir = Math.atan2(target.x - BOARD.LAUNCH_X, BOARD.LAUNCH_Z - target.z);
+    const attempt = (angle, power) => {
+      const sandbox = new PinballSim({ onSound() {}, onSpark() {}, onFloatingCue() {} });
+      sandbox.devices = [...this.devices.map(d => ({ ...d, pulse: 0 })), { ...pending }];
+      sandbox.walls.push(...campaignRails(this.chapterIndex, this.stageIndex + 1)
+        .map(([ax,az,bx,bz]) => ({ax,az,bx,bz,restitution:.94})));
+      sandbox.nextMarbleId = this.nextMarbleId;
+      const speed = BOARD.MIN_LAUNCH_SPEED + power * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED);
+      const m = sandbox.createLaunchedMarble(Math.sin(angle) * speed, -Math.cos(angle) * speed);
+      const device = sandbox.devices.at(-1);
+      const frames = [];
+      let contact = -1;
+      let landing = -1;
+      let landingPoint = null;
+      let airborne = false;
+      const dt = 1 / 60;
+      for (let i = 0; i < 170; i++) {
+        for (const d of sandbox.devices) {
+          d.pulse = Math.max(0, d.pulse - dt * 3);
+          if (d.kind === "paddle") d.slidePhase += dt * 2.15;
+        }
+        sandbox.tickCooldownMap(m.deviceCooldowns, dt);
+        let reason = null;
+        for (let k = 0; k < SUBSTEPS && reason === null; k++) {
+          reason = sandbox.stepMarbleSub(m, dt / SUBSTEPS);
+          if (contact < 0 && device.pulse > 0) contact = i;
+          // Track the true touchdown even if it starts and ends between rendered frames.
+          if (contact >= 0 && m.hopY > 0.1) airborne = true;
+          if (airborne && m.hopY === 0 && landing < 0) {
+            landing = i;
+            landingPoint = { x: m.x, z: m.z };
+          }
+        }
+        frames.push({x:m.x,z:m.z,hopY:m.hopY,prismCharge:m.prismCharge,spinAngle:m.spinAngle,
+          pulse:device.pulse,slidePhase:device.slidePhase,
+          paddlePhases:sandbox.devices.filter(d=>d.kind==="paddle").map(d=>d.slidePhase)});
+        if (reason || (landing >= 0 && i > landing + 26)) break;
+      }
+      return { frames, contact, landing, landingPoint };
+    };
+    // Try the centre shot first, then a few nearby banks at real launch speeds.
+    let result;
+    for (const power of [1, .82]) {
+      for (const offset of [0, -.035, .035, -.085, .085, -.17, .17, -.31, .31, -.5, .5]) {
+        const angle = Math.max(-1.26, Math.min(1.26, dir + offset));
+        const sample = attempt(angle, power);
+        if (!result || sample.contact >= 0) result = sample;
+        if (sample.contact >= 0) break;
+      }
+      if (result.contact >= 0) break;
+    }
+    this.practice = { ...result, index: -1, running: true, kind: pending.kind, marble: null };
+    this.cb.onSound("launch", .42);
+    this.cb.onHudDirty();
+    return true;
+  }
+  stepPlacementPractice() {
+    const p = this.practice;
+    if (!p?.running) return;
+    if (++p.index >= p.frames.length) {
+      p.running = false;
+      p.marble = null;
+      this.cb.onHudDirty();
+      return;
+    }
+    const f = p.frames[p.index];
+    let trail = p.marble?.trail || [];
+    if (p.marble && Math.hypot(f.x-p.marble.x, f.z-p.marble.z) > 1.45) trail = [];
+    trail = [...trail.slice(-9), {x:f.x,y:f.hopY+BOARD.MARBLE_RADIUS,z:f.z}];
+    p.marble = { ...f, id: -1, radius: BOARD.MARBLE_RADIUS, trail };
+    if (p.index === p.contact) {
+      const sounds = { ramp:"ramp", wind:"wind", rail:"wind", bumper:"bumper", paddle:"bumper", lava:"lava", portal:"portal", prism:"portal" };
+      this.cb.onSound(sounds[p.kind] || "ui", .46);
+      this.cb.onSpark({ x:f.x, y:f.hopY+.42, z:f.z, color:0xf7d781, count:14 });
+    }
+    if (p.index === p.landing && p.landingPoint) {
+      this.cb.onSpark({ ...p.landingPoint, y:.18, color:0xffedbd, count:12 });
+    }
   }
   confirmPlacement() {
     if (this.screen !== "placing" || !this.pendingDeviceKind || !this.previewTile) return false;
@@ -835,6 +934,7 @@ var PinballSim = class {
         d.slidePhase += dt * 2.15;
       }
     }
+    if (this.screen === "placing") this.stepPlacementPractice();
     if (this.screen !== "playing") return;
     if (!this.duelMode) this.advanceReinforcements(dt);
     if (this.launchCooldown > 0) {
@@ -2379,7 +2479,7 @@ var DioramaRenderer = class {
   }
   syncAndRender(sim, dt, aimPoints) {
     this.chapterScenery.setChapter(sim.chapterIndex);
-    this.syncExpansionRails(sim.chapterIndex, sim.stageIndex);
+    this.syncExpansionRails(sim.chapterIndex, sim.stageIndex + (sim.screen === "placing" ? 1 : 0));
     for (const mp of this.mistPlanes) {
       mp.position.x = mp.userData.baseX + Math.sin(sim.time * mp.userData.speed + mp.userData.phase) * 1.4;
     }
@@ -2392,7 +2492,8 @@ var DioramaRenderer = class {
     this.gateGlowMat.emissive.setHex(sim.gateFlash > 0.1 ? 16733491 : 2078890);
     this.gateGlowMat.emissiveIntensity = 0.9 + sim.gateFlash * 2.2;
     const showBoardMarbles = sim.screen !== "victory" && sim.screen !== "gameover";
-    const hasCradleMarble = showBoardMarbles && sim.availableMarbles > 0;
+    const practiceMarble = sim.practice?.marble;
+    const hasCradleMarble = showBoardMarbles && sim.availableMarbles > 0 && !practiceMarble;
     const coolFrac = sim.launchCooldown > 0 ? 1 - sim.launchCooldown / BOARD.LAUNCH_COOLDOWN : 1;
     const cradleScale = 0.4 + 0.6 * Math.max(0, Math.min(1, coolFrac));
     this.cradleMarbleMesh.visible = hasCradleMarble;
@@ -2405,11 +2506,12 @@ var DioramaRenderer = class {
     );
     this.cradleRingMat.emissiveIntensity = sim.availableMarbles > 0 ? 0.45 : 0.12;
     const liveIds = /* @__PURE__ */ new Set();
-    for (const m of sim.marbles) {
+    for (const m of practiceMarble ? [practiceMarble] : sim.marbles) {
       liveIds.add(m.id);
       let vis = this.activeMarbleVisuals.get(m.id);
       if (!vis) {
-        const mesh = new THREE.Mesh(this.marbleGeo, this.marbleMat);
+        const mesh = new THREE.Mesh(this.marbleGeo, m.id === -1 ? this.marbleMat.clone() : this.marbleMat);
+        if (m.id === -1) mesh.material.color.setHex(0xffe39d);
         mesh.castShadow = true;
         this.boardGroup.add(mesh);
         const shadow = new THREE.Mesh(
@@ -2447,7 +2549,7 @@ var DioramaRenderer = class {
           dot.visible = true;
           dot.position.set(pt.x, pt.y, pt.z);
           const frac = (i + 1) / m.trail.length;
-          dot.material.color.setHex(m.prismCharge ? 0xfa8eff : 8321004);
+          dot.material.color.setHex(m.prismCharge ? 0xfa8eff : m.id === -1 ? 0xffdfa6 : 8321004);
           dot.scale.setScalar(0.35 + frac * 0.85);
           dot.material.opacity = frac * 0.5;
         } else {
@@ -2460,6 +2562,7 @@ var DioramaRenderer = class {
         this.boardGroup.remove(vis.mesh);
         this.boardGroup.remove(vis.shadow);
         vis.shadow.material.dispose();
+        if (id === -1) vis.mesh.material.dispose();
         for (const td of vis.trailDots) {
           this.boardGroup.remove(td);
           td.material.dispose();
@@ -2570,6 +2673,7 @@ var DioramaRenderer = class {
       }
     }
     const activeDevIds = /* @__PURE__ */ new Set();
+    let practicePaddleIndex = 0;
     for (const d of sim.devices) {
       activeDevIds.add(d.id);
       let g = this.deviceMeshes.get(d.id);
@@ -2607,7 +2711,8 @@ var DioramaRenderer = class {
         this.deviceMeshes.set(d.id, g);
       }
       if (d.kind === "paddle") {
-        const pc = sim.getPaddleCenter(d);
+        const practicePhase = practiceMarble?.paddlePhases[practicePaddleIndex++];
+        const pc = sim.getPaddleCenter(practicePhase === undefined ? d : {...d, slidePhase:practicePhase});
         g.position.set(pc.x, 0, pc.z);
       }
       const mainVis = g.userData.mainVis;
@@ -2689,7 +2794,10 @@ var DioramaRenderer = class {
         }
       }
       const pos = tileToWorld(prev.col, prev.row);
-      this.previewGhostGroup.position.set(pos.x, 0.08 + Math.sin(sim.time * 5) * 0.05, pos.z);
+      const shot = sim.practice?.marble;
+      const ghostX = kind === "paddle" && shot ? sim.getPaddleCenter({...prev, slidePhase:shot.slidePhase}).x : pos.x;
+      this.previewGhostGroup.position.set(ghostX, 0.08 + Math.sin(sim.time * 5) * 0.05, pos.z);
+      this.previewGhostGroup.scale.setScalar(1 + (shot?.pulse || 0) * 0.14);
       this.previewArrowGroup.position.set(pos.x, 0, pos.z);
       if (kind === "portal") {
         const ex = sim.getPortalExit(prev.col, prev.row, prev.rotation);
@@ -2852,6 +2960,7 @@ var UiController = class {
         <div class="placing-btns">
           <button id="btn-back" class="clay-btn secondary-btn" type="button"></button>
           <button id="btn-rotate" class="clay-btn accent-btn" type="button"></button>
+          <button id="btn-test-placement" class="clay-btn accent-btn" type="button"></button>
           <button id="btn-confirm" class="clay-btn primary-btn" type="button"></button>
         </div>
       </div>
@@ -2903,6 +3012,7 @@ var UiController = class {
     this.placingHintEl = this.q("#placing-hint");
     this.rotateBtn = this.q("#btn-rotate");
     this.confirmBtn = this.q("#btn-confirm");
+    this.testPlacementBtn = this.q("#btn-test-placement");
     this.backBtn = this.q("#btn-back");
     this.endOverlay = this.q("#end-overlay");
     this.endTitleEl = this.q("#end-title");
@@ -2943,6 +3053,7 @@ var UiController = class {
     this.fireBtn.addEventListener("click", () => this.handlers.onFire());
     this.rotateBtn.addEventListener("click", () => this.handlers.onRotate());
     this.confirmBtn.addEventListener("click", () => this.handlers.onConfirmPlace());
+    this.testPlacementBtn.addEventListener("click", () => this.handlers.onTestPlacement());
     this.backBtn.addEventListener("click", () => this.handlers.onCancelPlace());
     this.playAgainBtn.addEventListener("click", () => this.handlers.onRestart());
   }
@@ -3107,7 +3218,15 @@ var UiController = class {
       this.placingNameEl.textContent = lang === "zh" ? meta.nameZh : meta.nameEn;
       const prev = sim.previewTile;
       const valid = prev ? sim.isValidPlacement(sim.pendingDeviceKind, prev.col, prev.row, prev.rotation) : false;
-      this.placingHintEl.textContent = valid ? t.placeHint : t.invalidTile;
+      const shot = sim.practice;
+      const msg = shot?.running ? (zh ? "試射唔扣彈珠" : "Practice uses no marbles") :
+        shot && shot.contact < 0 ? (zh ? "未掂到機關，試吓移位" : "Missed. Try another tile.") :
+        shot ? (zh ? "可旋轉或確認" : "Adjust or confirm") :
+        sim.pendingDeviceKind === "frost" ? (zh ? meta.tagZh : meta.tagEn) : t.placeHint;
+      this.placingHintEl.textContent = valid ? msg : t.invalidTile;
+      this.testPlacementBtn.classList.toggle("hidden", !sim.canPracticePlacement());
+      this.testPlacementBtn.disabled = !!shot?.running;
+      this.testPlacementBtn.textContent = shot ? (zh ? "再試" : "Retry") : (zh ? "試射" : "Test Shot");
       this.placingHintEl.classList.toggle("bad", !valid);
       this.rotateBtn.classList.toggle("hidden", !meta.directional);
       this.rotateBtn.textContent = `\u21BB ${t.rotate}`;
@@ -3226,6 +3345,10 @@ async function bootstrap() {
       audio.unlock();
       sim.rotatePreview();
     },
+    onTestPlacement: () => {
+      audio.unlock();
+      sim.testPlacement();
+    },
     onConfirmPlace: () => {
       audio.unlock();
       sim.confirmPlacement();
@@ -3313,7 +3436,11 @@ async function bootstrap() {
       return;
     }
     if (sim.screen === "placing") {
-      if (e.code === "KeyR") {
+      if ((e.code === "Enter" || e.code === "Space") && e.target?.closest?.("button")) return;
+      if (e.code === "KeyT" && !e.repeat) {
+        e.preventDefault();
+        sim.testPlacement();
+      } else if (e.code === "KeyR") {
         e.preventDefault();
         sim.rotatePreview();
       } else if (e.code === "Enter" || e.code === "Space") {
@@ -3367,6 +3494,7 @@ async function bootstrap() {
       enemiesRemaining: sim.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0) + sim.pendingEnemies,
       incomingEnemies: sim.pendingEnemies,
       placedDevices: sim.devices.length,
+      placementTest: sim.practice ? { running: sim.practice.running, kind:sim.practice.kind, hit:sim.practice.index >= sim.practice.contact && sim.practice.contact >= 0 } : null,
       marbleInCradle: sim.canLaunch(),
       marblePos: leadPos,
       activeMarbles: sim.activeMarbleCount,

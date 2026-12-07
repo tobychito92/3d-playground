@@ -2571,6 +2571,20 @@ function tryRotateObb(obb, newAngle, walls, otherObbs, bounds, maxNudge = 0.45) 
   }
   return { allowed: true, x: resolved.x, z: resolved.z, contact: resolved.contact };
 }
+// A hint only: the same collision solver decides whether either 15° turn fits.
+function carryCornerGuide(obb, contact, walls, otherObbs, bounds, preferred = 0) {
+  const corners = getObbCorners(obb);
+  const nearest = corners.reduce((best, c) =>
+    Math.hypot(c.x-contact.x,c.z-contact.z) < Math.hypot(best.x-contact.x,best.z-contact.z) ? c : best);
+  const turns = (preferred ? [preferred,-preferred] : [-1,1]).map((dir) => {
+    const angle = obb.angle + dir * STEP_ANGLE;
+    return { ...tryRotateObb(obb, angle, walls, otherObbs, bounds), dir, angle };
+  });
+  if (!preferred) turns.sort((a,b) => Number(b.allowed)-Number(a.allowed) ||
+    Math.hypot(a.x-obb.x,a.z-obb.z)-Math.hypot(b.x-obb.x,b.z-obb.z));
+  const turn = turns.find(t=>t.allowed) ?? turns[0];
+  return { corner:nearest, turn, halfW:obb.halfW, halfD:obb.halfD };
+}
 function pointInRect(x, z, rect) {
   return x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ;
 }
@@ -6447,6 +6461,10 @@ var DioramaWorld = class {
   contactPillarMat;
   contactTimer = 0;
   contactDuration = 0.55;
+  turnGuide = null;
+  turnGuideTimer = 0;
+  turnGuideCargo = null;
+  turnGuideDir = null;
   // In-world floating guide arrow above player pointing toward objective
   routeArrowGroup = new THREE2.Group();
   routeArrowMat;
@@ -6517,6 +6535,18 @@ var DioramaWorld = class {
     this.contactGroup.add(cRing, cBeacon);
     this.contactGroup.visible = false;
     this.scene.add(this.contactGroup);
+    const hover = new THREE2.Group();
+    const markerMat = new THREE2.MeshBasicMaterial({color:0xff983f, transparent:true, depthWrite:false, depthTest:false});
+    const outlineMat = new THREE2.MeshBasicMaterial({color:0xbaffdf, transparent:true, depthWrite:false});
+    const marker = new THREE2.Mesh(new THREE2.SphereGeometry(.15, 12, 10), markerMat);
+    marker.renderOrder = 26;
+    const outline = new THREE2.Group();
+    const edgeGeometry = new THREE2.BoxGeometry(1, .025, .075);
+    for (let i=0; i<4; i++) outline.add(new THREE2.Mesh(edgeGeometry,outlineMat));
+    hover.add(marker,outline);
+    hover.visible=false;
+    this.scene.add(hover);
+    this.turnGuide={hover,marker,outline,markerMat,outlineMat};
     this.routeArrowMat = new THREE2.MeshBasicMaterial({
       color: 16765530,
       transparent: true,
@@ -6814,6 +6844,9 @@ var DioramaWorld = class {
     this.elevatorCallGlows.clear();
     this.contactGroup.visible = false;
     this.contactTimer = 0;
+    this.turnGuide.hover.visible = false;
+    this.turnGuideTimer = 0;
+    this.turnGuideDir = null;
   }
   getFloorParent(floor = 1) {
     if (floor <= 1) return this.levelGroup;
@@ -7848,8 +7881,28 @@ var DioramaWorld = class {
       sm.needsUpdate = true;
     }
   }
-  triggerContactHighlight(x, z, wallId) {
-    this.contactGroup.position.set(x, 0.06, z);
+  showTurnGuide(guide, cargoId, floorY, cargoHeight) {
+    const {hover,marker,outline,outlineMat} = this.turnGuide;
+    const {corner,turn,halfW,halfD} = guide;
+    marker.position.set(corner.x, floorY + .34 + Math.min(.95,cargoHeight*.54), corner.z);
+    outline.position.set(turn.x, floorY + .09, turn.z);
+    outline.rotation.y = turn.angle;
+    for(let i=0;i<outline.children.length;i++){
+      const edge=outline.children[i];
+      const alongX=i<2;
+      const sign=i%2===0?1:-1;
+      edge.position.set(alongX?0:sign*halfW,0,alongX?sign*halfD:0);
+      edge.rotation.y=alongX?0:Math.PI/2;
+      edge.scale.x=alongX?halfW*2:halfD*2;
+    }
+    outlineMat.color.setHex(turn.allowed?0xbaffdf:0xffb385);
+    hover.visible=true;
+    this.turnGuideTimer=1.35;
+    this.turnGuideCargo=cargoId;
+    this.turnGuideDir=turn.allowed?turn.dir:null;
+  }
+  triggerContactHighlight(x, z, wallId, floorY = 0) {
+    this.contactGroup.position.set(x, floorY + .06, z);
     this.contactGroup.visible = true;
     this.contactTimer = this.contactDuration;
     if (wallId) {
@@ -8209,6 +8262,16 @@ var DioramaWorld = class {
       if (this.contactTimer <= 0) {
         this.contactGroup.visible = false;
       }
+    }
+    if (this.turnGuideTimer > 0) {
+      const {hover,marker,markerMat,outlineMat}=this.turnGuide;
+      this.turnGuideTimer = player.carrying === this.turnGuideCargo ? Math.max(0,this.turnGuideTimer-dt) : 0;
+      const fade = Math.min(1, this.turnGuideTimer * 2.8);
+      hover.visible = this.turnGuideTimer > 0;
+      marker.scale.setScalar(1 + Math.sin(this.animTime*11)*.18);
+      markerMat.opacity=fade*.91;
+      outlineMat.opacity=fade*.62;
+      if (!hover.visible) this.turnGuideDir=null;
     }
     this.updateOcclusionFading(dt, player, cargos);
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -9970,13 +10033,20 @@ var SpiritMoversGame = class {
       );
       this.player.x = pRes.x;
       this.player.z = pRes.z;
+      this.world.turnGuide.hover.visible = false;
+      this.world.turnGuideTimer = 0;
+      this.world.turnGuideDir = null;
       this.audio.play("rotate", dir > 0 ? 1.05 : 0.94);
       this.world.spawnParticles(c.x, this.player.y + 0.25, c.z, "dust", 3);
     } else {
       c.shakeTimer = 0.2;
       if (res.contact) {
         this.lastContact = res.contact;
-        this.world.triggerContactHighlight(res.contact.x, res.contact.z, res.contact.wallId);
+        this.world.triggerContactHighlight(res.contact.x, res.contact.z, res.contact.wallId, this.player.y);
+        if (c.config.elongated) {
+          this.world.showTurnGuide(carryCornerGuide(obb,res.contact,floorWalls,otherObbs,this.currentLevel.worldBounds,-dir),
+            c.config.id,this.player.y,c.config.height ?? .9);
+        }
       }
       if (this.bumpCooldown <= 0) {
         this.bumpCooldown = 0.72;
@@ -10429,7 +10499,12 @@ var SpiritMoversGame = class {
             if (cRes.contact && this.contactHighlightCooldown <= 0) {
               this.contactHighlightCooldown = 0.28;
               this.lastContact = cRes.contact;
-              this.world.triggerContactHighlight(cRes.contact.x, cRes.contact.z, cRes.contact.wallId);
+              this.world.triggerContactHighlight(cRes.contact.x, cRes.contact.z, cRes.contact.wallId,this.player.y);
+              if (primaryCarried.config.elongated) {
+                const guideObb={...candObb,x:primaryCarried.x,z:primaryCarried.z};
+                this.world.showTurnGuide(carryCornerGuide(guideObb,cRes.contact,floorWalls,otherObbs,this.currentLevel.worldBounds),
+                  primaryCarried.config.id,this.player.y,primaryCarried.config.height ?? .9);
+              }
             }
             if (this.bumpCooldown <= 0) {
               const impactSpeed = blockedMag / subDt;
@@ -10682,6 +10757,7 @@ var SpiritMoversGame = class {
       iceTimer: cold ? Number(cold.meltRemaining.toFixed(1)) : null,
       grade,
       lastContact: this.lastContact,
+      cargoRotationGuide: this.world.turnGuideTimer > 0 ? { dir:this.world.turnGuideDir, visible:true } : null,
       completedLevels: this.getCompletedLevelIds(),
       player: {
         x: Number(this.player.x.toFixed(2)),
