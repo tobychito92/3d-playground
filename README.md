@@ -28,4 +28,4 @@ The gallery links to the [published 3D tower-defense game](https://tobychito92.g
 
 ## 香港泊車誌 · Hong Kong Parking Diary
 
-[Play Hong Kong Parking Diary](https://tobychito92.github.io/3d-playground/hong-kong-parking-diary/). Five redesigned vehicle exteriors and cockpits, with more detailed streets, garages and terminals across six locations. Traditional Chinese and English switch in-game, with the last selection stored locally.
+[Play Hong Kong Parking Diary](https://tobychito92.github.io/3d-playground/hong-kong-parking-diary/). 24 parking challenges across six districts and 12 drivable vehicles. Seven original models are inspired by real makes and models, without OEM badges or claims of exact specifications. The stage and garage tabs retain vehicle choices and completion records locally. Traditional Chinese and English switch in-game, with the last selection stored locally.

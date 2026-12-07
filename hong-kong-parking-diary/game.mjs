@@ -1,5 +1,7 @@
 // src/main.ts
 import * as THREE3 from "three";
+import {extraParkingStages} from "./parking-stages.mjs?v=fleet24-1";
+import {expandParkingFleet} from "./parking-fleet.mjs?v=fleet24-1";
 
 // src/audio.ts
 var AudioSystem = class {
@@ -736,12 +738,12 @@ var DICT = {
   nextStage: { zh: "\u4E0B\u4E00\u95DC", en: "Next Stage" },
   replay: { zh: "\u518D\u8A66\u4E00\u6B21", en: "Replay" },
   close: { zh: "\u95DC\u9589", en: "Close" },
-  selectStage: { zh: "\u9078\u64C7\u5834\u5730\u8207\u95DC\u5361\uFF0812\u95DC\uFF09", en: "Select Location & Challenge (12)" },
-  selectVehicle: { zh: "\u9078\u64C7\u5EA7\u99D5\uFF085\u6B3E\u8ECA\u578B\uFF09", en: "Select Vehicle (5 Models)" },
-  lowClearance: { zh: "\u9650\u9AD8\u4E0D\u5165", en: "Low Clearance" },
+  selectStage: {zh:"關卡",en:"Challenges"},
+  selectVehicle: {zh:"車庫",en:"Garage"},
+  lowClearance: {zh:"唔適合呢個泊位",en:"Not suited to this bay"},
   inspiredNote: {
-    zh: "\u539F\u5275\u9999\u6E2F\u98A8\u8C8C\u9748\u611F\u5834\u666F \xB7 \u7121\u771F\u5BE6\u8ECA\u724C\u53CA\u54C1\u724C",
-    en: "Original HK-inspired scenes \xB7 Fictional signs & plates"
+    zh:"香港取景靈感 · 原創車模及虛構車牌",
+    en:"HK-inspired locations · Original models and fictional plates"
   },
   keysShort: {
     zh: "A/D \u8EDA\u76E4 \xB7 W/S \u6CB9\u9580\u715E\u8ECA \xB7 Shift \u6975\u529B\u5B50 \xB7 1-5/R/N \u6CE2\u6BB5 \xB7 Space \u624B\u63A3",
@@ -1539,7 +1541,8 @@ var DEFAULT_SAVE = {
   muted: false,
   medals: {},
   bestAccuracy: {},
-  lastChallengeId: "lok_fu_1"
+  lastChallengeId: "lok_fu_1",
+  lastVehicleId: null
 };
 var memFallback = /* @__PURE__ */ new Map();
 function cloneDefault() {
@@ -1577,7 +1580,8 @@ async function loadSave() {
       muted: Boolean(obj.muted),
       medals: obj.medals && typeof obj.medals === "object" ? { ...obj.medals } : {},
       bestAccuracy: obj.bestAccuracy && typeof obj.bestAccuracy === "object" ? { ...obj.bestAccuracy } : {},
-      lastChallengeId: typeof obj.lastChallengeId === "string" && obj.lastChallengeId.length > 0 ? obj.lastChallengeId : DEFAULT_SAVE.lastChallengeId
+      lastChallengeId: typeof obj.lastChallengeId === "string" && obj.lastChallengeId.length > 0 ? obj.lastChallengeId : DEFAULT_SAVE.lastChallengeId,
+      lastVehicleId: typeof obj.lastVehicleId === "string" && Object.hasOwn(VEHICLES,obj.lastVehicleId) ? obj.lastVehicleId : null
     };
   } catch {
     return cloneDefault();
@@ -1612,7 +1616,7 @@ function registerAutoSave(getData) {
 
 // src/sceneBuilder.ts
 import * as THREE2 from "three";
-import { makeVehicle, enrichCockpit, dressLocation, disposeDressing } from "./visuals.mjs?v=parking-art-1";
+import { makeVehicle, enrichCockpit, dressLocation, disposeDressing } from "./visuals.mjs?v=fleet24-1";
 var SceneBuilder = class {
   texLoader = new THREE2.TextureLoader();
   textures;
@@ -2309,12 +2313,24 @@ var VEHICLES = {
   }
 };
 var VEHICLE_ORDER = ["hatchback", "van", "minibus", "bus", "truck"];
+const extraFleet=expandParkingFleet(VEHICLES);
+VEHICLE_ORDER.push(...Object.keys(extraFleet));
+const freshStages=extraParkingStages(CHALLENGES);
+for(const c of CHALLENGES){
+  const old=c.allowedVehicles.slice();
+  for(const v of Object.values(extraFleet)){
+    if(old.includes(v.baseVehicle) && (!c.clearanceHeight||v.height<=c.clearanceHeight-.06) &&
+       v.width<=c.bay.width-.19 && v.length<=c.bay.length-.26) c.allowedVehicles.push(v.id);
+  }
+}
+CHALLENGES.push(...freshStages);
 
 // src/ui.ts
 var UIController = class {
   root;
   cb;
   input;
+  pickerTab = "stage";
   // Dynamic elements cached for 60fps updates without innerHTML thrashing
   titleOverlay;
   hudLayer;
@@ -2770,7 +2786,7 @@ var UIController = class {
     this.root.querySelector("#t-lang-btn").textContent = lang === "zh" ? "EN" : "\u7E41\u4E2D";
     this.root.querySelector("#t-mute-btn").textContent = muted ? "\u{1F507}" : "\u{1F50A}";
     this.root.querySelector("#t-inspired").textContent = t("inspiredNote", lang);
-    this.root.querySelector("#t-current-stage").textContent = `${challenge.index}/12 \xB7 ${lang === "zh" ? challenge.locationZh : challenge.locationEn} \u2014 ${lang === "zh" ? challenge.titleZh : challenge.titleEn} (${lang === "zh" ? vehicle.nameZh : vehicle.nameEn})`;
+    this.root.querySelector("#t-current-stage").textContent = `${challenge.index}/${CHALLENGES.length} \xB7 ${lang === "zh" ? challenge.locationZh : challenge.locationEn} \u2014 ${lang === "zh" ? challenge.titleZh : challenge.titleEn} (${lang === "zh" ? vehicle.nameZh : vehicle.nameEn})`;
     const autoBtn = this.root.querySelector("#t-trans-auto");
     const manBtn = this.root.querySelector("#t-trans-manual");
     const forgBtn = this.root.querySelector("#t-forgiving-btn");
@@ -2836,7 +2852,7 @@ var UIController = class {
       const selected = currentVehicle.id === vid;
       const badge = !allowed ? `<span class="medal-badge" style="background:#d9a6a0;color:#4a1510;">${t("lowClearance", lang)}</span>` : `<span style="font-family:var(--font-mono);font-size:11px;">${v.length.toFixed(1)}m</span>`;
       return `
-        <button class="choice-card${selected ? " selected" : ""}${!allowed ? " locked" : ""}" data-veh="${vid}" ${!allowed ? "disabled" : ""}>
+        <button type="button" aria-pressed="${selected}" class="choice-card${selected ? " selected" : ""}${!allowed ? " locked" : ""}" data-veh="${vid}" ${!allowed ? "disabled" : ""}>
           <div class="tag-row">
             <strong>${lang === "zh" ? v.nameZh : v.nameEn}</strong>
             ${badge}
@@ -2849,7 +2865,7 @@ var UIController = class {
       const selected = currentChallenge.id === c.id;
       const m = save.medals[c.id];
       return `
-        <button class="choice-card${selected ? " selected" : ""}" data-stage="${c.id}">
+        <button type="button" aria-pressed="${selected}" class="choice-card${selected ? " selected" : ""}" data-stage="${c.id}">
           <div class="tag-row">
             <span>#${c.index} \xB7 ${lang === "zh" ? c.locationZh : c.locationEn}</span>
             ${medalHtml(m)}
@@ -2860,15 +2876,25 @@ var UIController = class {
       `;
     }).join("");
     body.innerHTML = `
-      <div>
-        <div style="font-weight:700; margin-bottom:8px; font-size:14px;">${t("selectVehicle", lang)}</div>
+      <div class="picker-tabs" aria-label="${t("stages",lang)}">
+        <button type="button" data-picker-tab="stage" aria-pressed="false" aria-controls="parking-pane-stage">${t("selectStage",lang)} <small>${CHALLENGES.length}</small></button>
+        <button type="button" data-picker-tab="fleet" aria-pressed="false" aria-controls="parking-pane-fleet">${t("selectVehicle",lang)} <small>${VEHICLE_ORDER.length}</small></button>
+      </div>
+      <div id="parking-pane-fleet" data-picker-pane="fleet" hidden>
         <div class="grid-cards">${vehicleCards}</div>
       </div>
-      <div>
-        <div style="font-weight:700; margin-bottom:8px; font-size:14px;">${t("selectStage", lang)}</div>
+      <div id="parking-pane-stage" data-picker-pane="stage" hidden>
         <div class="grid-cards">${stageCards}</div>
       </div>
     `;
+    const showTab=(tab,resetScroll=false)=>{
+      this.pickerTab=tab;
+      for(const btn of body.querySelectorAll("[data-picker-tab]"))btn.setAttribute("aria-pressed",String(btn.dataset.pickerTab===tab));
+      for(const pane of body.querySelectorAll("[data-picker-pane]"))pane.hidden=pane.dataset.pickerPane!==tab;
+      if(resetScroll)body.scrollTop=0;
+    };
+    for(const btn of body.querySelectorAll("[data-picker-tab]"))btn.addEventListener("click",()=>showTab(btn.dataset.pickerTab,true));
+    showTab(this.pickerTab);
     body.querySelectorAll("[data-veh]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const vid = btn.dataset.veh;
@@ -3107,7 +3133,7 @@ var HKParkingGame = class {
     this.save = loadedSave;
     this.audio.setMuted(this.save.muted);
     this.currentChallenge = getChallengeById(this.save.lastChallengeId);
-    this.currentVehicle = VEHICLES[this.currentChallenge.defaultVehicle];
+    this.currentVehicle = VEHICLES[this.currentChallenge.allowedVehicles.includes(this.save.lastVehicleId) ? this.save.lastVehicleId : this.currentChallenge.defaultVehicle];
     this.unsubscribeAutoSave = registerAutoSave(() => this.save);
     await this.loadStageAndVehicle(this.currentChallenge, this.currentVehicle);
     this.syncUI();
@@ -3161,6 +3187,7 @@ var HKParkingGame = class {
     const ch = getChallengeById(id);
     const veh = ch.allowedVehicles.includes(this.currentVehicle.id) ? this.currentVehicle : VEHICLES[ch.defaultVehicle];
     this.save.lastChallengeId = ch.id;
+    this.save.lastVehicleId = veh.id;
     persistSave(this.save);
     if (this.screen === "won") this.screen = "playing";
     this.ui.setScreen(this.screen);
@@ -3169,6 +3196,8 @@ var HKParkingGame = class {
   selectVehicle(id) {
     if (!this.currentChallenge.allowedVehicles.includes(id)) return;
     const veh = VEHICLES[id];
+    this.save.lastVehicleId = veh.id;
+    persistSave(this.save);
     if (this.screen === "won") this.screen = "playing";
     this.ui.setScreen(this.screen);
     this.loadStageAndVehicle(this.currentChallenge, veh);
@@ -3235,6 +3264,32 @@ var HKParkingGame = class {
       this.sunLight.target.updateMatrixWorld();
     }
   }
+  keepCameraInView(state,desiredX,desiredY,desiredZ) {
+    const sx=state.x,sy=state.y+.80,sz=state.z;
+    const dx=desiredX-sx,dy=desiredY-sy,dz=desiredZ-sz;
+    const limitKinds=["wall","pillar","container","dock","barrier","building"];
+    let best=1;
+    for(const o of this.currentChallenge.obstacles){
+      if(!limitKinds.includes(o.kind)||o.height<.8)continue;
+      const cs=Math.cos(o.yaw),sn=Math.sin(o.yaw),ox=sx-o.x,oz=sz-o.z;
+      const ground=getGroundHeight(this.currentChallenge,o.x,o.z);
+      const origin=[ox*cs-oz*sn,sy-ground,ox*sn+oz*cs];
+      const delta=[dx*cs-dz*sn,dy,dx*sn+dz*cs];
+      const low=[-o.width/2-.10,-.10,-o.length/2-.10],high=[o.width/2+.10,o.height+.10,o.length/2+.10];
+      let near=0,far=best;
+      for(let j=0;j<3;j++){
+        if(Math.abs(delta[j])<1e-6){
+          if(origin[j]<low[j]||origin[j]>high[j]){near=1.1;break;}
+        } else {
+          const a=(low[j]-origin[j])/delta[j], b=(high[j]-origin[j])/delta[j];
+          near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
+          if(near>far)break;
+        }
+      }
+      if(near<=far&&near>=0)best=Math.min(best,Math.max(.08,near-.045));
+    }
+    this.mainCamera.position.set(sx+dx*best,sy+dy*best,sz+dz*best);
+  }
   updateMainCamera(dt) {
     const s = this.physics.state;
     const v = this.currentVehicle;
@@ -3245,7 +3300,7 @@ var HKParkingGame = class {
       const camY = isIndoor ? 2.25 : 3.1;
       const cx = s.x + Math.sin(this.titleOrbitAngle) * dist;
       const cz = s.z + Math.cos(this.titleOrbitAngle) * dist;
-      this.mainCamera.position.set(cx, s.y + camY, cz);
+      this.keepCameraInView(s,cx,s.y+camY,cz);
       this.mainCamera.lookAt(s.x, s.y + 0.95, s.z);
       if (this.playerRig) this.playerRig.cockpitGroup.visible = false;
       return;
@@ -3268,7 +3323,7 @@ var HKParkingGame = class {
       const height = isIndoor ? 2.65 : Math.max(3, v.height * 1.5);
       const fx = -Math.sin(s.yaw);
       const fz = -Math.cos(s.yaw);
-      this.mainCamera.position.set(s.x - fx * backDist, s.y + height, s.z - fz * backDist);
+      this.keepCameraInView(s,s.x-fx*backDist,s.y+height,s.z-fz*backDist);
       this.mainCamera.lookAt(s.x + fx * 2.5, s.y + v.height * 0.5, s.z + fz * 2.5);
       this.mainCamera.fov = 58;
       this.mainCamera.updateProjectionMatrix();

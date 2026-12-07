@@ -123,11 +123,82 @@ function wheel(g,x,z,r,depth,s){
   }
   cylinder(g,hub,r*.18,r*.18,.042,x+s*depth*.565,r,z,0,0,Math.PI/2);
 }
+// Original game silhouettes, front to rear in normalized vehicle units.
+const fleetProfiles={
+  yaris:{shell:[[-.496,.71,.19,.40],[-.427,.95,.16,.47],[-.29,1,.16,.51],[-.08,.98,.17,.53],[.24,1,.18,.548],[.40,.91,.19,.56],[.49,.66,.23,.49]],cab:[[-.295,.86,.50,.54],[-.18,.83,.515,.73],[-.055,.76,.53,.954],[.09,.74,.53,.99],[.24,.75,.54,.946],[.39,.78,.55,.79],[.447,.78,.56,.61]],r:.283,sport:true},
+  jazz:{shell:[[-.496,.84,.17,.43],[-.40,.98,.16,.46],[-.24,.99,.17,.54],[.21,1,.17,.54],[.43,.985,.16,.546],[.49,.91,.19,.49]],cab:[[-.335,.87,.48,.50],[-.245,.855,.51,.68],[-.087,.82,.53,.951],[.024,.81,.53,.995],[.29,.82,.53,.983],[.405,.81,.54,.887],[.465,.82,.54,.59]],r:.287},
+  mx5:{shell:[[-.496,.59,.20,.34],[-.452,.87,.16,.44],[-.29,.97,.15,.49],[-.15,1,.14,.53],[.12,.90,.17,.519],[.31,1,.16,.54],[.453,.93,.17,.53],[.49,.66,.22,.50]],r:.282,sport:true,open:true},
+  model3:{shell:[[-.495,.67,.19,.36],[-.45,.88,.15,.43],[-.26,1,.15,.52],[-.09,.99,.16,.544],[.24,1,.16,.55],[.44,.92,.18,.56],[.49,.74,.22,.51]],cab:[[-.276,.82,.5,.54],[-.143,.865,.52,.735],[-.035,.83,.54,.969],[.081,.80,.545,.997],[.172,.797,.55,.958],[.29,.82,.55,.79],[.432,.88,.56,.59]],r:.32,sport:true,glassRoof:true},
+  defender:{shell:[[-.496,.93,.16,.50],[-.437,1,.13,.56],[-.275,.985,.16,.57],[.39,.992,.16,.57],[.486,.949,.17,.54]],cab:[[-.325,.86,.55,.57],[-.254,.89,.56,.936],[-.204,.884,.56,.986],[.334,.895,.56,.992],[.424,.90,.56,.964],[.46,.90,.56,.58]],r:.368,boxy:true},
+  alphard:{shell:[[-.495,.87,.13,.43],[-.437,.98,.12,.46],[-.283,1,.128,.55],[.374,.987,.13,.57],[.49,.9,.15,.54]],cab:[[-.371,.88,.48,.49],[-.254,.90,.535,.66],[-.085,.85,.546,.953],[.028,.86,.548,.989],[.335,.856,.55,.986],[.415,.873,.551,.912],[.47,.872,.55,.58]],r:.322,bigGrille:true},
+  nv200:{shell:[[-.495,.79,.15,.38],[-.431,.948,.123,.42],[-.285,.981,.128,.496],[.409,1,.12,.53],[.49,.948,.15,.51]],cab:[[-.35,.85,.435,.49],[-.242,.894,.48,.762],[-.15,.855,.505,.983],[.365,.90,.515,.998],[.454,.923,.522,.945],[.484,.927,.52,.56]],r:.307,panel:true},
+};
+function makeFleetBody(spec,profile,src,m,arch){
+  const {length:L,width:W,height:H}=spec,{paint,roof,chrome,black,glass,gasket,lip,red,led}=m;
+  const side=W/2,nose=-L/2+.035,tail=L/2-.033;
+  finishShell(spec,profile.shell,paint,src,arch);
+  if(profile.open){
+    // A windscreen with framed glass over the low dash and an intentionally open cabin.
+    finishShell(spec,[[-.157,.85,.511,.531],[-.073,.8,.52,.716],[-.025,.77,.52,.916],[.012,.739,.52,.928]],glass,src);
+    box(src,black,W*.61,.032,.065,0,H*.908,L*.002,.015);
+    box(src,black,W*.79,.045,L*.279,0,H*.502,L*.122,.019);
+    for(const s of [-1,1]){
+      box(src,black,.238,H*.21,.143,s*W*.178,H*.647,L*.214,.062,-.20);
+      tube(src,chrome,.019,[s*W*.175,H*.634,L*.262],[s*W*.175,H*.774,L*.246],8);
+    }
+  } else {
+    const cab=profile.cab;
+    finishShell(spec,cab,glass,src);
+    if(!profile.glassRoof){
+      const topTint=profile.boxy?material(0x323d37,.52,.22):roof;
+      const crown=cab.filter(p=>p[3]>.90).map(([z,w,,y])=>[z,w*.92,y-.037,y+.013]);
+      if(crown.length>1)finishShell(spec,crown,topTint,src);
+    }
+    for(const s of [-1,1]){
+      const panels=profile.panel?[[.148,.70,.855,.389],[.378,.70,.865,.094]]:profile.boxy?[[.385,.722,.867,.115]]:[];
+      for(const [z,y,w,len] of panels)box(src,paint,.053,H*.37,L*len,s*side*w,H*y,L*z,.023);
+      const posts=profile.panel?[[-.098,.717,.42,.04],[.342,.724,.42,0]]:profile.boxy?[[-.228,.725,.43,-.12],[-.015,.72,.44,0],[.251,.725,.44,0]]:[[-.002,.72,.39,-.07],[.249,.72,.39,.09]];
+      for(const [z,y,h,rot] of posts)box(src,gasket,.025,H*h,.053,s*side*.866,H*y,L*z,.009,rot);
+    }
+  }
+  for(const s of [-1,1]){
+    box(src,lip,.037,.077,L*.69,s*side*.94,H*.186,0,.021);
+    box(src,profile.boxy?black:chrome,.022,.018,L*(profile.open?.44:.72),s*side*.974,H*.518,L*.023,.007);
+    for(const z of profile.open?[.135]:[-.014,.242])box(src,chrome,.033,.023,.13,s*side*.992,H*.496,L*z,.008);
+  }
+  if(profile.boxy){
+    for(const s of [-1,1]){
+      cylinder(src,black,.119,.119,.075,s*W*.312,H*.475,nose,Math.PI/2);
+      cylinder(src,led,.079,.079,.079,s*W*.312,H*.475,nose-.016,Math.PI/2);
+      box(src,red,.105,.267,.054,s*W*.41,H*.60,tail,.019);
+    }
+    for(const z of [-.22,.25])box(src,black,W*.99,.053,.093,0,H*.985,L*z,.019);
+  }
+  if(profile.bigGrille){
+    box(src,black,W*.68,.40,.07,0,H*.292,nose,.04);
+    for(let i=-4;i<=4;i++)box(src,chrome,.016,.30,.017,i*W*.065,H*.296,nose-.043,.005);
+    box(src,chrome,W*.68,.024,.087,0,H*.382,nose-.012,.01);
+  }
+  if(profile.panel){
+    box(src,gasket,.015,H*.61,.015,0,H*.55,tail,.003);
+    for(const s of [-1,1])box(src,red,.102,.265,.065,s*W*.408,H*.562,tail,.018);
+  }
+  if(profile.sport){
+    for(const s of [-1,1]){
+      box(src,led,W*.222,.033,.048,s*W*.322,H*.47,nose-.048,.013,0,s*.18);
+      box(src,red,W*.236,.042,.047,s*W*.324,H*.50,tail+.036,.012,0,-s*.115);
+    }
+    if(profile.open)for(const s of [-1,1]){
+      cylinder(src,black,.067,.067,.077,s*W*.295,H*.41,tail,Math.PI/2);
+      cylinder(src,red,.047,.047,.078,s*W*.295,H*.41,tail+.02,Math.PI/2);
+    }
+  }
+}
 export function makeVehicle(spec){
   const cacheKey=[spec.id,spec.length,spec.width,spec.height,spec.color??null].join("|");
   if(vehicleCache.has(cacheKey))return vehicleCache.get(cacheKey).clone(true);
   const src=new T.Group(), group=new T.Group(), {length:L,width:W,height:H}=spec;
-  const half=W/2, pick=spec.id;
+  const half=W/2, pick=spec.id, profile=fleetProfiles[pick];
   const legacyColor=spec.color;
   const paintColor=legacyColor??({hatchback:0x6eaac2,sedan:0x91a6b1,mpv:0x92a7b5,van:0xdce3e0,minibus:0xe0d3a8,bus:0xf2c99a,truck:0x469ab4}[pick]??0x4c829a);
   const compact=pick==="hatchback"||pick==="sedan", mpv=pick==="mpv", bus=pick==="bus", minibus=pick==="minibus", truck=pick==="truck", van=pick==="van";
@@ -136,13 +207,15 @@ export function makeVehicle(spec){
   const chrome=material(0xc1cfcd,.24,.70), black=material(0x172531,.38,.14), glass=material(0x304e62,.22,.51), rearGlass=spec.hasRearCam?glass:material(0x516b78,.25,.35),
     gasket=material(0x213139,.78), lip=material(tall?0x454a4a:0x3a4d55,.55,.26), amber=material(0xffbe54,.25,.05,.7), red=material(0xe84d39,.28,.05,.82), led=material(0xe4f8ff,.18,.06,.85), reverse=material(0xb1d4de,.25,.1);
   const bumperY=compact?.31:van?.35:.45;
-  const r=tall?(bus?.48:truck?.47:.42):compact?.296:.33;
+  const r=profile?.r??(tall?(bus?.48:truck?.47:.42):compact?.296:.33);
   // Wheel positions use the exact wheelbase and overhang data, leaving collision and camera calibration in sync.
   const axF= -L/2+(spec.frontOverhang??L*.185),axR=axF+(spec.wheelbase??L*.62);
   const arch={r,axles:[axF,axR]};
   const rockerY=compact?.24:.30;
   const nose=-L/2+.075, tail=L/2-.075;
-  if (compact) {
+  if(profile){
+    makeFleetBody(spec,profile,src,{paint,roof,chrome,black,glass,gasket,lip,red,led},arch);
+  } else if (compact) {
     finishShell(spec,[
       [-.496,.75,.19,.42],[-.478,.94,.16,.47],[-.41,.987,.16,.51],[-.27,1,.17,.55],
       [-.06,.99,.17,.55],[.20,1,.17,.55],[.36,.99,.17,.58],[.45,.94,.17,.56],[.49,.76,.20,.51]
@@ -208,13 +281,13 @@ export function makeVehicle(spec){
       }
     }
   }
-  const lampW=compact?W*.24:W*.22, lampY=compact?H*.421:truck?H*.215:H*.296;
+  const lampW=compact||profile?.sport?W*.24:W*.22, lampY=profile?(profile.boxy||profile.sport?H*.42:H*.391):compact?H*.421:truck?H*.215:H*.296;
   for(const s of [-1,1]){
     const at=s*W*.324;
-    box(src,black,lampW+.025,.134,.105,at,lampY,nose-.018,.025);
-    box(src,led,lampW*.85,.079,.047,at,lampY+.012,nose-.066,.016);
+    if(!profile?.boxy&&!profile?.sport)box(src,black,lampW+.025,.134,.105,at,lampY,nose-.018,.025);
+    if(!profile?.boxy&&!profile?.sport)box(src,led,lampW*.85,.079,.047,at,lampY+.012,nose-.066,.016);
     box(src,amber,.052,.059,.045,s*(Math.abs(at)+lampW*.31),lampY-.02,nose-.067,.01);
-    const ry=compact?H*.426:truck?H*.202:H*.345;
+    const ry=compact||profile?H*.426:truck?H*.202:H*.345;
     box(src,black,lampW+.022,.145,.09,at,ry,tail+.01,.019);
     box(src,red,lampW*.91,.077,.042,at,ry+.023,tail+.059,.015);
     box(src,reverse,lampW*.61,.028,.038,at,ry-.035,tail+.057,.008);
@@ -222,14 +295,16 @@ export function makeVehicle(spec){
   box(src,lip,W*.948,.115,.089,0,bumperY,nose-.023,.035);
   box(src,lip,W*.959,.122,.089,0,bumperY,tail+.025,.033);
   const gy=compact?H*.374:truck?H*.253:H*.282;
-  box(src,black,W*.43,.122,.076,0,gy,nose-.043,.031);
-  for(let i=0;i<3;i++)box(src,chrome,W*.39,.012,.026,0,gy+(i-1)*.03,nose-.092,.004);
+  if(!profile?.glassRoof&&!profile?.bigGrille){
+    box(src,black,W*(profile?.sport?.53:.43),.122,.076,0,gy,nose-.043,.031);
+    for(let i=0;i<3;i++)box(src,chrome,W*.39,.012,.026,0,gy+(i-1)*.03,nose-.092,.004);
+  }
   label(src,"plate-front","HK DIARY","TRAINING",W*.26,.123,0,bumperY-.019,nose-.079,Math.PI,{ink:"#172630",bg:"#f4f0de",accent:"#b1bbb9",glow:0});
   label(src,"plate-rear","HK DIARY","TRAINING",W*.26,.123,0,bumperY+.106,tail+.051,0,{ink:"#302c20",bg:"#e6b83f",accent:"#8c702e",glow:0});
   const deckDepth=compact?.18:.22;
   for(const z of [axF,axR])for(const s of [-1,1]){
     wheel(src,s*(half-deckDepth*.46),z,r,deckDepth,s);
-    if(compact||mpv||van){
+    if(compact||mpv||van||profile){
       const archLip=meshFrom(src,new T.RingGeometry(r*1.035,r*1.092,22,1,.085,Math.PI-.17),lip,s*half*.983,r,z);
       archLip.rotation.y=s*Math.PI/2;
     }

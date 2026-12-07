@@ -753,6 +753,12 @@
       .pedal { height: 70px; width: 42px; }
       .pedal.brake { height: 62px; }
     }
+    .picker-tabs{display:flex;gap:8px;position:sticky;top:0;z-index:1;background:#f4ecda;padding:5px 0 7px}
+    .picker-tabs button{border:1.5px solid #46555c;border-radius:12px;background:#f5f0e4;color:#263d46;font-weight:750;font-size:.89rem;min-height:42px;padding:5px 13px}
+    .picker-tabs button[aria-pressed=true]{background:#294b53;color:#fff6d8}
+    .picker-tabs small{border-radius:12px;background:#f0c775;color:#312915;padding:1px 6px;font-size:.75rem}
+    [data-picker-pane][hidden]{display:none!important}
+    .choice-card:focus-visible,.picker-tabs button:focus-visible{outline:3px solid #08796b;outline-offset:2px}
   </style>
 </head>
 <body>
@@ -760,6 +766,6 @@
     <canvas id="gl-canvas"></canvas>
     <div id="ui-layer"></div>
   </div>
-  <script type="module" src="./game.mjs?v=parking-art-1"></script>
+  <script type="module" src="./game.mjs?v=fleet24-1"></script>
 </body>
 </html>
