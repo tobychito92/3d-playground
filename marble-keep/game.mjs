@@ -753,6 +753,10 @@ var PinballSim = class {
     return true;
   }
   setScreen(screen) {
+    if (screen === "draft") {
+      const valid = this.draftChoices.filter((kind) => typeof kind === "string" && Object.hasOwn(DEVICE_CATALOG, kind));
+      this.draftChoices = Array.from(new Set([...valid, "bumper", "ramp", "wind"])).slice(0, 3);
+    }
     this.screen = screen;
     this.cb.onScreenChange(screen);
     this.cb.onHudDirty();
@@ -760,7 +764,7 @@ var PinballSim = class {
   selectDraftCard(index) {
     if (this.screen !== "draft") return false;
     const kind = this.draftChoices[index];
-    if (!kind) return false;
+    if (!kind || !Object.hasOwn(DEVICE_CATALOG, kind)) return false;
     this.pendingDeviceKind = kind;
     const defaultPos = this.findFirstValidTile(kind, 0);
     this.previewTile = defaultPos ?? { col: 2, row: 2, rotation: 0 };
@@ -2530,8 +2534,13 @@ var DEVICE_SVG = {
   wind: `<svg viewBox="0 0 64 64" class="dev-svg"><ellipse cx="32" cy="52" rx="14" ry="5" fill="#6c808d"/><rect x="29" y="24" width="6" height="28" rx="3" fill="#d9a844"/><path d="M16 26 L44 26 L44 18 L56 29 L44 40 L44 32 L16 32 Z" fill="#3cd4a8" stroke="#1b7d62" stroke-width="2.5"/><path d="M12 16 Q24 10 36 16" fill="none" stroke="#c8fff0" stroke-width="3" stroke-linecap="round"/></svg>`,
   lava: `<svg viewBox="0 0 64 64" class="dev-svg"><rect x="10" y="14" width="44" height="36" rx="8" fill="#44505c" stroke="#2c353d" stroke-width="3"/><rect x="16" y="20" width="32" height="24" rx="5" fill="#ff5a22"/><path d="M22 36 Q26 24 32 32 Q38 22 42 36" fill="none" stroke="#ffd559" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="26" r="2.5" fill="#fff3b0"/><circle cx="40" cy="25" r="2" fill="#fff3b0"/></svg>`,
   ramp: `<svg viewBox="0 0 64 64" class="dev-svg"><path d="M12 46 L50 20 L54 27 L16 51 Z" fill="#c98544" stroke="#7a4c21" stroke-width="2.5"/><path d="M40 32 L48 32 M38 38 L50 38 M36 44 L52 44" stroke="#e8b84b" stroke-width="3.5" stroke-linecap="round"/><path d="M22 24 Q34 10 50 14" fill="none" stroke="#62f2d2" stroke-width="3.5" stroke-dasharray="5 4" stroke-linecap="round"/></svg>`,
-  portal: `<svg viewBox="0 0 64 64" class="dev-svg"><path d="M16 52 L16 22 Q16 12 32 12 Q48 12 48 22 L48 52" fill="none" stroke="#697d8a" stroke-width="8" stroke-linecap="round"/><ellipse cx="32" cy="34" rx="11" ry="15" fill="#7c4dff" stroke="#4ff5e6" stroke-width="3"/><circle cx="32" cy="34" r="5" fill="#d9c4ff"/></svg>`
+  portal: `<svg viewBox="0 0 64 64" class="dev-svg"><path d="M16 52 L16 22 Q16 12 32 12 Q48 12 48 22 L48 52" fill="none" stroke="#697d8a" stroke-width="8" stroke-linecap="round"/><ellipse cx="32" cy="34" rx="11" ry="15" fill="#7c4dff" stroke="#4ff5e6" stroke-width="3"/><circle cx="32" cy="34" r="5" fill="#d9c4ff"/></svg>`,
+  frost: `<svg viewBox="0 0 64 64" class="dev-svg" aria-hidden="true"><ellipse cx="32" cy="53" rx="19" ry="5" fill="#536980"/><path d="M25 14V11a7 7 0 0 1 14 0v3" fill="none" stroke="#45617a" stroke-width="4"/><path d="M21 16h22l6 32H15z" fill="#80ecf3" stroke="#345f7f" stroke-width="3.5" stroke-linejoin="round"/><path d="M32 22v22m-9-17 18 12m0-12L23 39m6-14 3 3 3-3m-6 16 3-3 3 3" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M17 48h30" stroke="#567eaa" stroke-width="4" stroke-linecap="round"/></svg>`,
+  prism: `<svg viewBox="0 0 64 64" class="dev-svg" aria-hidden="true"><ellipse cx="32" cy="53" rx="19" ry="5" fill="#594b6e"/><path d="M32 7 49 28 41 45 32 53 21 43 15 28z" fill="#df72d8" stroke="#714781" stroke-width="3.5" stroke-linejoin="round"/><path d="m32 7 7 21-7 25-9-25z" fill="#fbb8f6"/><path d="M16 28h32M24 16l8 10 8-11" stroke="#fff0f8" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M48 12v10m-5-5h10M12 37v8m-4-4h8" stroke="#ffdb7d" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  rail: `<svg viewBox="0 0 64 64" class="dev-svg" aria-hidden="true"><ellipse cx="32" cy="51" rx="23" ry="6" fill="#5c5c70"/><path d="M10 33h44v10c0 7-10 12-22 12S10 50 10 43z" fill="#ba7250" stroke="#693e4c" stroke-width="3"/><ellipse cx="32" cy="33" rx="22" ry="13" fill="#ffc36e" stroke="#8c4c5a" stroke-width="3"/><path d="M22 40v-7c0-5 4-7 9-7h9m-5-4 6 4-6 5" fill="none" stroke="#fff3c8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="33" r="3" fill="#c06951"/><circle cx="43" cy="37" r="3" fill="#c06951"/></svg>`
 };
+const FALLBACK_DEVICE_SVG = `<svg viewBox="0 0 64 64" class="dev-svg" aria-hidden="true"><ellipse cx="32" cy="49" rx="19" ry="6" fill="#68899b"/><path d="M17 21 32 12 47 21V42L32 51 17 42z" fill="#f4bf80" stroke="#8c5860" stroke-width="3"/><path d="m17 21 15 9 15-9m-15 9v21" fill="none" stroke="#fff1bf" stroke-width="3"/></svg>`;
+const deviceIcon = (kind) => Object.hasOwn(DEVICE_SVG, kind) ? DEVICE_SVG[kind] : FALLBACK_DEVICE_SVG;
 var UiController = class {
   root;
   handlers;
@@ -2802,13 +2811,14 @@ var UiController = class {
         this.lastDraftSig = sig;
         this.draftCardsEl.innerHTML = "";
         sim.draftChoices.forEach((kind, idx) => {
-          const meta = DEVICE_CATALOG[kind];
+          const meta = Object.hasOwn(DEVICE_CATALOG, kind) ? DEVICE_CATALOG[kind] : null;
+          if (!meta) return;
           const card = document.createElement("button");
           card.type = "button";
           card.className = "device-card";
           card.style.setProperty("--accent", meta.accentHex);
           card.innerHTML = `
-            <div class="card-icon">${DEVICE_SVG[kind]}</div>
+            <div class="card-icon">${deviceIcon(kind)}</div>
             <div class="card-name">${lang === "zh" ? meta.nameZh : meta.nameEn}</div>
             <div class="card-tag">${lang === "zh" ? meta.tagZh : meta.tagEn}</div>
           `;
@@ -2821,7 +2831,7 @@ var UiController = class {
     }
     if (scr === "placing" && sim.pendingDeviceKind) {
       const meta = DEVICE_CATALOG[sim.pendingDeviceKind];
-      this.placingIconEl.innerHTML = DEVICE_SVG[sim.pendingDeviceKind];
+      this.placingIconEl.innerHTML = deviceIcon(sim.pendingDeviceKind);
       this.placingNameEl.textContent = lang === "zh" ? meta.nameZh : meta.nameEn;
       const prev = sim.previewTile;
       const valid = prev ? sim.isValidPlacement(sim.pendingDeviceKind, prev.col, prev.row, prev.rotation) : false;
