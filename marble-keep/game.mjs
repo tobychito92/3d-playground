@@ -1,6 +1,6 @@
 // src/main.ts
 import * as THREE2 from "three";
-import { makeChapters, chapterDrafts, SPECIALISTS } from "./campaign.mjs?v=campaign1";
+import { makeChapters, chapterDrafts, SPECIALISTS } from "./campaign.mjs?v=formations1";
 import { createChapterScenery } from "./scenes.mjs?v=campaign1";
 
 // src/audio.ts
@@ -104,126 +104,7 @@ var AudioSystem = class {
 };
 
 // src/chapters.ts
-var OLD_OUTPOST = [
-  {
-    id: "mistvale_outpost",
-    nameZh: "\u9727\u8C37\u524D\u54E8",
-    nameEn: "Mistvale Outpost",
-    stages: [
-      // Stage 1: Two toy spearmen with an easy direct hit
-      {
-        index: 0,
-        nameZh: "\u4E00\u30FB\u524D\u54E8\u8A66\u92D2",
-        nameEn: "1 \xB7 First Volley",
-        cueZh: "\u7784\u6E96\u5169\u540D\u9676\u571F\u9577\u77DB\u5175\uFF01",
-        cueEn: "Line up an easy direct hit!",
-        spawns: [
-          { kind: "spearman", col: 1, zOffset: -4.2 },
-          { kind: "spearman", col: 3, zOffset: -4.2 }
-        ]
-      },
-      // Stage 2: Fast moss slimes and first placed device
-      {
-        index: 1,
-        nameZh: "\u4E8C\u30FB\u82D4\u861A\u53F2\u840A\u59C6",
-        nameEn: "2 \xB7 Moss Slimes",
-        cueZh: "\u5584\u7528\u4F60\u7684\u9996\u5EA7\u6A5F\u95DC\u5F48\u64CA\u75BE\u884C\u53F2\u840A\u59C6",
-        cueEn: "Bank off your new contraption!",
-        spawns: [
-          { kind: "slime", col: 0, zOffset: -6.2 },
-          { kind: "slime", col: 2, zOffset: -5.2 },
-          { kind: "slime", col: 4, zOffset: -6.2 }
-        ]
-      },
-      // Stage 3: Shield soldiers weak from sides / spring ramp
-      {
-        index: 2,
-        nameZh: "\u4E09\u30FB\u9285\u76FE\u6B65\u5175",
-        nameEn: "3 \xB7 Shield Wall",
-        cueZh: "\u6B63\u9762\u8209\u76FE\u683C\u64CB\uFF01\u7E5E\u5074\u64CA\u6216\u4EE5\u8DF3\u53F0\u98DB\u8D8A",
-        cueEn: "Front shields block \u2014 flank or vault over!",
-        spawns: [
-          { kind: "shield", col: 1, zOffset: -5.4 },
-          { kind: "shield", col: 3, zOffset: -5.4 },
-          { kind: "spearman", col: 2, zOffset: -7.4 }
-        ]
-      },
-      // Stage 4: Split slimes
-      {
-        index: 3,
-        nameZh: "\u56DB\u30FB\u5206\u88C2\u53F2\u840A\u59C6",
-        nameEn: "4 \xB7 Split Slimes",
-        cueZh: "\u64CA\u7834\u5927\u53F2\u840A\u59C6\u6703\u5206\u88C2\u6210\u5169\u96BB\u5C0F\u53F2\u840A\u59C6",
-        cueEn: "Big slimes split into two nimble minis!",
-        spawns: [
-          { kind: "split_slime", col: 1, zOffset: -5.8 },
-          { kind: "split_slime", col: 3, zOffset: -5.8 },
-          { kind: "slime", col: 2, zOffset: -7.5 }
-        ]
-      },
-      // Stage 5: Marching pair across two lanes
-      {
-        index: 4,
-        nameZh: "\u4E94\u30FB\u96D9\u8DEF\u4E26\u9032",
-        nameEn: "5 \xB7 Twin Flanks",
-        cueZh: "\u5DE6\u53F3\u96D9\u8DEF\u593E\u64CA\uFF0C\u5229\u7528\u6298\u5C04\u6E05\u5834",
-        cueEn: "Twin lanes advancing \u2014 ricochet across!",
-        spawns: [
-          { kind: "shield", col: 0, zOffset: -5.5 },
-          { kind: "spearman", col: 0, zOffset: -7.3 },
-          { kind: "shield", col: 4, zOffset: -5.5 },
-          { kind: "spearman", col: 4, zOffset: -7.3 }
-        ]
-      },
-      // Stage 6: Rolling rock golems + hazard lane
-      {
-        index: 5,
-        nameZh: "\u516D\u30FB\u6EFE\u5CA9\u9B54\u50CF",
-        nameEn: "6 \xB7 Rock Golems",
-        cueZh: "\u91CD\u7532\u5CA9\u50CF\u7DE9\u6B65\u903C\u8FD1\uFF0C\u5C0E\u5411\u7194\u5CA9\u69FD\u6216\u9023\u74B0\u5F48\u64CA",
-        cueEn: "Heavy golems rolling in \u2014 watch the hazard lane!",
-        spawns: [
-          { kind: "golem", col: 1, zOffset: -6.2 },
-          { kind: "golem", col: 3, zOffset: -6.8 },
-          { kind: "slime", col: 2, zOffset: -7.8 }
-        ]
-      },
-      // Stage 7: Mixed formation and flank
-      {
-        index: 6,
-        nameZh: "\u4E03\u30FB\u524D\u54E8\u5408\u570D",
-        nameEn: "7 \xB7 Mixed Assault",
-        cueZh: "\u76FE\u5175\u8B77\u9663\u3001\u5206\u88C2\u602A\u7E5E\u7FFC",
-        cueEn: "Shield vanguard with flanking slimes!",
-        spawns: [
-          { kind: "shield", col: 2, zOffset: -5.4 },
-          { kind: "spearman", col: 1, zOffset: -6.6 },
-          { kind: "spearman", col: 3, zOffset: -6.6 },
-          { kind: "split_slime", col: 0, zOffset: -7.8 },
-          { kind: "slime", col: 4, zOffset: -7.6 }
-        ]
-      },
-      // Stage 8: Clay Fortress Captain boss
-      {
-        index: 7,
-        nameZh: "\u516B\u30FB\u9676\u5821\u968A\u9577",
-        nameEn: "8 \xB7 Clay Fortress Captain",
-        cueZh: "\u5148\u64CA\u788E\u4E09\u5C64\u8B77\u7532\uFF0C\u518D\u7784\u6E96\u767C\u5149\u6838\u5FC3\uFF01",
-        cueEn: "Shatter 3 armor plates to expose the glowing core!",
-        spawns: [
-          { kind: "boss", col: 2, zOffset: -6.4 },
-          { kind: "spearman", col: 0, zOffset: -7.6 },
-          { kind: "spearman", col: 4, zOffset: -7.6 }
-        ]
-      },
-      {"index":8,"nameZh":"9・蛇影突擊","nameEn":"9 · Serpent Run","cueZh":"蛇影兵左右橫移；瞄準牠下一步。","cueEn":"Raiders weave. Aim where they’re going.","spawns":[{"kind":"raider","col":0,"zOffset":-6},{"kind":"raider","col":2,"zOffset":-5.5},{"kind":"raider","col":4,"zOffset":-6},{"kind":"scout","col":3,"zOffset":-7.6}]},
-      {"index":9,"nameZh":"10・寒霜疾行","nameEn":"10 · Frostline Charge","cueZh":"疾行兵閃光後衝刺；冰霜燈可拖慢前進。","cueEn":"Scouts flash before dashing. Frost lanterns slow the push.","spawns":[{"kind":"scout","col":0,"zOffset":-7.4},{"kind":"scout","col":4,"zOffset":-7.4},{"kind":"raider","col":2,"zOffset":-5.9},{"kind":"shield","col":1,"zOffset":-5},{"kind":"shield","col":3,"zOffset":-5}]},
-      {"index":10,"nameZh":"11・回音祭壇","nameEn":"11 · Echo Shrine","cueZh":"優先擊倒會治療附近敵人嘅鈴醫。","cueEn":"Take out bell medics before they heal nearby foes.","spawns":[{"kind":"medic","col":1,"zOffset":-7.3},{"kind":"medic","col":3,"zOffset":-7.3},{"kind":"golem","col":1,"zOffset":-5.4},{"kind":"golem","col":3,"zOffset":-5.4},{"kind":"raider","col":2,"zOffset":-6.5}]},
-      {"index":11,"nameZh":"12・碎谷決戰","nameEn":"12 · Shattered Vale","cueZh":"隊長有護盾同治療支援，先逐個拆陣。","cueEn":"Break the support line before taking on the captain.","spawns":[{"kind":"boss","col":2,"zOffset":-6.7},{"kind":"medic","col":2,"zOffset":-8},{"kind":"shield","col":1,"zOffset":-5.2},{"kind":"shield","col":3,"zOffset":-5.2},{"kind":"scout","col":0,"zOffset":-7.9},{"kind":"raider","col":4,"zOffset":-7.3}]}
-    ]
-  }
-];
-var CHAPTERS = makeChapters(OLD_OUTPOST[0].stages);
+var CHAPTERS = makeChapters();
 var DRAFT_TABLE = [
   ["bumper", "paddle", "wind"],
   // After Stage 1
@@ -255,7 +136,7 @@ var EXPANSION_RAILS = {
   10: [[-3.15,-7.08,-1.45,-7.88],[1.45,-7.88,3.15,-7.08]],
   11: [[-5.65,-3.8,-5.1,-2.15],[5.10,-2.15,5.65,-3.8],[-0.95,-8.2,0.95,-8.2]]
 };
-var STAGE_MARBLE_CAPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+var STAGE_MARBLE_CAPS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 function campaignRails(chapterIndex, waveIndex) {
   if (chapterIndex === 0) return EXPANSION_RAILS[waveIndex] || [];
   if (waveIndex < 2) return [];
@@ -456,6 +337,9 @@ var PinballSim = class {
   launcherFeedbackTimer = 0;
   launcherFeedbackKind = null;
   enemies = [];
+  waveTime = 0;
+  spawnCursor = 0;
+  get pendingEnemies() { return this.chapter.stages[this.stageIndex].spawns.length - this.spawnCursor; }
   devices = [];
   draftChoices = [];
   pendingDeviceKind = null;
@@ -475,7 +359,7 @@ var PinballSim = class {
     this.buildBoardWalls();
   }
   get maxMarbles() {
-    return getMaxMarblesForStage(this.stageIndex);
+    return Math.min(this.chapter.ammo, getMaxMarblesForStage(this.stageIndex) + (this.chapterIndex>=7 ? 1 : 0));
   }
   get activeMarbleCount() {
     return this.marbles.length;
@@ -563,16 +447,29 @@ var PinballSim = class {
   }
   loadStage(idx) {
     this.stageIndex = idx;
-    const stageDef = this.chapter.stages[idx];
     this.buildBoardWalls();
     for (const [ax,az,bx,bz] of campaignRails(this.chapterIndex, idx)) this.walls.push({ax,az,bx,bz,restitution:0.94});
     this.enemies = [];
-    for (const sp of stageDef.spawns) {
-      this.enemies.push(this.createEnemy(sp.kind, sp.col, sp.zOffset));
-    }
+    this.waveTime = 0;
+    this.spawnCursor = 0;
+    this.advanceReinforcements(0);
     this.resetMarbles();
     this.stageBannerTimer = 2.6;
     this.cb.onHudDirty();
+  }
+  advanceReinforcements(dt) {
+    this.waveTime += dt;
+    const queue = this.chapter.stages[this.stageIndex].spawns;
+    let changed = false;
+    while (this.spawnCursor < queue.length && queue[this.spawnCursor].at <= this.waveTime + .00001) {
+      const sp = queue[this.spawnCursor++];
+      const e = this.createEnemy(sp.kind, sp.col, sp.zOffset);
+      e.speed *= this.chapter.speed;
+      this.enemies.push(e);
+      changed = true;
+      if (sp.at > 0) this.cb.onSpark({x:e.x,y:.25,z:e.z,color:0xffd293,count:4});
+    }
+    if(changed) this.cb.onHudDirty();
   }
   createEnemy(kind, col, z) {
     const pos = tileToWorld(col, 0);
@@ -783,7 +680,7 @@ var PinballSim = class {
     const speed = BOARD.MIN_LAUNCH_SPEED + p * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED);
     const marble = this.createLaunchedMarble(nx * speed, nz * speed);
     this.marbles.push(marble);
-    this.launchCooldown = BOARD.LAUNCH_COOLDOWN;
+    this.launchCooldown = this.chapter.interval;
     this.launcherFeedbackTimer = 0;
     this.launcherFeedbackKind = null;
     this.cb.onSound("launch", 0.65);
@@ -931,6 +828,7 @@ var PinballSim = class {
       }
     }
     if (this.screen !== "playing") return;
+    this.advanceReinforcements(dt);
     if (this.launchCooldown > 0) {
       this.launchCooldown = Math.max(0, this.launchCooldown - dt);
       if (this.launchCooldown === 0) {
@@ -995,7 +893,7 @@ var PinballSim = class {
       return;
     }
     const aliveCount = this.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0);
-    if (aliveCount === 0) {
+    if (aliveCount === 0 && this.pendingEnemies === 0) {
       this.cb.onSound("stage_clear", 0.65);
       this.score += 150 * (this.stageIndex + 1);
       if (this.stageIndex >= this.chapter.stages.length - 1) {
@@ -1418,6 +1316,28 @@ var PinballSim = class {
       e.shieldFlash = Math.max(0, e.shieldFlash - dt * 4);
       e.animPhase += dt * (e.kind === "slime" || e.kind === "mini_slime" ? 7 : 4.2);
       let moveSpeed = e.speed;
+      e.rallyTimer = Math.max(0,(e.rallyTimer || 0)-dt);
+      if (e.trait === "drum") {
+        const old = e.telegraphTimer;
+        e.telegraphTimer -= dt;
+        if (old > 0 && e.telegraphTimer <= 0) {
+          e.telegraphTimer = 3.7;
+          e.surgeTimer = .6;
+          for (const ally of this.enemies) if (ally.alive && ally !== e && ally.trait !== "drum" && Math.hypot(ally.x-e.x,ally.z-e.z)<3.9) ally.rallyTimer=1.2;
+          this.cb.onSpark({x:e.x,y:.52,z:e.z,color:0xf8bf66,count:10});
+        } else e.surgeTimer = Math.max(0,e.surgeTimer-dt);
+      } else if (e.trait === "burrow") {
+        if (!e.traitUsed && e.z > -2.55) {
+          e.traitUsed=true;
+          e.burrowGoal=tileToWorld(Math.max(0,Math.min(4,e.laneCol+(e.laneCol===2?(e.id%2?1:-1):e.laneCol<2?1:-1))),0).x;
+          e.surgeTimer=.62;
+          this.cb.onSpark({x:e.x,y:.18,z:e.z,color:0xcd9ed8,count:8});
+        }
+        if (e.surgeTimer>0) {
+          e.surgeTimer=Math.max(0,e.surgeTimer-dt);
+          e.x+=(e.burrowGoal-e.x)*Math.min(1,dt*7.5);
+        }
+      }
       if (e.kind === "boss") {
         e.telegraphTimer -= dt;
         if (e.telegraphTimer <= 0) {
@@ -1500,6 +1420,7 @@ var PinballSim = class {
           break;
         }
       }
+      if(e.rallyTimer > 0) moveSpeed *= 1.34;
       e.z += moveSpeed * dt;
       for (const d of this.devices) {
         if (d.kind === "lava" && e.trait !== "forge") {
@@ -2083,6 +2004,28 @@ var DioramaRenderer = class {
     const trait = signature?.habit;
     const orb = (r,mat,x,y,z,sx=1,sy=1,sz=1)=>add(new THREE.SphereGeometry(r,12,9),mat,x,y,z,sx,sy,sz);
     const crystal = (r,mat,x,y,z,sx=1,sy=1,sz=1)=>add(new THREE.OctahedronGeometry(r),mat,x,y,z,sx,sy,sz);
+    if (trait==="drum") {
+      orb(.32,clay,0,.58,0,1,.95,.69);
+      orb(.20,accent,0,.93,-.02);
+      add(new THREE.CylinderGeometry(.27,.27,.37,12),accent,0,.61,.31).rotation.x=Math.PI/2;
+      add(new THREE.CylinderGeometry(.24,.24,.036,12),clay,0,.61,.51).rotation.x=Math.PI/2;
+      add(new THREE.TorusGeometry(.245,.030,6,20),glow,0,.61,.54);
+      for(const side of [-1,1]){
+        orb(.092,garnish,side*.23,.17,.05,1,1,1.31);
+        add(new THREE.CapsuleGeometry(.027,.36,3,6),garnish,side*.26,.74,.39).rotation.z=side*.67;
+      }
+      return group;
+    }
+    if (trait==="burrow") {
+      orb(.36,clay,0,.39,0,1.04,.66,1.15);
+      orb(.21,accent,0,.58,.14,.98,.87,.88);
+      crystal(.25,garnish,0,.32,.43,.79,.67,1.40);
+      for(const side of [-1,1]){
+        orb(.051,glow,side*.12,.59,.31);
+        crystal(.21,clay,side*.37,.27,.20,1.33,.63,1);
+      }
+      return group;
+    }
     if (trait==="shell") {
       // Low shell, side claws and articulated legs present a true crab silhouette from overhead.
       orb(.48,accent,0,.30,-.035,1.05,.70,.82);
@@ -2248,7 +2191,7 @@ var DioramaRenderer = class {
     g.userData.hpFill = hpFill;
     g.userData.hpMat = hpMat;
     g.userData.barW = barW;
-    if (e.kind === "boss" || e.kind === "scout" || e.kind === "medic" || ["leap","shell","surge","stitch","ward"].includes(e.trait)) {
+    if (e.kind === "boss" || e.kind === "scout" || e.kind === "medic" || ["leap","shell","surge","stitch","ward","drum","burrow"].includes(e.trait)) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(e.kind === "boss" ? 0.95 : 0.55, e.kind === "boss" ? 1.32 : 0.78, 28),
         new THREE.MeshBasicMaterial({ color: 16765514, side: THREE.DoubleSide, transparent: true, opacity: 0 })
@@ -2530,7 +2473,11 @@ var DioramaRenderer = class {
       const ring = g.userData.telegraphRing;
       if (ring) {
         const mat = ring.material;
-        if (e.trait === "shell") {
+        if (e.trait === "drum" || e.trait === "burrow") {
+          mat.color.setHex(e.trait === "drum" ? 0xf8bf66 : 0xcd9ed8);
+          mat.opacity = e.surgeTimer > 0 ? .84 : 0;
+          ring.scale.setScalar(1 + (0.65-e.surgeTimer)*1.25);
+        } else if (e.trait === "shell") {
           mat.color.setHex(0x77def8);
           mat.opacity = e.surgeTimer > 0 ? .85 : 0;
           ring.scale.setScalar(1.02);
@@ -2965,7 +2912,8 @@ var UiController = class {
       }
       this.chapterSelect.value = String(sim.chapterIndex);
       this.chapterLabel.textContent = zh ? "選擇關卡" : "Choose level";
-      this.chapterGuide.textContent = sim.chapter[zh ? "cueZh" : "cueEn"];
+      const c=sim.chapter;
+      this.chapterGuide.textContent = (zh ? `難度 ${c.difficulty}/11 · ${c.patternZh} · ${c.cueZh}` : `Difficulty ${c.difficulty}/11 · ${c.patternEn} · ${c.cueEn}`);
     }
     this.startBtn.textContent = t.play;
     this.mapBtn.title = zh ? "選擇關卡" : "Choose level";
@@ -2989,7 +2937,9 @@ var UiController = class {
     }
     this.stageDotsEl.innerHTML = dotsHtml;
     const alive = sim.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0);
-    this.enemyCountEl.textContent = `\u2694 ${alive}`;
+    const incoming = scr === "playing" ? sim.pendingEnemies : 0;
+    this.enemyCountEl.textContent = `⚔ ${alive}` + (incoming ? ` · +${incoming}` : "");
+    this.enemyCountEl.setAttribute("aria-label", zh ? `敵人 ${alive}，未入場 ${incoming}` : `${alive} enemies on board, ${incoming} incoming`);
     const maxM = sim.maxMarbles;
     const availM = sim.availableMarbles;
     const cooling = sim.launchCooldown > 0 && availM > 0;
@@ -3318,7 +3268,8 @@ async function bootstrap() {
       chapterId:sim.chapter.id,
       chapters:CHAPTERS.length,
       completedChapters:[...sim.completedChapters],
-      enemiesRemaining: sim.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0),
+      enemiesRemaining: sim.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0) + sim.pendingEnemies,
+      incomingEnemies: sim.pendingEnemies,
       placedDevices: sim.devices.length,
       marbleInCradle: sim.canLaunch(),
       marblePos: leadPos,
