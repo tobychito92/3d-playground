@@ -661,7 +661,16 @@
     #enemy-book-list strong{color:#ffe4a4}
     .enemy-book :focus-visible{outline:3px solid #ffe9ad;outline-offset:2px}
 
-    @media(max-width:560px){.title-actions{gap:7px}.title-plaque{padding:16px 17px 20px}.title-main{margin-bottom:12px}}
+    @supports (overflow:clip) { html,body,#game-wrap{overflow:clip} }
+    @media(max-width:560px){
+      .title-actions{gap:7px}.title-plaque{padding:16px 17px 20px}.title-main{margin-bottom:12px}
+      .hud{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 7px}
+      .hud-center{justify-content:flex-end;min-width:0}
+      .hud-right{grid-column:1/-1;justify-content:flex-end;gap:5px;min-width:0;flex-wrap:wrap}
+      .hud-right .icon-btn{min-width:44px;min-height:44px;padding:3px 7px;font-size:14px}
+      .hud .hearts-pill,.hud .stage-pill{padding:3px 8px;gap:4px;white-space:nowrap}
+      .stage-toast{top:104px}
+    }
   </style>
   <script src="../shared/3d-start.js?v=1"></script>
 </head>
@@ -670,6 +679,6 @@
     <canvas id="game-canvas"></canvas>
     <div id="ui-root"></div>
   </div>
-  <script type="module" src="./game.mjs?v=elemental1"></script>
+  <script type="module" src="./game.mjs?v=elemental2"></script>
 </body>
 </html>
