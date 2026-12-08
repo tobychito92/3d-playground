@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html data-arcade-game="marble" lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -673,6 +673,7 @@
     }
   </style>
   <script src="../shared/3d-start.js?v=1"></script>
+  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
 </head>
 <body>
   <div id="game-wrap">
@@ -680,5 +681,6 @@
     <div id="ui-root"></div>
   </div>
   <script type="module" src="./game.mjs?v=elemental2"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
 </body>
 </html>

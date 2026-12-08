@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html data-arcade-game="post" lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
@@ -1101,6 +1101,7 @@
   #hud-approach[hidden] { display: none; }
 </style>
   <script src="../shared/3d-start.js?v=1"></script>
+  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -1289,5 +1290,6 @@
   </div>
 
   <script type="module" src="dist/bundle.js?v=20261208-flight-lanes"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-HK">
+<html data-arcade-game="cafe" lang="zh-HK">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -924,6 +924,7 @@
 
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script>
   <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
 </head>
 <body>
   <div id="app">
@@ -933,5 +934,6 @@
     <div id="overlay-layer"></div>
   </div>
   <script src="dist/bundle.js?v=20261208-night-market-kitchen"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
 </body>
 </html>

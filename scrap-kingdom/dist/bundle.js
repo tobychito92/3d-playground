@@ -9623,8 +9623,9 @@ function renderBinder(snap) {
       b.textContent = label;
       b.addEventListener("click", onClick);
       row.appendChild(b);
+      return b;
     };
-    mkBtn("\u7E7C\u7E8C\u5192\u96AA", "mustard", () => closeBinder());
+    mkBtn("\u7E7C\u7E8C\u5192\u96AA", "mustard", () => closeBinder()).setAttribute("data-arcade-resume", "");
     mkBtn(`\u95DC\u9589\u9707\u52D5\uFF1A${snap.noShake ? "\u958B" : "\u95DC"}`, "", () => {
       game.toggleNoShake();
       if (latestState) renderBinder(latestState);

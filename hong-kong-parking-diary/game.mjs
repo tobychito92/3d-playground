@@ -3870,6 +3870,12 @@ var HKParkingGame = class {
         this.updateWindowState();
       },
       pause: () => {
+        this.input.handleBlur();
+        this.input.touchState.steerInput = 0;
+        this.input.touchState.wheelTarget = null;
+        this.input.touchState.throttle = 0;
+        this.input.touchState.brake = 0;
+        this.input.touchState.clutch = 0;
         this.paused = true;
       },
       resume: () => {

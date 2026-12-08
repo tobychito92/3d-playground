@@ -139,7 +139,10 @@ function wakeAudio(){if(!soundOn) return;try{const C=window.AudioContext||window
 const dic=()=>I18N[lang];
 const unitName=u=>UNITS[u][lang];
 const sideName=i=>i===0?dic().p0:mode==="cpu"?dic().computer:dic().p1;
-const running=()=>Boolean(ready&&match&&!match.ended);
+let duelPaused=false;
+const canPause=()=>Boolean(ready&&match&&!match.ended);
+const running=()=>canPause()&&!duelPaused;
+window.arcadeDuel={canPause,pause(){duelPaused=true;},resume(){duelPaused=false;}};
 function status(kind,...args){
  lastMessage={kind,args};
  renderStatus();

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant-HK">
+<html data-arcade-game="parking" lang="zh-Hant-HK">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -807,12 +807,14 @@
     @media(max-height:500px){#parking-radar{top:34%;left:6px;width:81px}#parking-radar svg{height:32px}.exam-tools{top:35%}#wm-overhead{max-height:88px}}
   </style>
   <script src="../shared/3d-start.js?v=1"></script>
+  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
 </head>
 <body>
   <div id="game-root">
     <canvas id="gl-canvas"></canvas>
     <div id="ui-layer"></div>
   </div>
-  <script type="module" src="./game.mjs?v=exam-1"></script>
+  <script type="module" src="./game.mjs?v=exam-1-pause"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
 </body>
 </html>

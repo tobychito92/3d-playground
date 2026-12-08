@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html data-arcade-game="scrap" lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -1288,6 +1288,7 @@
 <link rel="stylesheet" href="mobile-controls.css">
 <script src="mobile-controls.js?v=magnetic-expedition1" defer></script>
   <script src="../shared/3d-start.js?v=1"></script>
+  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
 </head>
 <body>
   <div id="app">
@@ -1354,12 +1355,12 @@
           </div>
         </div>
 
+        <button id="btn-pause" class="touch-chip-btn plum" type="button" aria-label="暫停設定"></button>
         <div class="hud-right">
           <div class="hud-btn-row">
             <button id="btn-world-map" class="touch-chip-btn mustard" type="button" aria-label="地圖與任務"></button>
             <button id="btn-codex" class="touch-chip-btn teal" type="button" aria-label="廢鐵圖鑑"></button>
             <button id="btn-workshop" class="touch-chip-btn" type="button" aria-label="返回工坊"></button>
-            <button id="btn-pause" class="touch-chip-btn plum" type="button" aria-label="暫停設定"></button>
           </div>
           <div id="minimap-card" class="minimap-card" title="點擊開啟地圖與任務">
             <canvas id="minimap-canvas" width="144" height="144"></canvas>
@@ -1532,6 +1533,7 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=magnetic-expedition1"></script>
+  <script type="module" src="dist/bundle.js?v=magnetic-expedition1-pause"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
 </body>
 </html>
