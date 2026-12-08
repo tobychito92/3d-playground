@@ -1,0 +1,71 @@
+/* Read-only adapters for saves on the same GitHub Pages origin. Do not use
+   feedback, account data or fake a win from a high score. */
+const deck=[
+  ['yokai-movers','妖怪搬屋公司','📦'],
+  ['scrap-kingdom','垃圾王國','🧲'],
+  ['cloud-post','雲上郵差','✈️'],
+  ['monster-wash','怪獸洗衣房','🫧'],
+  ['bubble-squad','泡泡特攻隊','🎯'],
+  ['rainy-night-cafe','港式茶記','☕'],
+  ['lantern-bastion','風雪燈城','🏮'],
+  ['moonlight-mix','月光小酌','🌙'],
+  ['marble-keep','彈珠守城','🔮'],
+  ['hong-kong-parking-diary','香港泊車誌','🚙']
+];
+export const medalGames=Object.freeze(deck.map(x=>Object.freeze(x)));
+function table(v){return v&&typeof v==='object'&&!Array.isArray(v)?Object.values(v):[]}
+function anyId(v){return Array.isArray(v)&&v.some(x=>typeof x==='string'&&x.trim().length>0)}
+function numbered(v,min,max){return Array.isArray(v)&&v.some(x=>Number.isInteger(x)&&x>=min&&x<=max)}
+const rank=(clear,gold=false)=>gold?'gold':clear?'cleared':'locked';
+export function readMedals(storage){
+  const read=key=>{try{const value=storage.getItem(key);return typeof value==='string'&&value.length<500000?JSON.parse(value):null}catch{return null}};
+  const moves=table(read('yuujing_campaign_v3')?.levels).filter(v=>v?.completed===true);
+  const scrap=read('scrap_kingdom_open_world_v3'),classic=read('scrap_kingdom_classic_clear_v1');
+  const cloud=read('cloud_post_save_v1'),wash=table(read('monster_wash_save_v1')?.records);
+  const bubble=read('bubble_squad_records_v1'),cafe=read('hk_cafe_market_v1');
+  const lantern=table(read('lantern_bastion_completed_stages'));
+  const lanternStars=table(read('lantern-bastion:campaign-stars-v1'));
+  const moon=read('moonlight_mix_save_v1'),marble=read('marblekeep_campaign-v1');
+  const parking=table(read('hk_parking_diary_v1')?.medals);
+  return {
+    'yokai-movers':rank(moves.length>0,moves.some(v=>['金','S'].includes(v.bestGrade))),
+    'scrap-kingdom':rank(classic===true||(Number.isSafeInteger(classic)&&classic>0)||
+        Array.isArray(scrap?.completedMissions)&&scrap.completedMissions.some(v=>['mission_scrapyard','mission_harbor','mission_landfill'].includes(v))),
+    'cloud-post':rank(Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0,
+        Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0&&cloud.bestStars===3),
+    'monster-wash':rank(wash.some(v=>['bronze','silver','gold'].includes(v?.medal)),wash.some(v=>v?.medal==='gold')),
+    'bubble-squad':rank(anyId(bubble?.arenasCleared)),
+    'rainy-night-cafe':rank(cafe?.unlocked===true),
+    'lantern-bastion':rank(lantern.some(v=>v===true)||lanternStars.some(v=>v===1||v===2),lanternStars.some(v=>v===3)),
+    'moonlight-mix':rank(numbered(moon?.completedShifts,0,9999)),
+    'marble-keep':rank(numbered(marble?.done,0,19)),
+    'hong-kong-parking-diary':rank(parking.some(v=>['bronze','silver','gold'].includes(v)),parking.includes('gold'))
+  };
+}
+const labels={locked:'未有紀錄',cleared:'已過關',gold:'金牌／三星'};
+function draw(){
+  const rail=document.getElementById('medal-list');if(!rail)return;
+  const summary=document.getElementById('medal-status'),data=readMedals({getItem:key=>window.localStorage.getItem(key)});
+  const total=medalGames.filter(([key])=>data[key]!=='locked').length;
+  summary.textContent='已取得 '+total+' / '+medalGames.length+' 款遊戲嘅勳章';
+  const nodes=medalGames.map(([key,name,icon])=>{
+    const a=document.createElement('a');a.className='medal-chip';
+    a.href='#game-'+key;
+    a.dataset.medal=data[key];
+    a.title=name+'：'+labels[data[key]];
+    a.setAttribute('aria-label',a.title);
+    const img=document.createElement('span');img.textContent=icon;img.setAttribute('aria-hidden','true');
+    const txt=document.createElement('span');txt.textContent=name;
+    const note=document.createElement('small');note.textContent=labels[data[key]];
+    a.append(img,txt,note);return a;
+  });
+  const active=document.activeElement?.getAttribute('href');
+  rail.replaceChildren(...nodes);
+  if(active?.startsWith('#game-'))nodes.find(x=>x.getAttribute('href')===active)?.focus({preventScroll:true});
+  document.getElementById('playground-medals').hidden=false;
+}
+if(typeof window!=='undefined'){
+  draw();
+  window.addEventListener('pageshow',draw);
+  window.addEventListener('storage',draw);
+}

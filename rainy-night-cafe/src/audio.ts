@@ -36,6 +36,9 @@ export class AudioManager {
   private unlocked = false;
   private muted = false;
   private paused = false;
+  private rush = false;
+
+  public setRush(on: boolean): void { this.rush = on; this.syncVolumes(); }
 
   public unlock(): void {
     if (!this.unlocked) {
@@ -120,6 +123,7 @@ export class AudioManager {
   private syncVolumes(): void {
     if (this.bgmEl) {
       this.bgmEl.muted = this.muted;
+      this.bgmEl.playbackRate = this.rush ? 1.18 : 1;
       this.bgmEl.volume = this.paused ? 0.14 : 0.34;
       if (!this.muted && this.unlocked && this.bgmEl.paused) {
         void this.bgmEl.play().catch(() => {});

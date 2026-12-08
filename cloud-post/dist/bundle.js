@@ -428,12 +428,23 @@ var STRINGS = {
   en: EN
 };
 // Match the actual scoring thresholds; only these fragile deliveries need this cue.
+const routeWeather = {
+  classic: ["updraft"], icemist: ["cold", "crosswind"], thunderbuoy: ["turbulence", "rain"], sunsetbell: ["updraft", "turbulence"],
+  outersquall: ["crosswind", "rain"], nightlantern: ["night", "crosswind"], frozenridge: ["cold", "updraft"], cliffcity: ["turbulence", "crosswind"]
+};
+const flightCopy = {
+  "zh-TW": { lock:"完成 1 趟正式配送即可解鎖限時模式", altitude:"相對停機坪高度", skim:"貼環特技", chain:"氣流連鎖", turn:"減速並與泊位對高", weather:{updraft:"上升氣流",cold:"低溫",crosswind:"強側風",turbulence:"高空亂流",rain:"雨帶",night:"夜航"} },
+  en: { lock:"Finish 1 scored run to unlock Time Trial", altitude:"Height versus landing pad", skim:"Ring skim", chain:"Thermal chain", turn:"Slow down and match pad height", weather:{updraft:"Thermals",cold:"Low temperature",crosswind:"Strong crosswind",turbulence:"High-altitude turbulence",rain:"Rain",night:"Night flight"} }
+};
+function manualDock(mode, rule) {
+  return mode === "timetrial" || rule === "fragile_glass" || rule === "fragile_clocks";
+}
 function fragileApproachIssue(rule, speed, descent, swing) {
   if (rule === "fragile_glass") {
-    return descent < -5.5 ? "lift" : speed > 14.5 ? "slow" : "ready";
+    return descent < -4.2 ? "lift" : speed > 12 ? "slow" : "ready";
   }
   if (rule === "fragile_clocks") {
-    return descent < -3.8 ? "lift" : speed > 11.5 ? "slow" : swing > 0.3 ? "steady" : "ready";
+    return descent < -3 ? "lift" : speed > 9.5 ? "slow" : swing > 0.3 ? "steady" : "ready";
   }
   return "";
 }
@@ -1252,6 +1263,13 @@ var FlightController = class {
   lastSafeYaw = 0;
   bumpCooldown = 0;
   updraftCooldown = 0;
+  ringVisits = new Set();
+  skimVisits = new Set();
+  skimCandidates = new Set();
+  ringChain = 0;
+  ringWindow = 0;
+  windVector = new THREE.Vector3();
+  windArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 3.8, 1), 4.5, 0x73edee, 1.3, 0.9);
   wasBoosting = false;
   bankAngle = 0;
   pitchAngle = 0;
@@ -1268,6 +1286,8 @@ var FlightController = class {
   constructor(airshipModel, slingCrateModel) {
     this.visualTilt.add(airshipModel);
     this.root.add(this.visualTilt);
+    this.root.add(this.windArrow);
+    this.windArrow.visible = false;
     this.propeller = airshipModel.getObjectByName("Propeller") ?? null;
     this.scarfTail = airshipModel.getObjectByName("ScarfTail") ?? null;
     this.slingPivot.position.set(0, 0.2, 0);
@@ -1308,6 +1328,13 @@ var FlightController = class {
     this.yaw = spawnYaw;
     this.yawVel = 0;
     this.speed = 6;
+    this.ringVisits.clear();
+    this.skimVisits.clear();
+    this.skimCandidates.clear();
+    this.ringChain = 0;
+    this.ringWindow = 0;
+    this.updraftCooldown = 0;
+    this.windArrow.visible = false;
     this.boostEnergy = 100;
     this.isBoosting = false;
     this.wasBoosting = false;
@@ -1358,14 +1385,19 @@ var FlightController = class {
   step(dt, input, loadout, env, activeDockPos, carryingRule, windBoostActive, frostShieldActive, slingActive = false) {
     this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
     this.updraftCooldown = Math.max(0, this.updraftCooldown - dt);
+    this.ringWindow = Math.max(0, this.ringWindow - dt);
+    if (!this.ringWindow) this.ringChain = 0;
+    this.windVector.set(0, 0, 0);
     let recovered = false;
     if (input.recoverPressed) {
+      this.skimCandidates.clear();
+      this.ringChain = this.ringWindow = 0;
       this.recoverToSafePoint();
       recovered = true;
     }
     const turboBonus = loadout === "turbo" ? 1.3 : 1;
     const cushionBonus = loadout === "cushion" ? 1.25 : 1;
-    const windTokenMult = windBoostActive ? 1.25 : 1;
+    const windTokenMult = (windBoostActive ? 1.25 : 1) * (1 + Math.min(3, this.ringChain) * 0.10);
     const wantsBoost = input.boost && this.boostEnergy > 6;
     this.isBoosting = wantsBoost;
     const boostStarted = this.isBoosting && !this.wasBoosting;
@@ -1418,6 +1450,7 @@ var FlightController = class {
         inWind = true;
         if (wz.isShortcut) inShortcutWind = true;
         this.vel.addScaledVector(wz.dir, wz.strength * dt * 1.45);
+        this.windVector.addScaledVector(wz.dir, wz.strength);
       }
     }
     let inCrosswind = false;
@@ -1428,6 +1461,7 @@ var FlightController = class {
         inWind = true;
         const falloff = 1 - horiz / cw.radius * 0.35;
         this.vel.addScaledVector(cw.dir, cw.strength * falloff * dt * 1.85);
+        this.windVector.addScaledVector(cw.dir, cw.strength * falloff);
       }
     }
     let inFrostGust = false;
@@ -1439,6 +1473,7 @@ var FlightController = class {
         } else {
           inFrostGust = true;
           this.vel.addScaledVector(fg.pushDir, fg.strength * dt * 1.5);
+          this.windVector.addScaledVector(fg.pushDir, fg.strength);
         }
       }
     }
@@ -1475,22 +1510,45 @@ var FlightController = class {
       if (horiz < sc.radius && Math.abs(this.pos.y - sc.center.y) < 11) {
         inStormCloud = true;
         inWind = true;
-        this.vel.x += Math.sin(sc.phase + this.pos.z * 0.1) * 9.5 * dt;
-        this.vel.z += Math.cos(sc.phase + this.pos.x * 0.1) * 9.5 * dt;
+        const gustX = Math.sin(sc.phase + this.pos.z * 0.1) * 9.5;
+        const gustZ = Math.cos(sc.phase + this.pos.x * 0.1) * 9.5;
+        this.vel.x += gustX * dt;
+        this.vel.z += gustZ * dt;
+        this.windVector.x += gustX;
+        this.windVector.z += gustZ;
         this.vel.y += Math.sin(this.pos.x * 0.25) * 4 * dt;
       }
     }
     let hitUpdraftRing = false;
+    let skimUpdraftRing = false;
     for (const ur of env.updraftRings) {
+      const offset = this.pos.distanceTo(ur.center);
+      if (offset <= ur.radius) this.skimCandidates.delete(ur);
+      if (offset > ur.radius + 2.6 && this.skimCandidates.delete(ur) && !this.ringVisits.has(ur)) {
+        this.skimVisits.add(ur);
+        skimUpdraftRing = true;
+      }
       if (!ur.active) continue;
-      if (this.pos.distanceTo(ur.center) <= ur.radius && this.updraftCooldown <= 0) {
+      if (offset <= ur.radius && this.updraftCooldown <= 0 && !this.ringVisits.has(ur)) {
+        this.ringVisits.add(ur);
+        this.ringChain = Math.min(4, this.ringChain + 1);
+        this.ringWindow = 10;
         hitUpdraftRing = true;
         inWind = true;
         inShortcutWind = true;
-        this.vel.addScaledVector(ur.dir, 22);
-        this.boostEnergy = Math.min(100, this.boostEnergy + 30);
-        this.updraftCooldown = 1.4;
+        this.vel.addScaledVector(ur.dir, 20 + 3 * this.ringChain);
+        this.boostEnergy = Math.min(100, this.boostEnergy + 25);
+        this.updraftCooldown = 0.7;
       }
+      if (offset <= ur.radius + 2.6 && offset > ur.radius && this.speed >= 10 &&
+          !this.ringVisits.has(ur) && !this.skimVisits.has(ur)) {
+        this.skimCandidates.add(ur);
+      }
+    }
+    this.windArrow.visible = this.windVector.lengthSq() > 0.8;
+    if (this.windArrow.visible) {
+      this.windVector.applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.yaw).normalize();
+      this.windArrow.setDirection(this.windVector);
     }
     let inRain = false;
     for (const rc of env.rainClouds) {
@@ -1500,7 +1558,7 @@ var FlightController = class {
       }
     }
     let autoStabilizing = false;
-    if (activeDockPos) {
+    if (activeDockPos && !manualDock(env.dockMode, carryingRule)) {
       const toDock = activeDockPos.clone().sub(this.pos);
       const dist = toDock.length();
       const gentleRequired = carryingRule === "fragile_glass" || carryingRule === "fragile_clocks";
@@ -1541,6 +1599,8 @@ var FlightController = class {
     this.prevVel.copy(this.vel);
     this.pos.addScaledVector(this.vel, dt);
     if (this.pos.y < -32) {
+      this.skimCandidates.clear();
+      this.ringChain = this.ringWindow = 0;
       this.recoverToSafePoint();
       recovered = true;
     }
@@ -1619,6 +1679,8 @@ var FlightController = class {
       inColdZone,
       hitNightBeaconIndex,
       hitUpdraftRing,
+      skimUpdraftRing,
+      ringChain: this.ringChain,
       hitHazardKind,
       autoStabilizing,
       recovered,
@@ -1629,6 +1691,7 @@ var FlightController = class {
     };
   }
   updateIdleShowcase(dt, elapsed) {
+    this.windArrow.visible = false;
     this.slingPivot.visible = false;
     this.pos.set(Math.sin(elapsed * 0.26) * 24, 15.5 + Math.sin(elapsed * 1.1) * 1.2, 28 + Math.cos(elapsed * 0.26) * 14);
     this.yaw = -elapsed * 0.26 + Math.PI * 0.5;
@@ -1979,6 +2042,10 @@ var HudSystem = class {
   modeFree = document.getElementById("mode-free");
   modeDaily = document.getElementById("mode-daily");
   modeTimeTrial = document.getElementById("mode-timetrial");
+  timeTrialHint = document.getElementById("time-trial-hint");
+  altitude = document.getElementById("altitude-readout");
+  altitudeNeedle = document.getElementById("altitude-needle");
+  altitudeValue = document.getElementById("altitude-value");
   modePractice = document.getElementById("mode-practice");
   boardTitleHeading = document.getElementById("board-title-heading");
   contractModeBadge = document.getElementById("contract-mode-badge");
@@ -2196,6 +2263,8 @@ var HudSystem = class {
     const s = getStrings(this.lang);
     this.titleRecords.innerHTML = `${UI_SVG.star}<span>${s.bestLabel} ${save.bestStars}</span><span class="rec-sep">\uFF5C</span>${UI_SVG.trophy}<span>${save.bestScore}</span>`;
     this.modeTimeTrial.disabled = !save.timeTrialUnlocked;
+    this.timeTrialHint.hidden = save.timeTrialUnlocked;
+    this.timeTrialHint.textContent = flightCopy[this.lang].lock;
     const ttIcon = save.timeTrialUnlocked ? UI_SVG.stopwatch : UI_SVG.lock;
     this.modeTimeTrial.innerHTML = `${ttIcon}<span>${s.modes.timetrial}</span>`;
     this.modeFree.classList.toggle("active", activeMode === "free");
@@ -2208,6 +2277,7 @@ var HudSystem = class {
     const modeIcon = mode === "daily" ? UI_SVG.calendar : mode === "timetrial" ? UI_SVG.stopwatch : mode === "practice" ? UI_SVG.practice : UI_SVG.cloudSun;
     this.contractModeBadge.innerHTML = `${modeIcon}<span>${s.modes[mode]}</span>`;
     this.contractCountLbl.textContent = s.selectedCount(selectedIds.size, Math.min(3, pool.length));
+    const conditions = flightCopy[this.lang].weather;
     this.routeRow.innerHTML = "";
     const unlockedSet = /* @__PURE__ */ new Set(["classic", ...unlockedRoutes]);
     const v3Routes = /* @__PURE__ */ new Set(["outersquall", "nightlantern", "frozenridge", "cliffcity"]);
@@ -2219,7 +2289,8 @@ var HudSystem = class {
       const icon = rg === "icemist" ? UI_SVG.snowflake : rg === "thunderbuoy" ? UI_SVG.bolt : rg === "sunsetbell" ? UI_SVG.bell : rg === "outersquall" ? UI_SVG.crosswind : rg === "nightlantern" ? UI_SVG.lantern : rg === "frozenridge" ? UI_SVG.flame : rg === "cliffcity" ? UI_SVG.sling : UI_SVG.cloudSun;
       const isUnlocked = unlockedSet.has(rg);
       const tagHtml = rg === "classic" ? "" : v3Routes.has(rg) ? `<span class="route-tag open">${s.routeOpenTag}</span>` : isUnlocked ? `<span class="route-tag unlocked">${s.routeUnlockedTag}</span>` : `<span class="route-tag">${s.routePracticeTag}</span>`;
-      btn.innerHTML = `${icon}<span>${s.routes[rg]}</span>${tagHtml}`;
+      btn.title = routeWeather[rg].map((w) => conditions[w]).join(" • ");
+      btn.innerHTML = `${icon}<span>${s.routes[rg]}<small class="route-weather">${btn.title}</small></span>${tagHtml}`;
       btn.addEventListener("click", () => this.cb.onSelectRoute(rg));
       this.routeRow.appendChild(btn);
     }
@@ -2348,7 +2419,14 @@ var HudSystem = class {
     if (params.activeBuffs.frostCharmSec > 0.1) {
       chips.push(`<span class="buff-chip frost">${UI_SVG.snowflake}${Math.ceil(params.activeBuffs.frostCharmSec)}s</span>`);
     }
+    if (params.ringChain > 1) chips.push(`<span class="buff-chip">${UI_SVG.wind}${flightCopy[this.lang].chain} ×${params.ringChain}</span>`);
     this.hudBuffs.innerHTML = chips.join("");
+    const y = -Math.round(params.deltaY);
+    this.altitude.style.setProperty("--needle", `${(50 - Math.max(-30, Math.min(30, y)) / 30 * 46).toFixed(1)}%`);
+    this.altitude.classList.toggle("aligned", Math.abs(y) <= 2);
+    this.altitude.hidden = params.targetKind === "none";
+    this.altitudeValue.textContent = y === 0 ? "±0 m" : `${y > 0 ? "+" : "−"}${Math.abs(y)} m`;
+    this.altitude.setAttribute("aria-label", `${flightCopy[this.lang].altitude}: ${this.altitudeValue.textContent}`);
     const deg = params.relAngleRad * 180 / Math.PI;
     this.hudArrow.style.transform = `rotate(${deg.toFixed(1)}deg)`;
     if (this.lastTargetKind !== params.targetKind) {
@@ -2370,7 +2448,7 @@ var HudSystem = class {
     if (this.hudApproach.dataset.cue !== params.approachCue || this.hudApproach.lang !== this.lang) {
       this.hudApproach.dataset.cue = params.approachCue;
       this.hudApproach.lang = this.lang;
-      this.hudApproach.textContent = (APPROACH_LABELS[this.lang] ?? APPROACH_LABELS["zh-TW"])[params.approachCue] ?? "";
+      this.hudApproach.textContent = (APPROACH_LABELS[this.lang] ?? APPROACH_LABELS["zh-TW"])[params.approachCue] ?? (params.approachCue === "manual" ? flightCopy[this.lang].turn : "");
       this.hudApproach.hidden = !params.approachCue;
     }
     this.hudTimerPill.classList.toggle("hidden", !params.showTimer);
@@ -3609,11 +3687,12 @@ function buildWorld(scene, models) {
     { center: [148, 29, -172], dir: [-0.6, 0.55, -0.58], period: 5.5, phase: 0.5 },
     { center: [174, 8, -104], dir: [0.65, 0.4, -0.64], period: 5.5, phase: 1.9 }
   ];
-  ringDefs.forEach((rd) => {
+  ringDefs.forEach((rd, index) => {
     const { group: rMesh, ringMat } = createUpdraftRingGroup();
     rMesh.position.set(...rd.center);
     group.add(rMesh);
     updraftRings.push({
+      chainLane: index < 4,
       center: new THREE2.Vector3(...rd.center),
       dir: new THREE2.Vector3(...rd.dir).normalize(),
       radius: 8.5,
@@ -3873,7 +3952,7 @@ function updateWorldVisuals(world, elapsed, dt) {
   }
   for (const ur of world.updraftRings) {
     const cycle = (elapsed + ur.phase) % ur.period / ur.period;
-    ur.active = cycle < 0.68;
+    ur.active = ur.chainLane || cycle < 0.68;
     ur.mesh.rotation.y += dt * (ur.active ? 1.8 : 0.4);
     ur.ringMat.emissiveIntensity = ur.active ? 0.95 + Math.sin(elapsed * 6) * 0.2 : 0.12;
     ur.ringMat.opacity = ur.active ? 1 : 0.45;
@@ -4425,7 +4504,8 @@ var CloudPostGame = class {
         frostGusts: this.world.frostGusts,
         stormClouds: this.world.stormClouds,
         updraftRings: this.world.updraftRings,
-        hazards: this.world.hazards
+        hazards: this.world.hazards,
+        dockMode: this.mode
       },
       target.kind !== "none" ? target.pos : null,
       carryingRule,
@@ -4448,8 +4528,14 @@ var CloudPostGame = class {
       this.audio.playSfx("pickup", 0.72);
       this.hud.showToast(s.toasts.beaconLit(litCount, this.world.nightBeacons.length), 1.8, "lantern");
     } else if (res.hitUpdraftRing) {
+      if (cur) cur.usedShortcut = true;
       this.audio.playSfx("boost", 0.72);
-      this.hud.showToast(s.toasts.updraftBoost, 1.8, "wind");
+      this.hud.showToast(res.ringChain > 1 ? `${flightCopy[this.lang].chain} ×${res.ringChain}` : s.toasts.updraftBoost, 1.8, "wind");
+    } else if (res.skimUpdraftRing) {
+      this.score += 45;
+      this.totalBonus += 45;
+      this.audio.playSfx("pickup", 0.58);
+      this.hud.showToast(`${flightCopy[this.lang].skim} +45`, 1.8, "sparkle");
     } else if (res.inShortcutWind && this.windToastCooldown <= 0) {
       this.hud.showToast(s.toasts.shortcutWind, 1.5, "wind");
       this.windToastCooldown = 5.5;
@@ -4586,7 +4672,9 @@ var CloudPostGame = class {
         }
       }
       const dist = this.flight.pos.distanceTo(target.pos);
-      if (dist < 7.4) {
+      const hardTimedApproach = this.mode === "timetrial" && target.kind !== "pickup" &&
+        (res.approachSpeed > 9.5 || Math.abs(this.flight.pos.y - target.pos.y) > 3.5 || Math.abs(res.verticalSpeed) > 3.2);
+      if (dist < 7.4 && !hardTimedApproach) {
         if (!cur.pickedUp) {
           cur.pickedUp = true;
           cur.relayStep = 1;
@@ -4750,7 +4838,8 @@ var CloudPostGame = class {
       totalContracts: this.activeContracts.length,
       relAngleRad: relAngle,
       distMeters,
-      approachCue,
+      approachCue: approachCue || (this.mode === "timetrial" && nextTarget.kind !== "pickup" && distMeters < 26 ? "manual" : ""),
+      ringChain: res?.ringChain ?? 0,
       deltaY: nextTarget.pos.y - this.flight.pos.y,
       targetLabel: nextTarget.label,
       targetKind: nextTarget.kind,

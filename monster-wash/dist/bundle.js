@@ -2854,11 +2854,23 @@ function getUpgradeName(id) {
 function getUpgradeDesc(id) {
   return t(`up_${id}_desc`);
 }
+const laundryPaces = {
+  patient: { arrival:1.05, patience:.65 },
+  standard: { arrival:.9, patience:1.15 },
+  hectic: { arrival:.72, patience:1.85 }
+};
+const laundryPaceOrder = ["patient", "standard", "hectic"];
+function normalizePace(value) { return laundryPaceOrder.includes(value) ? value : "patient"; }
+const laundryCopy = {
+  "zh-TW": { mode:["輕鬆","標準","爆忙"], pacing:"切換節奏：輕鬆、標準、爆忙", rush:"最後 45 秒 · 收工急單潮！", vip:"VIP 急單", vipWin:"VIP 準時 · 雙倍分", matched:"同色連洗", almost:"就快洗好" },
+  en: { mode:["Relaxed","Standard","Hectic"], pacing:"Cycle pacing: Relaxed, Standard, Hectic", rush:"Final 45 seconds · closing rush!", vip:"VIP rush", vipWin:"VIP on time · double points", matched:"Same-color wash", almost:"Almost done" }
+};
+function laundryWords() { return laundryCopy[getLang()] ?? laundryCopy["zh-TW"]; }
 var SHIFTS = {
   regular: {
     id: "regular",
     icon: "shift_regular",
-    durationSec: 240,
+    durationSec: 180,
     spawnIntervalSec: 11.5,
     maxQueue: 3,
     itemWeights: { shirt: 0.4, sock: 0.32, raincoat: 0.28 },
@@ -2881,7 +2893,7 @@ var SHIFTS = {
   rainy: {
     id: "rainy",
     icon: "shift_rainy",
-    durationSec: 270,
+    durationSec: 175,
     spawnIntervalSec: 9,
     maxQueue: 3,
     itemWeights: { raincoat: 0.52, quilt: 0.16, sock: 0.18, shirt: 0.14 },
@@ -2904,7 +2916,7 @@ var SHIFTS = {
   midnight: {
     id: "midnight",
     icon: "shift_midnight",
-    durationSec: 300,
+    durationSec: 180,
     spawnIntervalSec: 8.6,
     maxQueue: 3,
     itemWeights: { sock: 0.42, shirt: 0.33, raincoat: 0.25 },
@@ -2927,7 +2939,7 @@ var SHIFTS = {
   dye_workshop: {
     id: "dye_workshop",
     icon: "shift_dye_workshop",
-    durationSec: 240,
+    durationSec: 155,
     spawnIntervalSec: 9.5,
     maxQueue: 3,
     itemWeights: { cloak: 0.46, scarf: 0.22, shirt: 0.2, plush: 0.12 },
@@ -2950,7 +2962,7 @@ var SHIFTS = {
   mudroom: {
     id: "mudroom",
     icon: "shift_mudroom",
-    durationSec: 240,
+    durationSec: 155,
     spawnIntervalSec: 9.2,
     maxQueue: 3,
     itemWeights: { boots: 0.44, quilt: 0.28, raincoat: 0.18, sock: 0.1 },
@@ -2973,7 +2985,7 @@ var SHIFTS = {
   frost_dojo: {
     id: "frost_dojo",
     icon: "shift_frost_dojo",
-    durationSec: 240,
+    durationSec: 165,
     spawnIntervalSec: 9,
     maxQueue: 3,
     itemWeights: { scarf: 0.42, plush: 0.34, quilt: 0.14, shirt: 0.1 },
@@ -2996,7 +3008,7 @@ var SHIFTS = {
   midnight_express: {
     id: "midnight_express",
     icon: "shift_midnight_express",
-    durationSec: 240,
+    durationSec: 155,
     spawnIntervalSec: 8.2,
     maxQueue: 3,
     itemWeights: { uniform: 0.42, cloak: 0.18, boots: 0.16, plush: 0.12, sock: 0.12 },
@@ -3019,7 +3031,7 @@ var SHIFTS = {
   muddy_sports_team: {
     id: "muddy_sports_team",
     icon: "shift_muddy_sports_team",
-    durationSec: 240,
+    durationSec: 165,
     spawnIntervalSec: 8.6,
     maxQueue: 3,
     itemWeights: { kit: 0.5, boots: 0.18, quilt: 0.18, sock: 0.14 },
@@ -3042,7 +3054,7 @@ var SHIFTS = {
   dye_bazaar: {
     id: "dye_bazaar",
     icon: "shift_dye_bazaar",
-    durationSec: 250,
+    durationSec: 165,
     spawnIntervalSec: 8.4,
     maxQueue: 3,
     itemWeights: { cloak: 0.46, costume: 0.22, scarf: 0.18, shirt: 0.14 },
@@ -3065,7 +3077,7 @@ var SHIFTS = {
   yeti_inn: {
     id: "yeti_inn",
     icon: "shift_yeti_inn",
-    durationSec: 270,
+    durationSec: 180,
     spawnIntervalSec: 8.8,
     maxQueue: 3,
     itemWeights: { knitwear: 0.42, quilt: 0.32, scarf: 0.16, plush: 0.1 },
@@ -3088,7 +3100,7 @@ var SHIFTS = {
   festival_rush: {
     id: "festival_rush",
     icon: "shift_festival_rush",
-    durationSec: 260,
+    durationSec: 170,
     spawnIntervalSec: 7.6,
     maxQueue: 3,
     itemWeights: { costume: 0.32, kit: 0.2, cloak: 0.18, knitwear: 0.16, quilt: 0.14 },
@@ -3261,7 +3273,7 @@ async function loadSaveData() {
   }
   const obj = raw;
   const lang = obj.lang === "en" ? "en" : "zh-TW";
-  const pacingMode = obj.pacingMode === "hectic" ? "hectic" : "patient";
+  const pacingMode = normalizePace(obj.pacingMode);
   return {
     schemaVersion: 1,
     records: obj.records && typeof obj.records === "object" ? obj.records : {},
@@ -4427,12 +4439,13 @@ var DioramaWorld = class {
       if (vis.drum) {
         vis.drum.rotation.y = m.drumAngle;
       }
+      const almost = m.running && m.duration - m.progress <= 2 && m.kind !== "air_rack";
       if (m.running) {
         if (m.kind === "air_rack") {
           vis.group.position.set(vis.baseX, 0, vis.baseZ);
           vis.foamRing.visible = false;
         } else {
-          const wob = Math.sin(time * 32 + idx) * 0.022;
+          const wob = Math.sin(time * (almost ? 48 : 32) + idx) * (almost ? .065 : .022);
           vis.group.position.set(vis.baseX + wob, Math.abs(wob) * 0.5, vis.baseZ);
           vis.foamRing.visible = m.kind === "washer";
           if (vis.foamRing.visible) {
@@ -4452,6 +4465,10 @@ var DioramaWorld = class {
         bMat.color.set(flash ? 16729982 : 16769154);
         bMat.emissive.set(flash ? 16729982 : 15774761);
         rMat.color.set(16729982);
+      } else if (almost) {
+        bMat.color.set(0xfff0a5);
+        bMat.emissive.set(0xffbf4f);
+        rMat.color.set(0xffd468);
       } else if (m.done) {
         bMat.color.set(8315075);
         bMat.emissive.set(4044952);
@@ -4758,7 +4775,10 @@ var MonsterWashGame = class {
   perfectCount = 0;
   combo = 1;
   comboTimer = 0;
-  timeRemaining = 240;
+  timeRemaining = 180;
+  closingRush = false;
+  lastWashColor = null;
+  washColorChain = 0;
   elapsed = 0;
   graceOvertime = false;
   graceTimer = 0;
@@ -4893,7 +4913,7 @@ var MonsterWashGame = class {
     });
   }
   setPacingMode(mode) {
-    this.pacingMode = mode;
+    this.pacingMode = normalizePace(mode);
     if (this.screen === "playing") {
       this.emitHud();
     }
@@ -4956,6 +4976,9 @@ var MonsterWashGame = class {
     this.combo = 1;
     this.comboTimer = 0;
     this.timeRemaining = cfg.durationSec;
+    this.closingRush = false;
+    this.lastWashColor = null;
+    this.washColorChain = 0;
     this.elapsed = 0;
     this.graceOvertime = false;
     this.graceTimer = 0;
@@ -4989,7 +5012,7 @@ var MonsterWashGame = class {
     if (shiftId !== "regular") {
       this.spawnOrder(false, shiftId === "yeti_inn" ? "quilt" : void 0);
     }
-    const paceMult = this.pacingMode === "hectic" ? 0.72 : 1;
+    const paceMult = laundryPaces[this.pacingMode].arrival;
     this.spawnTimer = cfg.spawnIntervalSec * 0.72 * paceMult;
     this.runawayCheckTimer = 6;
     this.lintSpawnTimer = cfg.lintSpriteIntervalSec > 0 ? Math.min(14, cfg.lintSpriteIntervalSec * 0.45) : 9999;
@@ -5024,7 +5047,7 @@ var MonsterWashGame = class {
     }
     return entries[0]?.[0] ?? "shirt";
   }
-  spawnOrder(isFirst, forcedKind) {
+  spawnOrder(isFirst, forcedKind, vip = false) {
     const cfg = SHIFTS[this.shiftId];
     if (this.orders.length >= cfg.maxQueue) return;
     const usedSlots = new Set(this.orders.map((o) => o.slotIndex));
@@ -5083,7 +5106,8 @@ var MonsterWashGame = class {
     const trolleyOnly = kind === "quilt";
     const foamy = kind === "plush";
     const isHectic = this.pacingMode === "hectic";
-    const expressMax = kind === "costume" ? isHectic ? 26 : 36 : kind === "uniform" ? isHectic ? 32 : 42 : 0;
+    const expressMax = vip ? (isHectic ? 31 : this.pacingMode === "standard" ? 38 : 45) :
+      kind === "costume" ? isHectic ? 26 : 36 : kind === "uniform" ? isHectic ? 32 : 42 : 0;
     const monsterPool = cfg.monsterPool;
     let monsterVariant = monsterPool[Math.floor(this.rng() * monsterPool.length)];
     if (isFirst && (this.shiftId === "dye_workshop" || this.shiftId === "dye_bazaar")) monsterVariant = "chameleon";
@@ -5117,6 +5141,7 @@ var MonsterWashGame = class {
       trolleyOnly,
       foamy,
       expressTimer: expressMax,
+      vip,
       expressMax,
       runawayTimer: kind === "sock" && !(isFirst && this.shiftId === "regular") ? 8 + this.rng() * 10 : 9999,
       hopPhase: 0,
@@ -5135,13 +5160,17 @@ var MonsterWashGame = class {
       trolleyOnly,
       expressMax,
       slotIndex: freeSlot,
+      vip,
       patience: 100,
       maxPatience: 100,
       happyTimer: 0,
       leaving: false
     };
     this.items.push(item);
-    this.orders.push(order);
+    if (vip) {
+      this.orders.unshift(order);
+      this.hud.onToast(laundryWords().vip, "express");
+    } else this.orders.push(order);
     this.ordersAdmitted++;
     if (requiredMode === "delicate" && !this.delicateHintShown) {
       this.delicateHintShown = true;
@@ -5462,7 +5491,9 @@ var MonsterWashGame = class {
     const expressBonus = item.expressMax > 0 && item.expressTimer > 0 ? item.kind === "costume" ? 90 : 60 : 0;
     const hecticBonus = this.pacingMode === "hectic" && order && order.patience > 35 ? 25 : 0;
     const comboMult = (1 + (this.combo - 1) * 0.25) * (this.pacingMode === "hectic" ? 1.2 : 1);
-    const gained = Math.round((basePts + qualityBonus + expressBonus + hecticBonus) * comboMult);
+    const vipBonus = Boolean(order?.vip && item.expressTimer > 0);
+    const earnedBase = basePts + qualityBonus + (order?.vip ? 0 : expressBonus) + hecticBonus;
+    const gained = Math.round(earnedBase * comboMult * (vipBonus ? 2 : 1));
     this.score += gained;
     this.completedCount += 1;
     if (perfect) this.perfectCount += 1;
@@ -5478,7 +5509,7 @@ var MonsterWashGame = class {
       this.world.spawnParticles(slot.x, 1.5, slot.z, 16752315, 10, 2.5, -3);
     }
     this.items = this.items.filter((it) => it.id !== item.id);
-    const toastMsg = expressBonus > 0 ? tf("toastExpressBonus", { pts: gained }) : `${tf("toastOrderDone", { pts: gained })}${this.combo > 1 ? ` (x${this.combo})` : ""}`;
+    const toastMsg = vipBonus ? `${laundryWords().vipWin} +${gained}` : expressBonus > 0 ? tf("toastExpressBonus", { pts: gained }) : `${tf("toastOrderDone", { pts: gained })}${this.combo > 1 ? ` (x${this.combo})` : ""}`;
     this.hud.onToast(toastMsg, expressBonus > 0 ? "express" : "coin");
     if (this.tutorialStep === 4) {
       this.tutorialStep = 5;
@@ -5952,6 +5983,12 @@ var MonsterWashGame = class {
     if (cfg.durationSec > 0) {
       if (!this.graceOvertime) {
         this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        if (!this.closingRush && this.timeRemaining <= 45 && this.timeRemaining > 0) {
+          this.closingRush = true;
+          this.spawnTimer = Math.min(this.spawnTimer, 0.1);
+          this.audio.play("ding");
+          this.hud.onToast(laundryWords().rush, "timer");
+        }
         if (this.timeRemaining <= 0) {
           this.graceOvertime = true;
           this.graceTimer = 0;
@@ -5974,14 +6011,19 @@ var MonsterWashGame = class {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         const accel = this.shiftId === "endless" ? Math.max(0.55, 1 - this.completedCount * 0.02) : 1;
-        const paceMult = this.pacingMode === "hectic" ? 0.72 : 1;
-        this.spawnTimer = cfg.spawnIntervalSec * accel * paceMult;
-        this.spawnOrder(false);
+        const paceMult = laundryPaces[this.pacingMode].arrival;
+        const queueFull = this.orders.length >= cfg.maxQueue;
+        this.spawnTimer = queueFull && this.closingRush ? 1.25 : cfg.spawnIntervalSec * accel * paceMult * (this.closingRush ? .52 : 1);
+        const vipDue = !this.orders.some((o) => o.vip && !o.leaving) &&
+          ((this.closingRush && this.timeRemaining > 19) ||
+           (this.tutorialStep >= 5 && this.ordersAdmitted >= 3 && (this.ordersAdmitted + 1) % 5 === 0));
+        this.spawnOrder(false, vipDue ? "shirt" : void 0, vipDue);
       }
     }
     // Busy arrivals start immediately, but use normal patience until the third order actually enters.
     // A full queue cannot trigger the second difficulty step until there is a new customer.
-    const patienceRate = this.pacingMode === "hectic" && this.ordersAdmitted >= 3 ? 2.4 : 0.65;
+    const patienceRate = this.ordersAdmitted < 3 ? .65 :
+      laundryPaces[this.pacingMode].patience * (this.closingRush ? 1.08 : 1);
     for (const o of this.orders) {
       if (!o.leaving) {
         const mult = o.expressMax > 0 ? 1.35 : 1;
@@ -6093,6 +6135,18 @@ var MonsterWashGame = class {
               if (it.requiredMode === "delicate" && m.mode !== "delicate") {
                 it.shrunk = true;
                 this.hud.onToast(t("toastShrunk"), "drop");
+              }
+              if (it.shrunk || it.stained) {
+                this.lastWashColor = null;
+                this.washColorChain = 0;
+              } else {
+                this.washColorChain = this.lastWashColor === it.color ? this.washColorChain + 1 : 1;
+                this.lastWashColor = it.color;
+                if (this.washColorChain > 1) {
+                  const pts = 12 * Math.min(4, this.washColorChain - 1);
+                  this.score += pts;
+                  this.hud.onToast(`${laundryWords().matched} ×${this.washColorChain} +${pts}`, "washer");
+                }
               }
             } else {
               it.stage = "dry";
@@ -6673,7 +6727,7 @@ var HudController = class {
     this.save = save;
     this.actions = actions;
     this.seedInput.value = save.lastSeed || "WASH26";
-    this.pacingMode = save.pacingMode === "hectic" ? "hectic" : "patient";
+    this.pacingMode = normalizePace(save.pacingMode);
     this.bindEvents();
     this.applyAllTranslations();
     onLangChange((lang) => {
@@ -6745,14 +6799,14 @@ var HudController = class {
     btn.innerHTML = `${SVG_ICONS.globe}<span class="lang-seg${lang === "zh-TW" ? " active" : ""}">\u4E2D\u6587</span><span class="lang-sep">/</span><span class="lang-seg${lang === "en" ? " active" : ""}">EN</span>`;
   }
   syncPacingLabels(mode) {
-    this.pacingMode = mode;
+    this.pacingMode = normalizePace(mode);
     const isHectic = mode === "hectic";
-    const icon = isHectic ? SVG_ICONS.mode_hectic : SVG_ICONS.mode_patient;
-    const label = isHectic ? t("modeHectic") : t("modePatient");
-    this.titlePacingBtn.setAttribute("aria-label", t("pacingAria"));
+    const icon = isHectic ? SVG_ICONS.mode_hectic : mode === "standard" ? SVG_ICONS.timer : SVG_ICONS.mode_patient;
+    const label = laundryWords().mode[laundryPaceOrder.indexOf(this.pacingMode)];
+    this.titlePacingBtn.setAttribute("aria-label", laundryWords().pacing);
     this.titlePacingBtn.classList.toggle("hectic", isHectic);
     this.titlePacingBtn.innerHTML = `${icon}<span>${label}</span>`;
-    this.drawerPacingBtn.setAttribute("aria-label", t("pacingAria"));
+    this.drawerPacingBtn.setAttribute("aria-label", laundryWords().pacing);
     this.drawerPacingBtn.className = `clay-btn ${isHectic ? "pink" : "mint"}`;
     this.drawerPacingBtn.innerHTML = `${icon}<span>${label}</span>`;
   }
@@ -6834,7 +6888,7 @@ var HudController = class {
       const next = this.actions.onTogglePacingMode();
       this.syncPacingLabels(next);
       this.showToast(
-        next === "hectic" ? t("pacingToastHectic") : t("pacingToastPatient"),
+        laundryWords().mode[laundryPaceOrder.indexOf(next)],
         next === "hectic" ? "mode_hectic" : "mode_patient"
       );
     };
@@ -7096,7 +7150,7 @@ var HudController = class {
         (st) => `<span class="recipe-step${st.done ? " done" : ""}${st.active ? " active" : ""}">${st.icon}</span>`
       ).join("");
       const trolleyBadge = o.trolleyOnly ? `<span class="trolley-mini">${SVG_ICONS.trolley}</span>` : "";
-      const expBadge = isExpressActive ? `<span class="express-pill">${SVG_ICONS.express}${Math.ceil(item.expressTimer)}</span>` : "";
+      const expBadge = isExpressActive ? `<span class="express-pill${o.vip ? " vip-pill" : ""}" title="${o.vip ? laundryWords().vip : ""}">${SVG_ICONS.express}${o.vip ? "VIP " : ""}${Math.ceil(item.expressTimer)}</span>` : "";
       const patPct = Math.max(0, Math.min(100, Math.round(o.patience / o.maxPatience * 100)));
       const patCls = patPct < 30 ? " urgent" : patPct < 60 ? " warn" : "";
       chip.innerHTML = `
@@ -7188,6 +7242,7 @@ var HudController = class {
       } else if (m.running) {
         const pct = Math.min(100, Math.round(m.progress / m.duration * 100));
         const icon = m.kind === "washer" ? m.mode === "delicate" ? SVG_ICONS.delicate : SVG_ICONS.soap : m.kind === "air_rack" ? SVG_ICONS.air_rack : SVG_ICONS.dryer;
+        if (m.kind !== "air_rack" && m.duration - m.progress <= 2) cls += " near-finish";
         body = `${icon}<span class="mini-bar"><span class="mini-bar-fill" style="width:${pct}%"></span></span>`;
       } else if (inReach || tutNeeded) {
         body = m.kind === "washer" ? `${m.mode === "delicate" ? SVG_ICONS.delicate : SVG_ICONS.washer}<span>${m.mode === "delicate" ? t("station_washer_delicate") : t("station_washer")}</span>` : m.kind === "air_rack" ? `${SVG_ICONS.air_rack}<span>${t("station_air_rack")}</span>` : `${SVG_ICONS.dryer}<span>${t("station_dryer")}</span>`;
@@ -7200,26 +7255,34 @@ var HudController = class {
       if (it.holder === "washer" || it.holder === "dryer") continue;
       const p = world.projectToScreen(it.x, it.y + 0.88, it.z);
       if (!p.visible) continue;
-      let badge = "";
+      const steps = [];
+      function badge(key, label) {
+        const title = t(label);
+        steps.push(`<span class="item-step" aria-label="${title}" title="${title}">${SVG_ICONS[key]}</span>`);
+      }
+      const dry = () => badge(it.needsAirDry ? "air_rack" : "dryer", it.needsAirDry ? "tagAirDry" : "station_dryer");
       if (it.stage === "runaway") {
-        badge = `${SVG_ICONS.sock}<span>${t("tagCatch")}</span>`;
+        badge("sock", "tagCatch");
       } else if (it.stage === "dirty") {
-        if (it.needsSort && !it.sorted) badge = `${SVG_ICONS.sort_basket}<span>${t("tagSort")}</span>`;
-        else if (it.needsBrush && !it.brushed) badge = `${SVG_ICONS.brush}<span>${t("tagBrush")}</span>`;
-        else if (it.trolleyOnly && it.holder !== "trolley") badge = `${SVG_ICONS.trolley}<span>${t("tagTrolleyOnly")}</span>`;
-        else badge = it.requiredMode === "delicate" ? SVG_ICONS.delicate : SVG_ICONS.soap;
+        if (it.needsSort && !it.sorted) badge("sort_basket", "tagSort");
+        if (it.needsBrush && !it.brushed) badge("brush", "tagBrush");
+        if (it.trolleyOnly && it.holder !== "trolley") badge("trolley", "tagTrolleyOnly");
+        badge(it.requiredMode === "delicate" ? "delicate" : "washer", it.requiredMode === "delicate" ? "station_washer_delicate" : "station_washer");
+        dry();
       } else if (it.stage === "wet") {
-        badge = it.needsAirDry ? `${SVG_ICONS.air_rack}<span>${t("tagAirDry")}</span>` : SVG_ICONS.drop;
+        dry();
+        badge("stitch", "station_table");
       } else if (it.stage === "dry") {
-        badge = SVG_ICONS.stitch;
+        badge("stitch", "station_table");
+        badge("ribbon", "tagTakeOut");
       } else if (it.stage === "folded") {
-        badge = SVG_ICONS.ribbon;
+        badge("ribbon", "tagTakeOut");
       }
       const cls = it.stage === "runaway" ? "world-tag alert" : "world-tag";
       tags.push(
         `<div class="${cls}" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">
           <span class="color-dot ${it.color}" style="width:11px;height:11px;"></span>
-          ${badge}
+          ${steps.slice(0, 3).join("")}
         </div>`
       );
     }
@@ -7286,7 +7349,7 @@ async function boot() {
   const [saveData] = await Promise.all([loadSaveData(), world.loadAssets()]);
   let save = saveData;
   save.lang = initLang(save.lang);
-  save.pacingMode = save.pacingMode === "hectic" ? "hectic" : "patient";
+  save.pacingMode = normalizePace(save.pacingMode);
   audio.init(save.muted);
   const unlockHandler = () => audio.unlockFromGesture();
   window.addEventListener("pointerdown", unlockHandler, { once: true });
@@ -7314,7 +7377,7 @@ async function boot() {
       return next;
     },
     onTogglePacingMode() {
-      const next = save.pacingMode === "hectic" ? "patient" : "hectic";
+      const next = laundryPaceOrder[(laundryPaceOrder.indexOf(normalizePace(save.pacingMode)) + 1) % 3];
       save.pacingMode = next;
       audio.play("toggle");
       void persistSaveData(save);

@@ -5,12 +5,13 @@ import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('./bundle.js',import.meta.url),'utf8');
 // Run the exact shipped method without starting the renderer or touching saves.
 const method=source.slice(source.indexOf('completeOrderServe(e,t=!1){'), source.indexOf('serveOrder(e){if(this.screen'));
-const settle=Function('Ft','kt','vd','setTimeout','return ({'+method+'}).completeOrderServe')(
+const rules=source.slice(source.indexOf('function moonQuality('),source.indexOf('function moonPourValue('));
+const settle=Function('Ft','kt','vd','setTimeout',rules+';return ({'+method+'}).completeOrderServe')(
   {drink:{baseTip:10,ingredients:['a','b']}},
   () => ({assistantServing:()=>'Assistant',patrons:{customer:'Guest'},feedback:{perfect:'PERFECT',good:'GOOD',quick:'FAST',favorite:'FAVORITE'}}),
   (work, ingredient) => work.measured.includes(ingredient), ()=>{}
 );
-function serve({measured=['a'],isFavorite=false,isRush=false,patience=.8,assistant=false,rushEnabled=true}={}){
+function serve({measured=['a'],isFavorite=false,isRush=false,patience=.8,assistant=false,rushEnabled=true,fills={},extra=0,mystery=false,correct=true}={}){
   const noOp=()=>{};
   const state={
     servedOrderUids:new Set(), save:{coins:0,totalDrinksServed:0,patronVisits:{},patronFavoritesFound:[],shiftIndex:1,rushEnabled},
@@ -18,7 +19,7 @@ function serve({measured=['a'],isFavorite=false,isRush=false,patience=.8,assista
     queue:[],activeOrders:[],saveNow:noOp,scene3d:{triggerAssistantServe:noOp,triggerSeatReaction:noOp,setSelectedBottle:noOp},
     audio:{play:noOp},syncVisuals:noOp,renderUi:noOp,syncGlobalState:noOp,showFeedback(msg){this.feedback=msg.split(' ')[0]},
   };
-  settle.call(state,{orderUid:'uid',patronId:'customer',recipeId:'drink',work:{measured},patience,isFavorite,isRush},assistant);
+  settle.call(state,{orderUid:'uid',patronId:'customer',recipeId:'drink',work:{measured,ingredientFills:fills,extraShakeSwings:extra},patience,isFavorite,isRush,mystery,mysteryTarget:correct?'drink':'other'},assistant);
   return state;
 }
 test('rush bonus does not make an average pour perfect',()=>{
@@ -47,4 +48,14 @@ test('rush requires qualifying patience and an enabled setting',()=>{
     assert.equal(s.feedback,'GOOD');
     assert.deepEqual([s.shiftRushEarned,s.shiftBonusTipsEarned,s.save.coins],[0,2,12]);
   }
+});
+
+test('overpour and excess shaking lower the precision paid without failing cosy service',()=>{
+  for (const options of [{fills:{a:.97}},{extra:2}]) {
+    const s=serve({measured:['a','b'],...options});
+    assert.deepEqual([s.shiftPrecisionEarned,s.save.coins],[0,10]);
+  }
+});
+test('a correct mystery recipe pays a distinct high tip; a wrong guess can still be served',()=>{
+  assert.deepEqual([serve({mystery:true}).shiftFavoriteEarned,serve({mystery:true,correct:false}).shiftFavoriteEarned],[9,0]);
 });

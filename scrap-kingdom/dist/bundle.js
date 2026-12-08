@@ -1758,6 +1758,8 @@ var memStore = /* @__PURE__ */ new Map();
 var BEST_KEY = "scrap_kingdom_best_score_v1";
 var NO_SHAKE_KEY = "scrap_kingdom_no_shake_v2";
 var OPEN_WORLD_SAVE_KEY = "scrap_kingdom_open_world_v3";
+var SCRAP_RAIL_STATIONS = new Set(["wp_workshop","wp_canyon","wp_conveyor","wp_pier"]);
+var SCRAP_STORM = {x:19,z:8,r:7.8};
 var WORKSHOP_SPAWN_X = 45;
 var WORKSHOP_SPAWN_Z = 75;
 var VALID_SCRAP_SET = new Set(ALL_SCRAP_KINDS);
@@ -3540,6 +3542,18 @@ function renderMinimapCanvas(ctx, w, h, px, pz, pFacing, waypoints, objectives, 
   ctx.strokeStyle = "#FFF8E7";
   ctx.lineWidth = 2;
   ctx.strokeRect(coreX0, coreY0, coreSpan, coreSpan);
+  // Visible route/zone guidance uses the same ride endpoints and risk radius as gameplay.
+  ctx.save();
+  const hub=waypoints.find(w=>w.id==="wp_workshop");
+  if(hub){
+    ctx.strokeStyle="#ffe070";ctx.lineWidth=1.2;ctx.setLineDash([3,3]);
+    for(const wp of waypoints.filter(w=>w.discovered&&w.id!=="wp_workshop"&&SCRAP_RAIL_STATIONS.has(w.id))){
+      ctx.beginPath();ctx.moveTo(toScreenX(hub.x),toScreenY(hub.z));ctx.lineTo(toScreenX(wp.x),toScreenY(wp.z));ctx.stroke();
+    }
+  }
+  ctx.strokeStyle="#de86ff";ctx.lineWidth=1.8;ctx.setLineDash([2,2]);
+  ctx.beginPath();ctx.arc(toScreenX(SCRAP_STORM.x),toScreenY(SCRAP_STORM.z),SCRAP_STORM.r*scale,0,Math.PI*2);ctx.stroke();
+  ctx.restore();
   for (const wp of waypoints) {
     const sx = toScreenX(wp.x);
     const sy = toScreenY(wp.z);
@@ -3750,6 +3764,17 @@ var ScrapGame = class {
   carriedBridgeMesh;
   // Mission 2: Magnetic Storm Harbor Polarity & Ferry/Gate
   harborPolarity = "S";
+  combatPolarity = "S";
+  pulseCooldown = 0;
+  pulseUpgrade = 0;
+  pierceUpgrade = 0;
+  armorRenewal = 0;
+  overloadTimer = 0;
+  harvestPulseCount = 0;
+  railRide = null;
+  stormEncounterTimer = 0;
+  stormWasInside = false;
+  enemyPoleLabels = new Map();
   gamepadMagnetWasHeld = false;
   harborFerryX = 110.2;
   harborFerryZ = 41;
@@ -4338,6 +4363,12 @@ var ScrapGame = class {
     this.sound.unlock();
     this.sound.play("ui_click", 0.8);
     this.mode = "classic";
+    this.combatPolarity = "S";
+    this.pulseCooldown = this.pulseUpgrade = this.pierceUpgrade = this.armorRenewal = 0;
+    this.overloadTimer = this.harvestPulseCount = 0;
+    this.railRide = null;
+    this.stormEncounterTimer = 0;
+    this.stormWasInside = false;
     this.clearDynamicEntities();
     this.classicArenaGroup.visible = true;
     if (this.openWorld) {
@@ -4423,6 +4454,12 @@ var ScrapGame = class {
     this.sound.unlock();
     this.sound.play("ui_click", 0.8);
     this.mode = "open_world";
+    this.combatPolarity = "S";
+    this.pulseCooldown = this.pulseUpgrade = this.pierceUpgrade = this.armorRenewal = 0;
+    this.overloadTimer = this.harvestPulseCount = 0;
+    this.railRide = null;
+    this.stormEncounterTimer = 0;
+    this.stormWasInside = false;
     this.clearDynamicEntities();
     this.classicArenaGroup.visible = false;
     this.openWorld.clearAllChunks();
@@ -4572,10 +4609,46 @@ var ScrapGame = class {
     if (this.mode !== "open_world" || this.screen !== "playing") return;
     this.travelToWaypoint("wp_workshop");
   }
+  railOrigin() {
+    if(this.mode!=="open_world"||this.railRide)return null;
+    return WAYPOINT_DEFS.find(w=>SCRAP_RAIL_STATIONS.has(w.id)&&this.discoveredBeacons.has(w.id)&&
+      Math.hypot(this.px-(w.cx*CHUNK_SIZE+w.localX),this.pz-(w.cz*CHUNK_SIZE+w.localZ))<=7)??null;
+  }
+  startRail(waypointId) {
+    const origin=this.railOrigin();
+    if(!origin||this.screen!=="playing"||this.paused||
+      !SCRAP_RAIL_STATIONS.has(waypointId)||!this.discoveredBeacons.has(waypointId)||
+      (origin.id==="wp_workshop") === (waypointId==="wp_workshop"))return false;
+    const wp=WAYPOINT_DEFS.find(w=>w.id===waypointId);
+    if(!wp)return false;
+    const x=wp.cx*CHUNK_SIZE+wp.localX,z=wp.cz*CHUNK_SIZE+wp.localZ;
+    this.railRide={to:wp.id,sx:this.px,sz:this.pz,x,z,age:0,duration:Math.max(1.1,Math.min(2.4,Math.hypot(x-this.px,z-this.pz)/31))};
+    this.pvx=this.pvz=this.playerJumpVy=0;
+    this.springLeaping=false;
+    this.sound.play("snap",.9,0.25);
+    this.showToast("磁索出發 · "+wp.name);
+    return true;
+  }
+  stepRail(dt) {
+    const r=this.railRide;if(!r)return false;
+    r.age=Math.min(r.duration,r.age+dt);
+    const f=r.age/r.duration,e=f*f*(3-2*f);
+    this.px=r.sx+(r.x-r.sx)*e; this.pz=r.sz+(r.z-r.sz)*e;
+    this.py=0; this.playerJumpY=Math.sin(f*Math.PI)*6;
+    this.syncOpenWorldChunks();
+    this.animatePlayerRig(dt,true);this.updateOrbitals(dt);
+    if(Math.floor(r.age*18)!==Math.floor((r.age-dt)*18))
+      this.vfx.spawnRing(this.toRenderX(this.px),this.toRenderZ(this.pz),0xffd360,1.1,.27);
+    if(f>=1){
+      this.railRide=null;this.playerJumpY=0;
+      this.travelToWaypoint(r.to);
+    }
+    return true;
+  }
   travelToWaypoint(waypointId) {
     if (this.mode !== "open_world" || this.screen !== "playing") return;
     const wp = WAYPOINT_DEFS.find((w) => w.id === waypointId);
-    if (!wp || !this.discoveredBeacons.has(wp.id)) return;
+    if (this.railRide || !wp || !this.discoveredBeacons.has(wp.id)) return;
     this.sound.unlock();
     this.sound.play("pickup", 0.85);
     const wx = wp.cx * CHUNK_SIZE + wp.localX;
@@ -4657,6 +4730,8 @@ var ScrapGame = class {
     if (!this.isNearHarborPolarityZone()) return;
     this.sound.unlock();
     this.harborPolarity = this.harborPolarity === "N" ? "S" : "N";
+    this.combatPolarity=this.harborPolarity;
+    this.applyPolarityPulse();
     const isN = this.harborPolarity === "N";
     this.sound.play("snap", 0.9, isN ? 0.16 : -0.1);
     const waveHex = isN ? 14241370 : 3454392;
@@ -4676,10 +4751,51 @@ var ScrapGame = class {
     );
     this.emitHud();
   }
+  applyPolarityPulse() {
+    if(this.pulseCooldown>0||this.railRide||this.paused||this.screen!=="playing")return false;
+    this.pulseCooldown=Math.max(3,6-this.pulseUpgrade*1.35);
+    const radius=5.8+this.pulseUpgrade*.8;
+    const tone=this.combatPolarity==="N"?0xf78582:0x62e8fb;
+    this.vfx.spawnRing(this.toRenderX(this.px),this.toRenderZ(this.pz),tone,radius,.39);
+    const attracted=[];
+    for(const e of [...this.enemies]){
+      const dx=e.x-this.px,dz=e.z-this.pz,d=Math.hypot(dx,dz);
+      if(d>radius||e.aiState==="burrowed"||e.hp<=0)continue;
+      const same=e.pole===this.combatPolarity;
+      if(same){
+        const boosted=this.pulseUpgrade>0;
+        this.damageEnemy(e,boosted?18:10,dx,dz,boosted?13:9,
+          e.kind==="orbit_shield"||["charger","rammer"].includes(e.kind)?"battery_cell":"can");
+      }else if(e.kind!=="boss"){
+        attracted.push(e);
+        if(e.aiState!=="staggered"){
+          this.disposeEnemyTelegraph(e);e.aiState="staggered";e.stateTimer=.75;
+        }
+        e.vx-=dx/Math.max(1,d)*7;e.vz-=dz/Math.max(1,d)*7;
+      }
+    }
+    if(attracted.length>=2){
+      attracted.sort((a,b)=>Math.hypot(a.x-this.px,a.z-this.pz)-Math.hypot(b.x-this.px,b.z-this.pz));
+      const [a,b]=attracted,dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+      if(d<=8){
+        a.magneticLink={id:b.id,remaining:1.1};
+        b.magneticLink={id:a.id,remaining:1.1};
+        this.vfx.drawMagnetArc(this.toRenderX(a.x),1,this.toRenderZ(a.z),this.toRenderX(b.x),1,this.toRenderZ(b.z),this.elapsed,tone);
+      }
+    }
+    this.activeEffectLabel=this.combatPolarity+" 極 · 磁脈衝";this.activeEffectTimer=1.1;
+    return true;
+  }
+  switchBattlePolarity() {
+    if(this.screen!=="playing"||this.paused||this.railRide||this.pulseCooldown>0)return false;
+    this.combatPolarity=this.combatPolarity==="N"?"S":"N";
+    const result=this.applyPolarityPulse();if(result)this.emitHud();return result;
+  }
   interactContextual() {
-    if (this.mode !== "open_world" || this.screen !== "playing") return;
+    if(this.screen!=="playing"||this.paused||this.railRide)return;
+    if(this.mode!=="open_world"){this.switchBattlePolarity();return;}
     const prompt = this.computeContextualPrompt();
-    if (!prompt.visible) return;
+    if (!prompt.visible) { this.switchBattlePolarity(); return; }
     if (prompt.kind === "polarity") {
       this.togglePolarity();
     } else if (prompt.kind === "socket") {
@@ -4858,7 +4974,13 @@ var ScrapGame = class {
       this.throwDamageMult *= 1.45;
       this.throwSpeedMult *= 1.25;
       this.throwSplashRadius = Math.max(2.4, this.throwSplashRadius + 1.2);
-    }
+    } else if (id === "pierce") {
+      this.pierceUpgrade++; this.throwSpeedMult*=1.10;
+    } else if (id === "pulse") {
+      this.pulseUpgrade++; this.pulseCooldown=0;
+    } else if (id === "repair") {
+      this.armorRenewal++;this.lives=Math.min(this.getMaxLives(),this.lives+1);
+    } else return;
     this.screen = "playing";
     this.startWave(this.wave + 1);
     updateTouchControls(true);
@@ -5051,6 +5173,10 @@ var ScrapGame = class {
       trackedMissionId: this.trackedMissionId,
       missionPrizes: Array.from(this.missionPrizes),
       harborPolarity: this.harborPolarity,
+      combatPolarity:this.combatPolarity,pulseCooldown:this.pulseCooldown,
+      overload:this.overloadTimer,railStation:this.railOrigin()?.id??null,railRide:!!this.railRide,
+      magneticStorm:this.isInMagneticStorm(),pierceUpgrade:this.pierceUpgrade,
+      pulseUpgrade:this.pulseUpgrade,armorRenewal:this.armorRenewal,
       harborFerryPos: {
         x: Number(this.harborFerryX.toFixed(2)),
         z: Number(this.harborFerryZ.toFixed(2))
@@ -5194,6 +5320,9 @@ var ScrapGame = class {
       this.vfx.update(dt);
       return;
     }
+    if(this.stepRail(dt)){this.sound.setMagnetHum(false);this.vfx.update(dt);return;}
+    this.overloadTimer=Math.max(0,this.overloadTimer-dt);
+    this.pulseCooldown=Math.max(0,this.pulseCooldown-dt);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.playerFlashTimer > 0) this.playerFlashTimer = Math.max(0, this.playerFlashTimer - dt);
     if (this.throwAnimTimer > 0) this.throwAnimTimer = Math.max(0, this.throwAnimTimer - dt);
@@ -5407,6 +5536,11 @@ var ScrapGame = class {
             5
           );
           this.score += 10;
+          if(++this.harvestPulseCount>=4){
+            this.harvestPulseCount=0;this.overloadTimer=3.5;
+            this.vfx.spawnRing(this.toRenderX(this.px),this.toRenderZ(this.pz),0xffe579,3,.38);
+            this.activeEffectLabel="⚡ 超載連射";this.activeEffectTimer=3.5;
+          }
           if (this.mode === "open_world") {
             this.repeatableProgress++;
             if (this.repeatableProgress >= 4) {
@@ -5490,6 +5624,7 @@ var ScrapGame = class {
       }
     } else {
       this.updateOpenWorldSimulation(dt);
+      this.updateMagneticStorm(dt);
     }
     this.updateEnemies(dt);
     this.updateBatteries(dt);
@@ -5695,6 +5830,26 @@ var ScrapGame = class {
         if (next >= obj.target) this.completeOpenWorldObjective(obj);
       }
     }
+  }
+  isInMagneticStorm() {
+    return this.mode==="open_world"&&Math.hypot(this.px-SCRAP_STORM.x,this.pz-SCRAP_STORM.z)<SCRAP_STORM.r;
+  }
+  updateMagneticStorm(dt) {
+    this.stormEncounterTimer=Math.max(0,this.stormEncounterTimer-dt);
+    const inside=this.isInMagneticStorm();
+    if(inside&&!this.stormWasInside)this.showToast("⚠ 高危磁暴區 · 稀有廢鐵掉率提升");
+    this.stormWasInside=inside;
+    const s=SCRAP_STORM;
+    if(Math.hypot(this.px-s.x,this.pz-s.z)<20&&Math.floor(this.elapsed*2)!==Math.floor((this.elapsed-dt)*2))
+      this.vfx.spawnRing(this.toRenderX(s.x),this.toRenderZ(s.z),0xc18bfc,s.r,.55);
+    if(!inside||this.stormEncounterTimer>0||this.enemies.some(e=>e.stormElite)||this.enemies.length>MAX_OPEN_WORLD_ENEMIES-2)return;
+    this.stormEncounterTimer=32;
+    const spawn=(kind,x,z)=>{
+      const at=this.openWorld.resolveCircleObstacles(x,z,1);
+      this.spawnEnemy(kind,at.x,at.z,{chunkKey:"0,0",hpOverride:kind==="orbit_shield"?92:76,stormElite:true});
+    };
+    spawn("orbit_shield",s.x+3,s.z);
+    spawn("coil_bot",s.x-3,s.z);
   }
   updateOpenWorldSimulation(dt) {
     this.openWorld.updateEnvironment(
@@ -7129,7 +7284,7 @@ var ScrapGame = class {
       this.selectedIndex = 0;
     }
     const cfg = SALVAGE_DEFS[spent.kind];
-    this.fireCooldownTimer = cfg.fireCooldown;
+    this.fireCooldownTimer = cfg.fireCooldown * (this.overloadTimer>0?.48:1);
     const aim = this.findAimTarget();
     this.pFacing = Math.atan2(aim.dirX, aim.dirZ);
     this.throwAnimTimer = 0.18;
@@ -7215,7 +7370,7 @@ var ScrapGame = class {
       life: projLife,
       maxLife: projLife,
       splashRadius: spent.kind === "pressure_can" ? 4.2 : spent.kind === "battery_cell" || spent.kind === "ballast_plate" || spent.kind === "anchor" || spent.kind === "steel_plate" ? 3.2 : this.throwSplashRadius,
-      pierceLeft: isRicochet ? 2 : isLinearHeavy || isBoomerang ? 99 : 0,
+      pierceLeft: isRicochet ? 2+this.pierceUpgrade : isLinearHeavy || isBoomerang ? 99 : this.pierceUpgrade,
       ricochetsLeft: isRicochet ? 2 : 0,
       hitEnemyIds: /* @__PURE__ */ new Set(),
       sweepTrailTimer: 0,
@@ -7384,6 +7539,9 @@ var ScrapGame = class {
             }
           } else if (p.kind === "door" || p.kind === "rail_segment" || p.kind === "steel_plate" || p.isBoomerang) {
             this.vfx.spawnRing(rx, rz, SALVAGE_DEFS[p.kind].sparkHex, 2.2, 0.25);
+          } else if(p.pierceLeft>0) {
+            p.pierceLeft--;
+            this.vfx.spawnRing(rx,rz,0x9effe8,1.4,.22);
           } else {
             consumed = true;
             break;
@@ -7643,7 +7801,8 @@ var ScrapGame = class {
     const distId = this.mode === "open_world" ? getDistrictAtChunk(ch.cx, ch.cz) : "workshop";
     for (let i = 0; i < dropCount; i++) {
       const ang = i / dropCount * Math.PI * 2 + Math.random();
-      const dropKind = this.mode === "open_world" ? pickRegionalScrapKind(distId, Math.random) : SCRAP_KINDS[i % 3];
+      const dropKind = e.stormElite && Math.random()<.68 ? ["storm_coil","antenna_mast","rubber_insulator"][i%3]
+        : this.mode === "open_world" ? pickRegionalScrapKind(distId, Math.random) : SCRAP_KINDS[i % 3];
       this.spawnLooseScrap(
         dropKind,
         e.x,
@@ -7715,6 +7874,20 @@ var ScrapGame = class {
       Math.sin(ang) * (ARENA_RADIUS - 1.4)
     );
   }
+  makeEnemyPoleMarker(pole) {
+    let mat=this.enemyPoleLabels.get(pole);
+    if(!mat){
+      const canvas=document.createElement("canvas");canvas.width=canvas.height=64;
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle=pole==="N"?"#a43759":"#14618a";ctx.beginPath();ctx.arc(32,32,28,0,Math.PI*2);ctx.fill();
+      ctx.lineWidth=4;ctx.strokeStyle="#fff5cf";ctx.stroke();ctx.font="bold 34px system-ui";
+      ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText(pole,32,32);
+      mat=new THREE6.SpriteMaterial({map:new THREE6.CanvasTexture(canvas),depthWrite:false});
+      this.enemyPoleLabels.set(pole,mat);
+    }
+    const marker=new THREE6.Sprite(mat);
+    marker.scale.setScalar(.62);marker.position.set(0,2.35,0);return marker;
+  }
   spawnEnemy(kind, x, z, opts) {
     const def = ENEMY_DEFS[kind];
     let mesh;
@@ -7732,6 +7905,8 @@ var ScrapGame = class {
     const maxHp = opts?.hpOverride ?? def.maxHp;
     const enemy = {
       id: this.nextEnemyId++,
+      pole:this.nextEnemyId%2===0?"N":"S",
+      stormElite:!!opts?.stormElite,
       kind,
       mesh,
       x,
@@ -7767,6 +7942,7 @@ var ScrapGame = class {
       }
     };
     this.vfx.spawnRing(this.toRenderX(x), this.toRenderZ(z), def.telegraphColor, enemy.radius * 2.2, 0.35);
+    mesh.add(this.makeEnemyPoleMarker(enemy.pole));
     this.enemies.push(enemy);
   }
   // Distinct attack warning footprints with bright, clear colored boundaries + windup fill!
@@ -7951,6 +8127,23 @@ var ScrapGame = class {
     }
   }
   updateEnemies(dt) {
+    const linked=new Map(this.enemies.filter(e=>e.magneticLink).map(e=>[e.id,e]));
+    for(const e of linked.values()){
+      const link=e.magneticLink;if(!link)continue;
+      const other=linked.get(link.id);link.remaining-=dt;
+      if(!other||!other.magneticLink||link.remaining<=0){e.magneticLink=null;continue;}
+      const dx=other.x-e.x,dz=other.z-e.z,d=Math.hypot(dx,dz)||.01;
+      if(d<=e.radius+other.radius+.25&&e.id<other.id){
+        e.magneticLink=other.magneticLink=null;
+        this.vfx.spawnRing(this.toRenderX((e.x+other.x)/2),this.toRenderZ((e.z+other.z)/2),0xffd889,3,.3);
+        this.damageEnemy(e,25,-dx,-dz,4,"can");this.damageEnemy(other,25,dx,dz,4,"can");
+        this.showToast("磁吸撞爆！",1.2);
+      }else{
+        e.vx+=dx/d*44*dt;e.vz+=dz/d*44*dt;
+        if(Math.floor(this.elapsed*12)!==Math.floor((this.elapsed-dt)*12)&&e.id<other.id)
+          this.vfx.drawMagnetArc(this.toRenderX(e.x),1,this.toRenderZ(e.z),this.toRenderX(other.x),1,this.toRenderZ(other.z),this.elapsed,0x89eef7);
+      }
+    }
     for (const e of this.enemies) {
       const dx = this.px - e.x;
       const dz = this.pz - e.z;
@@ -8714,6 +8907,11 @@ var ScrapGame = class {
       return;
     }
     this.invulnTimer = 0.95;
+    if(this.armorRenewal>0){
+      this.armorRenewal--;
+      this.vfx.spawnRing(this.toRenderX(this.px),this.toRenderZ(this.pz),0x84f9ba,2.3,.25);
+      this.showToast("護盾回復 · 已擋一擊",1.3);return;
+    }
     this.triggerShake(isHeavy ? 0.28 : 0.18, 0.22);
     const dx = this.px - sourceX;
     const dz = this.pz - sourceZ;
@@ -8863,6 +9061,9 @@ var ScrapGame = class {
   }
   finishRun(won) {
     this.victory = won;
+    if(won&&this.mode==="classic"){
+      try{window.localStorage.setItem("scrap_kingdom_classic_clear_v1","true");}catch{}
+    }
     this.screen = "gameover";
     this.sound.setMagnetHum(false);
     updateTouchControls(false);
@@ -9199,10 +9400,12 @@ function openQuickWheel() {
   if (!latestState || latestState.screen !== "playing") return;
   closeBinder();
   wheelOpen = true;
+  game.pause();
   renderQuickWheel(latestState);
   quickWheelModalEl.classList.add("visible");
 }
 function closeQuickWheel() {
+  if(wheelOpen&&latestState?.paused)game.resume();
   wheelOpen = false;
   quickWheelModalEl.classList.remove("visible");
 }
@@ -9225,6 +9428,8 @@ function renderQuickWheel(snap) {
     wheelFamilyFiltersEl.appendChild(b);
   }
   wheelSlotsEl.innerHTML = "";
+  const matching=snap.inventory.filter(kind=>snap.activeFamilyFilter==="all"||SALVAGE_DEFS[kind].family===snap.activeFamilyFilter);
+  let wheelIndex=0;
   if (snap.inventory.length === 0) {
     wheelSlotsEl.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-weight:800;padding:12px;">\u76EE\u524D\u6C92\u6709\u651C\u5E36\u5EE2\u9435\uFF0C\u6309\u4F4F\u7A7A\u767D\u9375\u5438\u53D6\uFF01</div>';
     return;
@@ -9236,6 +9441,10 @@ function renderQuickWheel(snap) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "wheel-slot-btn" + (idx === snap.selectedIndex ? " active" : "");
+    const angle=wheelIndex++/Math.max(1,matching.length)*Math.PI*2-Math.PI*.5;
+    btn.style.setProperty("--wheel-x",String(Math.cos(angle)));
+    btn.style.setProperty("--wheel-y",String(Math.sin(angle)));
+    btn.setAttribute("aria-label",def.name+" · "+def.roleLabel);
     btn.innerHTML = `${renderSalvageSvg(def.svgPath, 34)}<span>${def.name}${isFav ? " \u2605" : ""}</span><span style="font-size:10.5px;color:#1F8A8C;">${def.roleLabel}</span>`;
     btn.addEventListener("click", () => {
       game.selectScrapByIndex(idx);
@@ -9336,6 +9545,9 @@ function renderBinder(snap) {
     summary.className = "area-summary-box";
     summary.innerHTML = `<div><strong>\u6838\u5FC3\u958B\u653E\u4E16\u754C (${st.coreGridSize})\uFF1A</strong>16 \u5340\u584A \xB7 \u53EF\u884C\u8D70\u9762\u7A4D <strong style="color:#1F8A8C;">${st.coreWalkableAreaM2.toLocaleString()} m\xB2\uFF08${st.coreAreaRatio}\xD7 \u7D93\u5178\u6230\u5834\uFF09</strong></div><div><strong>${st.frontierLabel}</strong> \xB7 \u5DF2\u63A2\u7D22 ${snap.visitedFrontierCount} \u8655\u908A\u5883\u5340\u584A \xB7 \u52D5\u614B\u8F09\u5165 ${st.activeChunkCount} \u5340</div>`;
     binderBodyEl.appendChild(summary);
+    const navKey=document.createElement("div");navKey.className="area-summary-box";
+    navKey.textContent="⚡ 金色虛線：工坊磁索 · 紫圈：西北磁暴區";
+    binderBodyEl.appendChild(navKey);
     const grid = document.createElement("div");
     grid.className = "card-grid";
     for (const wp of snap.waypoints) {
@@ -9343,10 +9555,12 @@ function renderBinder(snap) {
       card.type = "button";
       card.className = "item-card" + (wp.discovered ? "" : " locked");
       card.disabled = !wp.discovered;
-      card.innerHTML = `<div class="card-head"><span>${wp.name}</span><span class="card-tag ${wp.discovered ? "" : "mustard"}">${wp.discovered ? "\u53EF\u50B3\u9001" : "\u672A\u767C\u73FE"}</span></div><div class="card-sub">${wp.districtName} \xB7 \u5340\u584A (${wp.cx}, ${wp.cz})</div>`;
+      const rail=snap.railStation&&SCRAP_RAIL_STATIONS.has(wp.id)&&
+        (snap.railStation==="wp_workshop")!==(wp.id==="wp_workshop");
+      card.innerHTML = `<div class="card-head"><span>${wp.name}</span><span class="card-tag ${wp.discovered ? "" : "mustard"}">${wp.discovered ? (rail?"⚡ 磁力滑索":"\u53EF\u50B3\u9001") : "\u672A\u767C\u73FE"}</span></div><div class="card-sub">${wp.districtName} \xB7 \u5340\u584A (${wp.cx}, ${wp.cz})</div>`;
       if (wp.discovered) {
         card.addEventListener("click", () => {
-          game.travelToWaypoint(wp.id);
+          if(!game.startRail(wp.id))game.travelToWaypoint(wp.id);
           closeBinder();
         });
       }
@@ -9395,6 +9609,9 @@ function renderBinder(snap) {
     box.className = "area-summary-box";
     box.innerHTML = `<strong>\u904A\u6232\u5DF2\u66AB\u505C</strong> \xB7 \u4F60\u53EF\u4EE5\u5207\u63DB\u97F3\u6548\u3001\u756B\u9762\u9707\u52D5\u3001\u624B\u52D5\u5B58\u6A94\u6216\u8FD4\u56DE\u4E3B\u9078\u55AE\uFF08\u5207\u63DB\u6A21\u5F0F\u4E0D\u6703\u91CD\u7F6E\u820A\u7D00\u9304\uFF09\u3002`;
     binderBodyEl.appendChild(box);
+    const edition=document.createElement("div");edition.className="area-summary-box";
+    edition.textContent=`${snap.versionBadge} · 圖鑑 ${snap.discoveredSalvage.length}/${snap.totalSalvageTypes}`;
+    binderBodyEl.appendChild(edition);
     const row = document.createElement("div");
     row.style.display = "flex";
     row.style.flexWrap = "wrap";
@@ -9492,6 +9709,11 @@ function syncHud(snap) {
   titleBestEl.textContent = `\u6700\u9AD8\u7D00\u9304\uFF1A${snap.bestScore} \u5206 \xB7 \u6838\u5FC3 ${snap.mapStats.coreAreaRatio}\xD7`;
   titleSaveNoteEl.textContent = snap.hasSavedOpenWorld ? `\u5DF2\u5075\u6E2C\u63A2\u96AA\u5B58\u6A94 \xB7 \u5716\u9451 ${snap.discoveredSalvage.length}/${snap.totalSalvageTypes} \xB7 \u4E3B\u7DDA ${snap.missions.filter((m) => m.completed).length}/3 \xB7 \u652F\u7DDA ${snap.completedObjectiveCount}/${snap.totalObjectiveCount}` : `3 \u5927\u5B8C\u6574\u4EFB\u52D9\u93C8 + 4 \u7A2E\u7269\u7406\u5DE5\u5177 + 21 \u7A2E\u5EE2\u9435 + \u7121\u9650\u908A\u5883`;
   const isOW = snap.mode === "open_world";
+  const poleChip=$("btn-battle-pole");
+  poleChip.textContent=snap.pulseCooldown>0?`${snap.combatPolarity} · ${Math.ceil(snap.pulseCooldown)}s`:`${snap.combatPolarity} 極`;
+  poleChip.disabled=snap.pulseCooldown>0||snap.railRide;
+  poleChip.dataset.pole=snap.combatPolarity;
+  poleChip.hidden=snap.screen!=="playing"||!!snap.contextualPrompt?.visible;
   classicWaveBadgeEl.style.display = isOW ? "none" : "flex";
   owLocationBarEl.style.display = isOW ? "flex" : "none";
   owObjectivePillEl.style.display = isOW ? "inline-flex" : "none";
@@ -9662,6 +9884,7 @@ window.game = {
   spawnTestScrapNearPlayer: (kind) => game.spawnTestScrapNearPlayer(kind),
   teleportToObjective: (objectiveId) => game.teleportToObjective(objectiveId)
 };
+$("btn-battle-pole").addEventListener("click",()=>game.switchBattlePolarity());
 contextualActionPillEl.addEventListener("click", () => {
   game.interactContextual();
 });

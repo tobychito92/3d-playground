@@ -29,3 +29,9 @@ The gallery links to the [published 3D tower-defense game](https://tobychito92.g
 ## 香港泊車誌 · Hong Kong Parking Diary
 
 [Play Hong Kong Parking Diary](https://tobychito92.github.io/3d-playground/hong-kong-parking-diary/). 24 parking challenges across six districts and 12 drivable vehicles. Seven original models are inspired by real makes and models, without OEM badges or claims of exact specifications. The stage and garage tabs retain vehicle choices and completion records locally. Traditional Chinese and English switch in-game, with the last selection stored locally.
+
+## Arcade medals and interface conventions
+
+The homepage reads each game's existing completion data from the current browser. A clear or a real medal is needed; a high score on a loss, a practice run, a page visit, or a vote is not a clear. The gold state is used only when the game records gold or three stars. Nothing is sent to the ratings service, and the strip does not overwrite saves. Progress follows the browser and site origin, not a login.
+
+For future game interface changes: put pause in the upper-right, keep movement lower-left and the two or three core actions lower-right, and put secondary controls in the pause/settings tray. Use a short icon + accessible label for each new control, keep input targets at least 44 CSS pixels on touch, and honour safe-area insets. Localize new labels and tutorial cues in games with English and Traditional Chinese toggles. Test a 390px touch viewport and desktop controls before release. Existing keyboard bindings and saved preferences should remain valid.

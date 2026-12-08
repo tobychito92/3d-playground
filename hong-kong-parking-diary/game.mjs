@@ -1,6 +1,7 @@
 // src/main.ts
 import * as THREE3 from "three";
 import {extraParkingStages} from "./parking-stages.mjs?v=fleet24-1";
+import {RADAR_MAX,clutchTravel,parkingRadar,radarBeepInterval,reverseGuide,countSteering,parkingMetrics,medalFor,ParkingReplay,drawParkingReplay} from "./parking-exam.mjs?v=exam-1";
 import {expandParkingFleet} from "./parking-fleet.mjs?v=fleet24-1";
 
 // src/audio.ts
@@ -142,6 +143,19 @@ var AudioSystem = class {
     } else {
       this.revBeepTimer = 0.1;
     }
+  }
+  cueTone(frequency, seconds=.09, volume=.075, type="sine", overtone=0) {
+    if(!this.ctx || this.ctx.state!=="running" || this.muted || !this.unlocked)return;
+    const now=this.ctx.currentTime, gain=this.ctx.createGain();
+    const carrier=this.ctx.createOscillator();carrier.type=type;carrier.frequency.value=frequency;
+    carrier.connect(gain);
+    if(overtone){
+      const partial=this.ctx.createOscillator();partial.type=type;partial.frequency.value=overtone;
+      partial.connect(gain);partial.start(now);partial.stop(now+seconds+.03);
+    }
+    gain.gain.setValueAtTime(.001,now);gain.gain.exponentialRampToValueAtTime(volume,now+.015);
+    gain.gain.exponentialRampToValueAtTime(.001,now+seconds+.024);
+    gain.connect(this.ctx.destination);carrier.start(now);carrier.stop(now+seconds+.03);
   }
   playReverseBeep() {
     if (!this.ctx || this.muted) return;
@@ -730,6 +744,21 @@ var DICT = {
   needBrakeShiftMsg: { zh: "\u8ACB\u6E1B\u901F\u4E26\u8F15\u8E29\u715E\u8ECA\u8F49\u6CE2", en: "Slow down & press Brake to shift" },
   contactMsg: { zh: "\u6CE8\u610F\u78B0\u64E6\uFF01", en: "Bump! Watch clearance" },
   practice: { zh: "練習模式", en: "Practice" },
+  master: { zh: "車廂大師", en: "Cockpit master" },
+  masterLock: { zh: "車廂鎖定", en: "Cockpit locked" },
+  masterStamp: { zh: "大師過關", en: "Master pass" },
+  masterInfo: { zh: "只用車廂及三鏡，沒有泊車雷達、輔助線或倒帶。", en: "Cockpit and mirrors only. No parking aids or rewind." },
+  aidsOn: { zh: "輔助 ✓", en: "Aids ✓" }, aidsOff: { zh: "輔助 ×", en: "Aids ×" },
+  radar: { zh: "泊車雷達", en: "Parking sensors" },
+  wiperOn: { zh: "雨刷 ✓", en: "Wipers ✓" }, wiperOff: { zh: "雨刷 ×", en: "Wipers ×" },
+  bite: { zh: "極力子咬合區", en: "Clutch biting zone" },
+  oneTake: { zh: "一 Take Pass · 金牌", en: "One-take pass · Gold" },
+  report: { zh: "泊位體檢", en: "Parking report" },
+  leftClear: { zh: "左留位", en: "Left gap" }, rightClear: { zh: "右留位", en: "Right gap" },
+  angleError: { zh: "角度偏差", en: "Heading error" },
+  steeringCuts: { zh: "手軚", en: "Steering turns" }, stalls: { zh: "死火", en: "Stalls" },
+  replay3: { zh: "↻ 尾段俯瞰重播", en: "↻ Overhead replay" },
+  waitingCar: { zh: "後面有車等候", en: "Car waiting behind you" },
   practiceNoScore: { zh: "練習不計成績", en: "Practice · No scores saved" },
   practiceDone: { zh: "練習完成！", en: "Practice complete!" },
   practiceExit: { zh: "返回挑戰", en: "Back to challenge" },
@@ -919,7 +948,6 @@ var LiveMirrorSystem = class {
   leftMesh;
   centerMesh;
   rightMesh;
-  guideLinesMesh;
   isRearCam = false;
   enlargedSlot = null;
   enlargeTimer = 0;
@@ -962,44 +990,7 @@ var LiveMirrorSystem = class {
     this.leftMesh = makeQuad(this.leftRT.texture, true);
     this.rightMesh = makeQuad(this.rightRT.texture, true);
     this.centerMesh = makeQuad(this.centerRT.texture, true);
-    this.guideLinesMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({
-        map: this.createRearCamOverlayTex(),
-        transparent: true,
-        toneMapped: false
-      })
-    );
-    this.guideLinesMesh.visible = false;
-    this.overlayScene.add(this.leftMesh, this.centerMesh, this.rightMesh, this.guideLinesMesh);
-  }
-  createRearCamOverlayTex() {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 160;
-    const ctx = c.getContext("2d");
-    ctx.clearRect(0, 0, 256, 160);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(72, 224, 138, 0.85)";
-    ctx.beginPath();
-    ctx.moveTo(42, 154);
-    ctx.lineTo(74, 52);
-    ctx.moveTo(214, 154);
-    ctx.lineTo(182, 52);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(242, 193, 56, 0.85)";
-    ctx.beginPath();
-    ctx.moveTo(58, 102);
-    ctx.lineTo(198, 102);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(232, 76, 66, 0.9)";
-    ctx.beginPath();
-    ctx.moveTo(46, 138);
-    ctx.lineTo(210, 138);
-    ctx.stroke();
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+    this.overlayScene.add(this.leftMesh,this.centerMesh,this.rightMesh);
   }
   attachToVehicle(vehicleRoot, spec) {
     this.leftCam.removeFromParent();
@@ -1019,7 +1010,6 @@ var LiveMirrorSystem = class {
     this.centerCam.aspect = spec.hasRearCam ? 1.65 : 2.35;
     this.centerCam.updateProjectionMatrix();
     this.isRearCam = spec.hasRearCam;
-    this.guideLinesMesh.visible = spec.hasRearCam;
     const uv = this.centerMesh.geometry.attributes.uv;
     if (spec.hasRearCam) {
       uv.setXY(0, 0, 1);
@@ -1095,7 +1085,6 @@ var LiveMirrorSystem = class {
     placeMesh(this.leftMesh, this.rects.left, this.enlargedSlot === "left" ? 2 : 0);
     placeMesh(this.centerMesh, this.rects.center, this.enlargedSlot === "center" ? 2 : 0);
     placeMesh(this.rightMesh, this.rects.right, this.enlargedSlot === "right" ? 2 : 0);
-    placeMesh(this.guideLinesMesh, this.rects.center, this.enlargedSlot === "center" ? 3 : 1);
   }
   /** Renders all 3 live mirrors to their render targets */
   renderMirrors(renderer, scene, cockpitGroup) {
@@ -1274,6 +1263,7 @@ var VehiclePhysics = class {
       brake: 0,
       clutch: 0,
       contacts: 0,
+      steeringCuts: 0, steerCutSign: 0, stalls: 0,
       lastContactId: null,
       contactFlash: 0,
       cornersInBay: [false, false, false, false],
@@ -1415,8 +1405,7 @@ var VehiclePhysics = class {
         driveAccel = 0;
       } else {
         const pedalRelease = 1 - s.clutch;
-        const biteStart = s.forgivingClutch ? 0.18 : 0.28;
-        const biteEnd = s.forgivingClutch ? 0.78 : 0.72;
+        const {start:biteStart,end:biteEnd} = clutchTravel(s.forgivingClutch);
         const engagement = Math.max(0, Math.min(1, (pedalRelease - biteStart) / (biteEnd - biteStart)));
         const dir = Math.sign(ratio);
         const absRatio = Math.abs(ratio);
@@ -1435,6 +1424,7 @@ var VehiclePhysics = class {
         }
         if (s.rpm < 450) {
           s.stalled = true;
+          s.stalls += 1;
           s.rpm = 0;
           this.callbacks.onStall?.();
         } else {
@@ -1461,6 +1451,7 @@ var VehiclePhysics = class {
     s.speed = nextSpeed;
     const ds = s.speed * dt;
     if (Math.abs(ds) > 1e-6) {
+      countSteering(s,s.steerAngle,Math.abs(s.speed)>.16);
       const angularRate = Math.tan(s.steerAngle) / v.wheelbase;
       const dyaw = ds * angularRate;
       const midYaw = s.yaw + dyaw * 0.5;
@@ -1477,6 +1468,11 @@ var VehiclePhysics = class {
     const v = this.vehicle;
     const bounds = this.challenge.lotBounds;
     const margin = Math.min(v.width, v.length) * 0.45;
+    const atBoundary=s.x<bounds.minX+margin||s.x>bounds.maxX-margin||s.z<bounds.minZ+margin||s.z>bounds.maxZ-margin;
+    if(atBoundary&&!this.contactCooldowns.has("boundary")){
+      this.contactCooldowns.set("boundary",.75);s.contacts++;s.lastContactId="boundary";s.contactFlash=1;
+      this.callbacks.onContact?.("boundary",Math.abs(s.speed));
+    }
     if (s.x < bounds.minX + margin) {
       s.x = bounds.minX + margin;
       s.speed *= -0.1;
@@ -1491,7 +1487,7 @@ var VehiclePhysics = class {
       s.z = bounds.maxZ - margin;
       s.speed *= -0.1;
     }
-    for (const obs of this.challenge.obstacles) {
+    for (const obs of [...this.challenge.obstacles,...(this.traffic?[this.traffic]:[])]) {
       const carPoly = getBoxCorners2D(s.x, s.z, v.width * 0.96, v.length * 0.97, s.yaw);
       const obsPoly = getBoxCorners2D(obs.x, obs.z, obs.width, obs.length, obs.yaw);
       const mtv = satMTV(carPoly, obsPoly);
@@ -1560,10 +1556,7 @@ var VehiclePhysics = class {
   }
   computeMedal() {
     const s = this.state;
-    if (!s.parkReady) return "none";
-    if (s.contacts === 0 && s.accuracyPct >= 82) return "gold";
-    if (s.contacts <= 1 && s.accuracyPct >= 62) return "silver";
-    return "bronze";
+    return medalFor(s);
   }
 };
 
@@ -1608,6 +1601,7 @@ var DEFAULT_SAVE = {
   transmission: "auto",
   forgivingClutch: true,
   muted: false,
+  parkingAssists: true, masterPasses: {}, oneTakePasses: {},
   medals: {},
   bestAccuracy: {},
   lastChallengeId: "lok_fu_1",
@@ -1617,7 +1611,7 @@ var memFallback = /* @__PURE__ */ new Map();
 function cloneDefault() {
   return {
     ...DEFAULT_SAVE,
-    medals: {},
+    medals: {}, masterPasses: {}, oneTakePasses: {},
     bestAccuracy: {}
   };
 }
@@ -1647,6 +1641,9 @@ async function loadSave() {
       transmission: obj.transmission === "manual" ? "manual" : "auto",
       forgivingClutch: typeof obj.forgivingClutch === "boolean" ? obj.forgivingClutch : true,
       muted: Boolean(obj.muted),
+      parkingAssists: obj.parkingAssists!==false,
+      masterPasses: obj.masterPasses&&typeof obj.masterPasses==="object"?{...obj.masterPasses}:{},
+      oneTakePasses: obj.oneTakePasses&&typeof obj.oneTakePasses==="object"?{...obj.oneTakePasses}:{},
       medals: obj.medals && typeof obj.medals === "object" ? { ...obj.medals } : {},
       bestAccuracy: obj.bestAccuracy && typeof obj.bestAccuracy === "object" ? { ...obj.bestAccuracy } : {},
       lastChallengeId: typeof obj.lastChallengeId === "string" && obj.lastChallengeId.length > 0 ? obj.lastChallengeId : DEFAULT_SAVE.lastChallengeId,
@@ -2478,6 +2475,7 @@ var UIController = class {
           <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
             <button class="hk-btn amber" id="t-stages-btn" style="padding:12px 18px; font-size:15px;"></button>
             <button class="hk-btn dark" id="t-practice-btn" type="button"></button>
+            <button class="hk-btn dark" id="t-master-btn" type="button"></button>
             <button class="hk-btn primary title-cta" id="t-start-btn" aria-label="Start" data-start="true"></button>
           </div>
         </div>
@@ -2507,12 +2505,28 @@ var UIController = class {
           <button class="hk-btn dark" type="button" id="h-practice-exit"></button>
         </div>
 
+        <div class="exam-tools">
+          <button class="hk-btn dark" id="h-aids-btn" type="button"></button>
+          <button class="hk-btn dark" id="h-wiper-btn" type="button" hidden></button>
+        </div>
+        <div id="parking-radar" hidden>
+          <svg viewBox="0 0 120 62" aria-hidden="true">
+            <path d="M54 57L9 51A52 52 0 0 1 28 14L55 50Z"/>
+            <path d="M57 49L33 11A52 52 0 0 1 87 11L63 49Z"/>
+            <path d="M65 50L92 14A52 52 0 0 1 111 51L66 57Z"/>
+          </svg>
+          <strong id="parking-radar-text"></strong>
+        </div>
+        <canvas id="parking-weather" aria-hidden="true"></canvas>
         <!-- 3 Live Mirror Interactive Hitboxes -->
         <div class="mirror-hit" id="m-hit-left">
           <span class="mirror-label" id="m-lbl-left">\u5DE6\u5074\u93E1</span>
         </div>
         <div class="mirror-hit" id="m-hit-center">
           <span class="mirror-label" id="m-lbl-center">\u5012\u5F8C\u93E1</span>
+          <svg id="parking-reverse" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" hidden>
+            <path/><path/>
+          </svg>
           <span class="mirror-badge" id="m-badge-center" style="display:none;">REAR CAM</span>
         </div>
         <div class="mirror-hit" id="m-hit-right">
@@ -2580,7 +2594,7 @@ var UIController = class {
             <div class="pedals-row">
               <div class="pedal clutch" id="pedal-clutch" style="display:none;">
                 <span id="p-clutch-lbl">\u6975\u529B\u5B50</span>
-                <div class="pedal-bar"><div class="pedal-bar-fill" id="pb-clutch"></div></div>
+                <div class="pedal-bar"><div class="pedal-bar-fill" id="pb-clutch"></div><span id="clutch-bite-zone"></span></div>
               </div>
               <div class="pedal brake" id="pedal-brake">
                 <span id="p-brake-lbl">\u715E\u8ECA</span>
@@ -2645,6 +2659,11 @@ var UIController = class {
                 <div style="font-size:12px;" id="wm-veh-lbl">\u79C1\u5BB6\u8ECA</div>
               </div>
             </div>
+            <div id="wm-exam">
+              <div class="exam-report-top"><strong id="wm-report"></strong><button class="hk-btn dark" id="wm-view-replay" type="button"></button></div>
+              <canvas id="wm-overhead" width="420" height="145"></canvas>
+              <div class="exam-report-stats" id="wm-report-stats"></div>
+            </div>
             <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; margin-top:4px;">
               <button class="hk-btn amber" type="button" id="wm-rewind" hidden disabled></button>
               <button class="hk-btn" id="wm-replay"></button>
@@ -2708,6 +2727,10 @@ var UIController = class {
     };
     tap("#t-start-btn", () => this.cb.onStart(false));
     tap("#t-practice-btn", () => this.cb.onStart(true));
+    tap("#t-master-btn", () => this.cb.onStart(false,true));
+    tap("#h-aids-btn", () => this.cb.onToggleAids());
+    tap("#h-wiper-btn", () => this.cb.onToggleWipers());
+    tap("#wm-view-replay", () => this.cb.onViewReplay());
     tap("#h-practice-exit", () => this.cb.onStart(false));
     tap("#h-rewind-btn", () => this.cb.onRewind());
     tap("#wm-rewind", () => this.cb.onRewind());
@@ -2876,6 +2899,11 @@ var UIController = class {
     this.root.querySelector("#t-sub").textContent = lang === "zh" ? "HONG KONG PARKING DIARY \xB7 \u53F3\u8EDA\u5BE6\u666F\u4E09\u93E1" : "HONG KONG PARKING DIARY \xB7 RHD 3-MIRROR";
     this.root.querySelector("#t-start-btn").textContent = `\u25B6 ${t("start", lang)}`;
     this.root.querySelector("#t-stages-btn").textContent = t("stages", lang);
+    const masterBtn=this.root.querySelector("#t-master-btn");
+    masterBtn.textContent=t("master",lang)+(save.masterPasses?.[challenge.id]?" ✓":"");
+    masterBtn.title=t("masterInfo",lang);
+    this.root.querySelector("#clutch-bite-zone").title=t("bite",lang);
+    this.root.querySelector("#parking-radar").setAttribute("aria-label",t("radar",lang));
     const practiceBtn = this.root.querySelector("#t-practice-btn");
     practiceBtn.textContent = t("practice", lang);
     practiceBtn.title = t("practiceNoScore", lang);
@@ -2976,7 +3004,10 @@ var UIController = class {
         <button type="button" aria-pressed="${selected}" class="choice-card${selected ? " selected" : ""}" data-stage="${c.id}">
           <div class="tag-row">
             <span>#${c.index} \xB7 ${lang === "zh" ? c.locationZh : c.locationEn}</span>
-            ${medalHtml(m)}
+            <span class="stage-exam-badges">
+              ${save.oneTakePasses?.[c.id]?'<span class="medal-badge medal-gold">'+t("oneTake",lang)+'</span>':medalHtml(m)}
+              ${save.masterPasses?.[c.id]?'<span class="medal-badge medal-master">'+t("masterStamp",lang)+'</span>':""}
+            </span>
           </div>
           <strong style="font-size:14px;">${lang === "zh" ? c.titleZh : c.titleEn}</strong>
           <div style="font-size:11px; color:#45505b;">${lang === "zh" ? c.briefZh : c.briefEn}</div>
@@ -3017,12 +3048,20 @@ var UIController = class {
       });
     });
   }
-  showWinModal(lang, challenge, vehicle, state, medal) {
+  showWinModal(lang, challenge, vehicle, state, medal, master, report) {
     const practice = medal === null;
     this.root.querySelector("#wm-title").textContent = t(practice ? "practiceDone" : "parkSuccessTitle", lang);
     const mEl = this.root.querySelector("#wm-medal");
     mEl.className = practice ? "medal-badge" : `medal-badge medal-${medal}`;
-    mEl.textContent = practice ? t("practiceNoScore", lang) : medal === "gold" ? t("medalGold", lang) : medal === "silver" ? t("medalSilver", lang) : t("medalBronze", lang);
+    mEl.textContent = practice ? t("practiceNoScore", lang) : medal === "gold" ? t("oneTake", lang) : medal === "silver" ? t("medalSilver", lang) : t("medalBronze", lang);
+    const reportHost=this.root.querySelector("#wm-report-stats");
+    const values=[["leftClear",report.leftCm+" cm"],["rightClear",report.rightCm+" cm"],["angleError",report.headingDeg.toFixed(1)+"°"],["steeringCuts",report.steeringCuts]];
+    if(state.transmission==="manual")values.push(["stalls",report.stalls]);
+    reportHost.replaceChildren(...values.map(([key,value])=>{
+      const pill=document.createElement("span");pill.textContent=t(key,lang)+" "+value;return pill;
+    }));
+    this.root.querySelector("#wm-report").textContent=t("report",lang)+(master?" · "+t("masterStamp",lang):"");
+    this.root.querySelector("#wm-view-replay").textContent=t("replay3",lang);
     this.root.querySelector("#wm-stage").textContent = `${challenge.index}. ${lang === "zh" ? challenge.locationZh : challenge.locationEn} \u2014 ${lang === "zh" ? challenge.titleZh : challenge.titleEn}`;
     this.root.querySelector("#wm-acc").textContent = `${state.accuracyPct}%`;
     this.root.querySelector("#wm-acc-lbl").textContent = t("accuracy", lang);
@@ -3067,6 +3106,12 @@ var UIController = class {
     this.throttleBar.style.width = `${Math.round(state.throttle * 100)}%`;
     this.brakeBar.style.width = `${Math.round(state.brake * 100)}%`;
     this.clutchBar.style.width = `${Math.round(state.clutch * 100)}%`;
+    const biteZone=this.root.querySelector("#clutch-bite-zone"), bite=clutchTravel(state.forgivingClutch);
+    const release=1-state.clutch;
+    biteZone.style.left=(1-bite.end)*100+"%";
+    biteZone.style.width=(bite.end-bite.start)*100+"%";
+    biteZone.classList.toggle("engaged",release>=bite.start&&release<=bite.end);
+
     this.hbBtn.classList.toggle("engaged", state.handbrake);
     this.ignBtn.classList.toggle("stalled", state.stalled);
   }
@@ -3089,6 +3134,15 @@ var HKParkingGame = class {
   save = { ...DEFAULT_SAVE, medals: {}, bestAccuracy: {} };
   screen = "title";
   practice = false;
+  master = false;
+  wipers = true;
+  rainTime = 0;
+  parkedReplay = new ParkingReplay();
+  replayView = null;
+  radarTimer = 0;
+  radarAudioTimer = 0;
+  sensors = [null,null,null];
+  traffic = null;
   practiceHistory = new PracticeHistory();
   paused = false;
   cameraMode = "cockpit";
@@ -3136,7 +3190,13 @@ var HKParkingGame = class {
       () => this.screen === "playing" && !this.paused
     );
     this.ui = new UIController(this.uiRoot, this.input, {
-      onStart: (practice) => this.startGame(practice),
+      onStart: (practice,master) => this.startGame(practice,master),
+      onToggleAids: () => {
+        if(this.master)this.startGame(false,false);
+        else {this.save.parkingAssists=!this.save.parkingAssists;persistSave(this.save);this.syncExamControls();}
+      },
+      onToggleWipers: () => {this.wipers=!this.wipers;this.syncExamControls();},
+      onViewReplay: () => {if(this.replayView)this.replayView.elapsed=0;},
       onRewind: () => this.rewindPractice(),
       onSelectChallenge: (id) => {
         this.audio.play("ui_click", 0.45);
@@ -3186,6 +3246,13 @@ var HKParkingGame = class {
       },
       onFirstGesture: () => this.audio.unlock()
     });
+    const q=selector=>this.uiRoot.querySelector(selector);
+    const radar=q("#parking-radar"), rearGuide=q("#parking-reverse");
+    this.examUI={radar, rearGuide, radarWedges:radar.querySelectorAll("path"),
+      guidePaths:rearGuide.querySelectorAll("path"), radarText:radar.querySelector("strong"),
+      weather:q("#parking-weather"), overhead:q("#wm-overhead")};
+    this.projectedGuidePoint=new THREE3.Vector3();
+    this.guideDepthPoint=new THREE3.Vector3();
     const pickerModal = this.uiRoot.querySelector("#picker-modal");
     pickerModal?.addEventListener("request-render", () => {
       this.ui.renderPickerContent(this.save.lang, this.currentChallenge, this.currentVehicle, this.save);
@@ -3253,6 +3320,7 @@ var HKParkingGame = class {
   async loadStageAndVehicle(challenge, vehicle) {
     const loadVersion = ++this.stageLoadVersion;
     this.isLoadingStage = true;
+    this.clearTraffic();
     this.clearPracticeHistory(false);
     this.currentChallenge = challenge;
     this.currentVehicle = vehicle;
@@ -3276,6 +3344,7 @@ var HKParkingGame = class {
     this.physics.reset(vehicle, challenge, this.save.transmission, this.save.forgivingClutch);
     this.syncVehicleTransform();
     this.isLoadingStage = false;
+    this.resetExamRun();
     this.clearPracticeHistory();
     this.syncUI();
   }
@@ -3291,6 +3360,84 @@ var HKParkingGame = class {
       this.save
     );
     this.refreshPracticeControls();
+    this.syncExamControls();
+  }
+  isWetWeather() {return this.currentChallenge.lighting==="wet_night";}
+  aidsEnabled(){return this.save.parkingAssists!==false&&!this.master;}
+  syncExamControls(){
+    const lang=this.save.lang, aide=this.uiRoot.querySelector("#h-aids-btn"), wiper=this.uiRoot.querySelector("#h-wiper-btn");
+    this.ui.camBtn.disabled=this.master;
+    if(this.master)this.ui.camBtn.textContent=t("masterLock",lang);
+    aide.textContent=this.master?(lang==="zh"?"退出大師":"Exit master"):t(this.aidsEnabled()?"aidsOn":"aidsOff",lang);
+    aide.setAttribute("aria-label",this.master?aide.textContent:t("radar",lang)+" / "+aide.textContent);
+    aide.setAttribute("aria-pressed",String(this.aidsEnabled()));
+    wiper.hidden=!this.isWetWeather();wiper.textContent=t(this.wipers?"wiperOn":"wiperOff",lang);
+    wiper.setAttribute("aria-pressed",String(this.wipers));
+    this.radarTimer=0;
+  }
+  clearTraffic() {
+    if(this.traffic){
+      this.scene.remove(this.traffic.model);
+      // Vehicle construction shares imported GLB GPU resources; never dispose them with an actor.
+      this.traffic=null;
+    }
+    if(this.physics)this.physics.traffic=null;
+  }
+  resetExamRun(){
+    this.parkedReplay.reset(this.physics.state);
+    this.replayView=null;this.rainTime=0;
+    this.radarTimer=this.radarAudioTimer=0;this.sensors=[null,null,null];
+    this.clearTraffic();
+    if(!this.practice)this.prepareTraffic();
+  }
+  prepareTraffic(){
+    const ch=this.currentChallenge;
+    if(!["sham_shui_po","west_kowloon"].includes(ch.locationId))return;
+    const {spawn,lotBounds:b}=ch, v=this.currentVehicle, fx=-Math.sin(spawn.yaw),fz=-Math.cos(spawn.yaw);
+    // An authored lane test: require a generous staging interval behind the player.
+    const w=1.72,l=4.12;
+    const inBounds=(p,margin)=>p.every(q=>q.x>b.minX+margin&&q.x<b.maxX-margin&&q.z>b.minZ+margin&&q.z<b.maxZ-margin);
+    const clear=p=>inBounds(p,.20)&&!satMTV(p,getBoxCorners2D(ch.bay.x,ch.bay.z,ch.bay.width+.2,ch.bay.length+.2,ch.bay.yaw))&&
+      !ch.obstacles.some(o=>satMTV(p,getBoxCorners2D(o.x,o.z,o.width+.22,o.length+.22,o.yaw)));
+    const positions=[];
+    for(let d=Math.max(5.85,v.length*.5+2.75);d<=11.5;d+=.25){
+      const x=spawn.x-fx*d,z=spawn.z-fz*d;
+      if(clear(getBoxCorners2D(x,z,w,l,spawn.yaw)))positions.push(d);
+      else if(positions.length)break;
+    }
+    if(positions.length<4)return;
+    const origin=positions.at(-1), end=positions[0], x=spawn.x-fx*origin,z=spawn.z-fz*origin;
+    const box={id:"waiting_traffic",kind:"npc_car",x,z,width:w,length:l,height:1.42,yaw:spawn.yaw};
+    if(satMTV(getBoxCorners2D(x,z,w,l,spawn.yaw),getBoxCorners2D(spawn.x,spawn.z,v.width+.8,v.length+.8,spawn.yaw)))return;
+    const model=makeVehicle({id:"sedan",width:w,length:l,height:1.42,color:0xecae57});
+    model.rotation.y=spawn.yaw;
+    model.position.set(x,getGroundHeight(ch,x,z),z);
+    this.scene.add(model);
+    this.traffic={box,model,origin,end,d:origin,age:0,wait:0,horn:0};
+    this.physics.traffic=box;
+  }
+  stepTraffic(dt){
+    const q=this.traffic;if(!q)return;
+    q.age+=dt;q.horn=Math.max(0,q.horn-dt);
+    const s=this.physics.state, v=this.currentVehicle, spawn=this.currentChallenge.spawn;
+    const fx=-Math.sin(spawn.yaw),fz=-Math.cos(spawn.yaw);
+    const forward=(s.x-q.box.x)*fx+(s.z-q.box.z)*fz;
+    const across=Math.abs((s.x-q.box.x)*Math.cos(spawn.yaw)-(s.z-q.box.z)*Math.sin(spawn.yaw));
+    const waiting=forward>0&&forward<10&&across<(v.width+q.box.width)/2+.4;
+    const next=Math.max(q.end,q.d-dt*1.2);
+    if(q.age>3&&next<q.d){
+      const x=spawn.x-fx*next,z=spawn.z-fz*next;
+      const predicted=getBoxCorners2D(x,z,q.box.width+.4,q.box.length+1,spawn.yaw);
+      if(!satMTV(predicted,getBoxCorners2D(s.x,s.z,v.width+.4,v.length+1,s.yaw))){
+        q.d=next;q.box.x=x;q.box.z=z;
+        q.model.position.set(x,getGroundHeight(this.currentChallenge,x,z),z);
+      }
+    }
+    q.wait=waiting?q.wait+dt:0;
+    if(q.wait>6&&q.horn===0){
+      q.horn=9;this.audio.cueTone(306,.28,.045,"triangle",378);
+      if(!s.parkReady)this.ui.showBanner(t("waitingCar",this.save.lang),"info",1.05);
+    }
   }
   clearPracticeHistory(seed = true) {
     this.practiceHistory.reset(seed && this.practice && !this.isLoadingStage ? this.physics : null);
@@ -3307,22 +3454,27 @@ var HKParkingGame = class {
     if (!this.canRewind() || !this.practiceHistory.rewind(this.physics)) return false;
     this.screen = "playing";
     this.ui.setScreen("playing");
+    this.parkedReplay.reset(this.physics.state);
+    this.replayView=null;this.radarTimer=0;
     this.syncVehicleTransform();
     this.ui.showBanner(t("rewound", this.save.lang), "success", 1.15);
     this.refreshPracticeControls();
     this.updateWindowState();
     return true;
   }
-  startGame(practice = false) {
+  startGame(practice = false, master = false) {
     this.audio.unlock();
     this.audio.play("ignition", 0.55);
-    const fromPractice = this.practice;
+    const fromPractice = this.practice, fromMaster=this.master;
     this.practice = practice === true;
+    this.master = !this.practice&&master===true;
+    if(this.master)this.cameraMode="cockpit";
     // Never inherit a practice pose when returning to the scored challenge.
-    if (fromPractice || this.practice) this.resetCurrentStage();
+    if (fromPractice || this.practice || fromMaster || this.master) this.resetCurrentStage();
     this.screen = "playing";
     this.ui.setScreen("playing");
     if (this.practice) this.ui.showBanner(t("practiceNoScore", this.save.lang), "info", 2.3);
+    else if(this.master)this.ui.showBanner(t("masterInfo",this.save.lang),"info",2.5);
     else if (fromPractice) this.ui.showBanner("", "info", 0);
     this.syncUI();
   }
@@ -3370,6 +3522,7 @@ var HKParkingGame = class {
     }
   }
   setCameraMode(mode) {
+    if(this.master&&mode!=="cockpit")return false;
     this.cameraMode = mode;
     this.syncUI();
   }
@@ -3385,6 +3538,7 @@ var HKParkingGame = class {
       this.ui.setScreen("playing");
     }
     this.clearPracticeHistory();
+    this.resetExamRun();
     this.syncVehicleTransform();
   }
   handleResize = () => {
@@ -3478,7 +3632,9 @@ var HKParkingGame = class {
     if (this.isLoadingStage || this.paused) return;
     if (this.screen === "playing") {
       const inp = this.input.poll();
+      this.stepTraffic(dt);
       this.physics.step(dt, inp);
+      this.parkedReplay.capture(dt,this.physics.state);
       if (this.practice) {
         this.practiceHistory.advance(dt, this.physics);
         this.refreshPracticeControls();
@@ -3496,17 +3652,21 @@ var HKParkingGame = class {
     this.audio.play("park_chime", 0.75);
     if (!this.practice) this.recordChallengeResult(medal);
     this.refreshPracticeControls();
+    this.replayView={recording:this.parkedReplay.snapshot(),elapsed:0};
     this.ui.showWinModal(
       this.save.lang,
       this.currentChallenge,
       this.currentVehicle,
       this.physics.state,
-      medal
+      medal, this.master,
+      parkingMetrics(this.physics.state,this.currentVehicle,this.currentChallenge.bay)
     );
   }
   recordChallengeResult(medal) {
     const cid = this.currentChallenge.id;
     const rank = { none: 0, bronze: 1, silver: 2, gold: 3 };
+    if(this.master)this.save.masterPasses[cid]=true;
+    if(medal==="gold")this.save.oneTakePasses[cid]=true;
     const prev = this.save.medals[cid] ?? "none";
     if (rank[medal] > rank[prev]) {
       this.save.medals[cid] = medal;
@@ -3540,11 +3700,104 @@ var HKParkingGame = class {
     this.renderer.render(this.scene, this.mainCamera);
     if (this.screen !== "title") {
       this.mirrors.renderOverlay(this.renderer);
+      this.updateExamUI(dt,w,h);
       this.ui.updateFrame(dt, s, this.currentVehicle, this.mirrors.rects, this.mirrors.getEnlargedSlot(),
         this.screen === "playing" && !this.isLoadingStage ? s.parkingHint : null);
     }
     this.updateWindowState();
   };
+  updateExamUI(dt,w,h){
+    const s=this.physics.state, v=this.currentVehicle, ch=this.currentChallenge;
+    const active=this.screen==="playing"&&!this.isLoadingStage&&!this.paused;
+    const reversing=s.gear==="R"||s.speed<-.15;
+    const {radar,rearGuide:guide, radarWedges, radarText, guidePaths, overhead}=this.examUI;
+    const visible=active&&this.aidsEnabled();
+    radar.hidden=!visible;
+    guide.hidden=!visible||!reversing;
+    if(visible){
+      this.radarTimer-=dt;
+      if(this.radarTimer<=0||this.radarReversing!==reversing){
+        this.radarTimer=.095;this.radarReversing=reversing;
+        this.sensors=parkingRadar(s,v,[...ch.obstacles,...(this.traffic?[this.traffic.box]:[])],ch.lotBounds,reversing);
+        this.sensors.forEach((distance,i)=>{
+          radarWedges[i].dataset.zone=distance===null?"clear":distance<.48?"red":distance<1.3?"amber":"green";
+        });
+        const distance=this.sensors.reduce((min,x)=>x===null?min:Math.min(x,min),Infinity);
+        const tag=this.save.lang==="zh"?(reversing?"尾":"頭"):(reversing?"REAR":"FRONT");
+        radarText.textContent=tag+" · "+(Number.isFinite(distance)?Math.round(distance*100)+" cm":"—");
+        radar.classList.toggle("rear",reversing);
+      }
+      const nearest=this.sensors.reduce((min,x)=>x===null?min:Math.min(x,min),Infinity);
+      const inMotion=reversing||Math.abs(s.speed)>.08;
+      this.radarAudioTimer-=dt;
+      if(inMotion&&nearest<=RADAR_MAX&&this.radarAudioTimer<=0){
+        this.audio.cueTone(nearest<.48?1220:970,.066,nearest<.48?.085:.054);
+        this.radarAudioTimer=radarBeepInterval(nearest);
+      }else if(!inMotion||!Number.isFinite(nearest))this.radarAudioTimer=0;
+      if(reversing&&this.playerRig){
+        const cam=this.mirrors.centerCam, projected=this.projectedGuidePoint, depth=this.guideDepthPoint;
+        reverseGuide(s,v,ch).forEach((line,i)=>{
+          let part="",down=false;
+          for(const p of line){
+            projected.set(p.x,p.y,p.z);
+            depth.copy(projected).applyMatrix4(cam.matrixWorldInverse);
+            if(depth.z>=-.13){down=false;continue;}
+            projected.project(cam);
+            if(Math.abs(projected.x)>3||Math.abs(projected.y)>3){down=false;continue;}
+            const x=50+projected.x*(v.hasRearCam?50:-50), y=50-projected.y*50;
+            part+=(down?"L":"M")+x.toFixed(1)+" "+y.toFixed(1);down=true;
+          }
+          guidePaths[i].setAttribute("d",part);
+        });
+      }
+    }else if(this.sensors.some(x=>x!==null))this.sensors=[null,null,null];
+    if(this.replayView&&this.screen==="won"&&this.replayView.elapsed<=this.replayView.recording.duration){
+      const view=this.replayView;
+      drawParkingReplay(overhead,view.recording,view.elapsed,ch,v);
+      view.elapsed+=dt;
+      if(view.elapsed>view.recording.duration)drawParkingReplay(overhead,view.recording,view.recording.duration,ch,v);
+    }
+    this.drawWindshield(dt,w,h,active);
+  }
+  drawWindshield(dt,w,h,active){
+    const wet=this.isWetWeather()&&this.screen==="playing", canvas=this.examUI.weather;
+    if(wet!==this.lastWetFrame){
+      this.lastWetFrame=wet;
+      this.ui.hudLayer.classList.toggle("wet-parking",wet);
+      for(const slot of ["leftMesh","centerMesh","rightMesh"])this.mirrors[slot].material.color.setHex(wet?0xcadced:0xffffff);
+    }
+    const show=wet&&this.cameraMode==="cockpit";
+    canvas.hidden=!show;
+    if(!show)return;
+    if(active)this.rainTime+=dt;
+    const ctx=canvas.getContext("2d");
+    if(!ctx)return;
+    const cw=Math.max(1,Math.floor(w*.60)),ch=Math.max(1,Math.floor(h*.36));
+    if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
+    ctx.clearRect(0,0,cw,ch);
+    const cycle=this.rainTime%2.10;
+    const sweep=this.wipers&&cycle<.79?Math.sin(cycle/.79*Math.PI):0;
+    ctx.lineWidth=1;ctx.strokeStyle="#c4ebff88";ctx.beginPath();
+    for(let i=0;i<44;i++){
+      const x=((i*71.71)%100)/100*cw;
+      const y=((((i*56.27)+this.rainTime*(6+i%5))%100)/100)*ch;
+      const rx=x-cw*.50,ry=y-ch*.97;
+      // Both arms clear the drops across the portion they have swept.
+      const clearing=this.wipers&&cycle<1.32&&Math.abs(rx)<cw*(.11+sweep*.31)&&ry<0&&Math.hypot(rx,ry)<ch*.93;
+      if(clearing)continue;
+      ctx.moveTo(x,y);ctx.lineTo(x-1-(i%2),y+3+i%4);
+    }
+    ctx.stroke();
+    if(sweep>.003){
+      ctx.lineWidth=3.5;ctx.strokeStyle="#17232de6";ctx.lineCap="round";
+      for(const q of [.33,.75]){
+        const x=cw*q,y=ch*.99,a=-.15-sweep*1.42;
+        const ex=x+Math.cos(a)*cw*.11,ey=y+Math.sin(a)*ch*.71;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(ex-cw*.053,ey+ch*.13);ctx.lineTo(ex+cw*.044,ey-ch*.15);ctx.stroke();
+      }
+    }
+  }
   updateWindowState() {
     const s = this.physics.state;
     if (!window.game) return;
@@ -3565,6 +3818,9 @@ var HKParkingGame = class {
       parkingHint: s.parkingHint,
       practice: this.practice,
       canRewind: this.canRewind(),
+      master:this.master, parkingAssists:this.aidsEnabled(), sensors:[...this.sensors],
+      steeringCuts:s.steeringCuts, stalls:s.stalls,
+      waitingTraffic:this.traffic?{x:this.traffic.box.x,z:this.traffic.box.z}:null,
       cameraMode: this.cameraMode,
       enlargedMirror: this.mirrors.getEnlargedSlot(),
       lang: this.save.lang,

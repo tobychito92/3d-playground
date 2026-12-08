@@ -1086,6 +1086,16 @@
       .boost-track { width: 48px; }
       #hud-toast { top: calc(56px + var(--safe-top)); padding: 5px 14px; font-size: 13px; }
     }
+    .time-trial-hint { display:block; font-size:12px; text-align:center; color:#173544; background:#f0f9ed; border-radius:12px; padding:3px 8px; margin:2px auto 0; width:max-content; max-width:92%; }
+    .time-trial-hint[hidden],.altitude-readout[hidden] {display:none;}
+    .route-weather {display:block;font-weight:600;font-size:9px;color:#28556b;line-height:1.15;}
+    .altitude-readout {position:absolute; left:max(5px, env(safe-area-inset-left)); top:37%; border-radius:13px; padding:8px 5px; background:#173849de; color:#d9f7ff; display:grid; justify-items:center; gap:3px; font-size:11px; pointer-events:none;}
+    .altitude-track {position:relative;width:9px;height:70px;border-radius:9px;background:#a9d2df50;outline:1px solid #a9d2dfa0;}
+    .altitude-track::before {content:"";position:absolute;top:50%;height:2px;width:15px;left:-3px;background:#b2ffd2;}
+    #altitude-needle {position:absolute;left:-3px;top:var(--needle,50%);width:15px;height:5px;transform:translateY(-50%);background:#ffd781;border-radius:9px;}
+    .altitude-readout.aligned #altitude-needle {background:#70ffb2;}
+    .altitude-value {font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;}
+    @media(max-height:480px),(max-width:560px){.altitude-readout{padding:5px 3px;top:34%;font-size:10px}.altitude-track{height:48px}.route-weather{font-size:8px}}
     #hud-approach { display: block; width: fit-content; margin-top: 4px; padding: 2px 7px; border-radius: 12px; background: #462914; color: #ffdd9d; font-weight: 800; font-size: 12px; line-height: 1.2; }
   #hud-approach[data-cue="ready"] { background: #174638; color: #c0ffe0; }
   #hud-approach[hidden] { display: none; }
@@ -1119,9 +1129,10 @@
         <div class="mode-row interactive">
           <button class="btn-secondary active" id="mode-free" type="button"></button>
           <button class="btn-secondary" id="mode-daily" type="button"></button>
-          <button class="btn-secondary" id="mode-timetrial" type="button" disabled></button>
+          <button aria-describedby="time-trial-hint" class="btn-secondary" id="mode-timetrial" type="button" disabled></button>
           <button class="btn-secondary" id="mode-practice" type="button"></button>
         </div>
+        <small class="time-trial-hint" id="time-trial-hint"></small>
       </div>
 
       <div class="title-footer interactive">
@@ -1162,6 +1173,7 @@
 
     <!-- FLIGHT HUD -->
     <div id="screen-hud" class="hidden">
+      <div class="altitude-readout" id="altitude-readout" role="img"><span class="altitude-value" id="altitude-value"></span><div class="altitude-track"><span id="altitude-needle"></span></div></div>
       <div class="hud-left">
         <div class="cargo-pill">
           <img id="hud-parcel-img" src="assets/ui/sticker_fragile.png" alt="" decoding="sync">
@@ -1276,6 +1288,6 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=20261207-approach"></script>
+  <script type="module" src="dist/bundle.js?v=20261208-flight-lanes"></script>
 </body>
 </html>

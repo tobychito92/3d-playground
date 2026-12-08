@@ -14,7 +14,17 @@ import {
 import { STATION_IDS } from './layout';
 import { getHeldLabel, getStationOptions, RECIPE_LIST } from './recipes';
 import { GameSimulation, ORDER_GOAL, UPGRADE_COST } from './simulation';
-import { KitchenStationId } from './types';
+import { DrinkOption, KitchenStationId } from './types';
+
+function optionLabel(option?: DrinkOption): string {
+  if (!option) return '';
+  return getLanguage() === 'en'
+    ? { noIce: 'No ice', lessSweet: 'Less sweet', teaSilk: 'Condensed milk' }[option]
+    : { noIce: '走冰', lessSweet: '少甜', teaSilk: '茶走' }[option];
+}
+function optionTag(option?: DrinkOption): string {
+  return option ? `<small class="cafe-custom">${optionLabel(option)}</small>` : '';
+}
 
 // Consistent thick-ink cartoon SVG pictograms (visibly distinct Takeaway Bag vs Exit Cash Register)
 const SVG: Record<string, string> = {
@@ -230,7 +240,9 @@ export class GameUI {
           <div class="tray-pill" id="hud-held-pill">
             ${SVG.tray}<span id="hud-held"></span>
           </div>
-          <div class="next-step-pill" id="hud-next-step" style="display:none;"></div>
+          <button class="tray-mini" id="cafe-customize" type="button" hidden></button>
+          <button class="tray-mini" id="cafe-tray-swap" type="button" hidden></button>
+          <div class="next-step-pill" id="hud-next-step"  style="display:none;"></div>
         </div>
       </div>
     `;
@@ -248,6 +260,8 @@ export class GameUI {
     this.hudQueueEl = document.getElementById('hud-queue')!;
     this.hudQueueValEl = document.getElementById('hud-queue-val')!;
     this.hudHeldPill = document.getElementById('hud-held-pill')!;
+    document.getElementById('cafe-customize')!.onclick = () => this.sim.seasonDrink();
+    document.getElementById('cafe-tray-swap')!.onclick = () => this.sim.swapTray();
     this.hudHeldEl = document.getElementById('hud-held')!;
     this.hudNextStepEl = document.getElementById('hud-next-step')!;
     this.hudLangBtn = document.getElementById('btn-hud-lang') as HTMLButtonElement;
@@ -340,6 +354,7 @@ export class GameUI {
     const isPlaying = this.sim.screen === 'playing';
     this.hudLayer.style.display = isPlaying ? 'flex' : 'none';
     this.worldLayer.style.display = isPlaying ? 'block' : 'none';
+    document.getElementById('app')?.classList.toggle('cafe-rush', isPlaying && this.sim.rushAnnounced && !this.sim.clearing);
 
     if (this.sim.screen !== 'title') {
       this.hudNightEl.textContent = this.sim.endless ? t('market.tier', { n: this.sim.marketTier }) : t('hud.night', { n: this.sim.night });
@@ -377,12 +392,20 @@ export class GameUI {
       }
 
       const held = this.sim.player.heldItem;
+      const custom = document.getElementById('cafe-customize')!;
+      const swap = document.getElementById('cafe-tray-swap')!;
+      const en = getLanguage() === 'en';
+      custom.hidden = !isPlaying || (!this.sim.endless && this.sim.night < 2) ||
+        held?.kind !== 'dish' || !GameSimulation.drinkOptions(held.recipe).length;
+      custom.textContent = (en ? 'Adjust' : '改杯') + (held?.kind === 'dish' && held.option ? ' · ' + optionLabel(held.option) : '');
+      swap.hidden = !isPlaying || !this.sim.trayItem;
+      swap.textContent = this.sim.trayItem ? '⇄ ' + getHeldLabel(this.sim.trayItem) : '';
       if (held) {
         this.hudHeldPill.className = 'tray-pill holding';
         if (held.kind === 'bag') {
-          this.hudHeldEl.innerHTML = `${SVG.bag} ${getHeldLabel(held)}`;
+          this.hudHeldEl.innerHTML = `${SVG.bag} ${getHeldLabel(held)}${optionTag(held.option)}`;
         } else if (held.kind === 'dish') {
-          this.hudHeldEl.innerHTML = `${iconFor(held.recipe)} ${getRecipeShort(held.recipe)}`;
+          this.hudHeldEl.innerHTML = `${iconFor(held.recipe)} ${getRecipeShort(held.recipe)}${optionTag(held.option)}`;
         } else {
           this.hudHeldEl.innerHTML = `${iconFor(held.item)} ${getHeldLabel(held)}`;
         }
@@ -432,7 +455,7 @@ export class GameUI {
 
   private renderOverlayIfChanged(): void {
     const lang = getLanguage();
-    const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}`;
+    const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.upgrades.doubleTray}_${this.sim.upgrades.cashierHelp}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}`;
     if (key === this.lastOverlayKey) return;
     this.lastOverlayKey = key;
 
@@ -643,6 +666,13 @@ export class GameUI {
                 ${tableOwned ? t('upg.owned') : `$${UPGRADE_COST.extraTable}`}
               </button>
             </div>
+            ${(['doubleTray', 'cashierHelp'] as const).map((kind, i) => {
+              const en = getLanguage() === 'en';
+              const owned = this.sim.upgrades[kind];
+              const label = i === 0 ? (en ? 'Double tray' : '雙手托盤') : (en ? 'Cashier helper' : '收銀夥計');
+              const desc = i === 0 ? (en ? 'Carry two dishes' : '一次拎兩份') : (en ? 'Takes and settles orders' : '幫手接單同埋單');
+              return `<div class="upg-card ${owned ? 'owned' : ''}"><div><div class="upg-name">${label}</div><div class="upg-sub">${desc}</div></div><button class="upg-btn" id="btn-cafe-${kind}" type="button" ${owned || this.sim.cash < UPGRADE_COST[kind] ? 'disabled' : ''}>${owned ? t('upg.owned') : '$' + UPGRADE_COST[kind]}</button></div>`;
+            }).join('')}
           </div>
 
           <button class="btn-cartoon mint" id="btn-next-night" type="button">
@@ -657,6 +687,9 @@ export class GameUI {
       });
       document.getElementById('btn-upg-table')?.addEventListener('click', () => {
         this.sim.buyUpgrade('extraTable');
+      });
+      (['doubleTray', 'cashierHelp'] as const).forEach(kind => {
+        document.getElementById('btn-cafe-' + kind)?.addEventListener('click', () => this.sim.buyUpgrade(kind));
       });
       document.getElementById('btn-next-night')?.addEventListener('click', () => {
         this.sim.startNextNight();
@@ -767,12 +800,13 @@ export class GameUI {
       } else if (st.status === 'cooking') {
         const activeLabel = this.sim.getStationActiveLabel(st);
         parts.push(
-          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${activeLabel} ${Math.round(st.progress * 100)}%</span></div>${this.meterHtml(st.progress, '#ffd24c')}</div>`
+          `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${activeLabel}</span><svg class="stove-ring" viewBox="0 0 28 28" aria-label="${Math.round(st.progress * 100)}%"><circle cx="14" cy="14" r="10"></circle><circle cx="14" cy="14" r="10" pathLength="100" stroke-dasharray="${st.progress * 100} 100"></circle></svg></div></div>`
         );
       } else {
         const activeLabel = this.sim.getStationActiveLabel(st);
+        const risk = this.sim.burnProgress(st);
         parts.push(
-          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>✓ ${activeLabel}</span></div></div>`
+          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${risk !== null && risk > .67 ? '⚠' : '✓'} ${activeLabel}</span></div>${risk !== null ? this.meterHtml(1 - risk, risk > .67 ? '#ff6252' : '#ffd24c') : ''}</div>`
         );
       }
     }
@@ -855,7 +889,7 @@ export class GameUI {
         const tipHtml = ratio >= 0.38 ? `<span class="tip-badge">+$5</span>` : '';
         const focusCls = focused?.key === `table_${table.id}` ? ' ticket-focused' : '';
         parts.push(
-          `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${getRecipeShort(c.recipe)}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${getRecipeShort(c.recipe)}</span>${optionTag(c.option)}${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
         );
       } else if (c.status === 'eating') {
         parts.push(
@@ -884,7 +918,7 @@ export class GameUI {
           const m1 = g.delivered[1] ? '✓' : '○';
           const focusCls = focused?.key.startsWith('group_') ? ' ticket-focused' : '';
           parts.push(
-            `<div class="sticker-tag ticket-group clickable-ticket${focusCls}" data-select-order="${g.delivered[0] ? 'group_1' : 'group_0'}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${getRecipeShort(g.items[0])}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${getRecipeShort(g.items[1])}</span></div>${this.meterHtml(ratio, col)}</div>`
+            `<div class="sticker-tag ticket-group clickable-ticket${focusCls}" data-select-order="${g.delivered[0] ? 'group_1' : 'group_0'}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${getRecipeShort(g.items[0])}${optionTag(g.options?.[0])}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${getRecipeShort(g.items[1])}${optionTag(g.options?.[1])}</span></div>${this.meterHtml(ratio, col)}</div>`
           );
         } else if (g.status === 'eating') {
           parts.push(
@@ -922,7 +956,7 @@ export class GameUI {
         const code = `#${String(tw.orderNumber ?? 0).padStart(2, '0')}`;
         const focusCls = focused?.key === `tw_${tw.id}` ? ' ticket-focused' : '';
         parts.push(
-          `<div class="sticker-tag ticket-takeaway clickable-ticket${focusCls}" data-select-order="tw_${tw.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row"><span class="ticket-num">${code}</span>${iconFor(tw.recipe)}<span>${getRecipeShort(tw.recipe)}</span></div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-takeaway clickable-ticket${focusCls}" data-select-order="tw_${tw.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row"><span class="ticket-num">${code}</span>${iconFor(tw.recipe)}<span>${getRecipeShort(tw.recipe)}</span>${optionTag(tw.option)}</div>${this.meterHtml(ratio, col)}</div>`
         );
       }
     }

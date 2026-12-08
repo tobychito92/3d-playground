@@ -1025,3 +1025,10 @@ button:disabled {
     min-height: 44px;
   }
 }
+
+/* Discrete recipe steps and a quiet physical pour gauge, kept out of hit targets. */
+.moon-recipe-bar{display:flex;gap:3px;margin:5px 0}.moon-recipe-bar i{height:4px;flex:1;background:#64535d;border-radius:8px}.moon-recipe-bar .done{background:#ffd89a}
+.moon-pour-zone{position:relative}.moon-pour-zone>i{position:absolute;top:0;height:100%;background:#66df9568;border-inline:1px solid #aff2bc}
+.moon-mystery{color:#fff4dd}.moon-mystery p{font-size:.82rem;margin:.25rem 0}.moon-mystery>div{display:flex;gap:5px;flex-wrap:wrap}.moon-mystery button,.moon-assistant{min-width:0;width:auto;height:auto;padding:6px 8px;min-height:29px;font-size:.75rem;pointer-events:auto}
+#moon-glass-gauge{pointer-events:none;position:absolute;z-index:4;width:11px;height:68px;border:1px solid #feefcc9e;border-radius:6px;transform:translate(-50%,-50%);background:#30242cd9;box-shadow:0 2px 6px #30212b;overflow:hidden}
+#moon-glass-gauge>b,#moon-glass-gauge>i{position:absolute;left:0;right:0;pointer-events:none}#moon-glass-gauge>b{bottom:0;background:#f4ba67;max-height:100%}#moon-glass-gauge>i{top:14%;height:12%;background:#84ffb677;border-block:1px solid #a1fbd2}#moon-glass-gauge[data-good=true]>b{background:#7ff5af}#moon-glass-gauge[hidden]{display:none}

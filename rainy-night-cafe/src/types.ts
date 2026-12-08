@@ -83,10 +83,12 @@ export type OrderKind = 'dine_in' | 'takeaway' | 'group';
 
 export type GameScreen = 'title' | 'playing' | 'paused' | 'night_summary' | 'gameover';
 
+export type DrinkOption = 'noIce' | 'lessSweet' | 'teaSilk';
+
 export type HeldItem =
-  | { kind: 'dish'; recipe: RecipeId }
+  | { kind: 'dish'; recipe: RecipeId; option?: DrinkOption }
   | { kind: 'prep'; item: IntermediateId }
-  | { kind: 'bag'; recipe: RecipeId; orderNumber: number };
+  | { kind: 'bag'; recipe: RecipeId; orderNumber: number; option?: DrinkOption };
 
 export type CustomerStatus =
   | 'entering'
@@ -135,6 +137,7 @@ export interface CustomerState {
   patience: number;
   maxPatience: number;
   isTutorial: boolean;
+  option?: DrinkOption;
   eatingTimer: number;
   pendingBill: PendingBill | null;
   pos: Vec2;
@@ -168,9 +171,12 @@ export interface GroupOrderState {
   status: CustomerStatus;
   items: [RecipeId, RecipeId];
   delivered: [boolean, boolean];
+  options?: [DrinkOption | undefined, DrinkOption | undefined];
+  customTips?: number;
   patience: number;
   maxPatience: number;
   isTutorial: boolean;
+  option?: DrinkOption;
   eatingTimer: number;
   pendingBill: PendingBill | null;
   pos: Vec2;
@@ -217,6 +223,7 @@ export interface TakeawayCustomerState {
   patience: number;
   maxPatience: number;
   isTutorial: boolean;
+  option?: DrinkOption;
   pickupSlot: number;
   pos: Vec2;
   targetPos: Vec2;
@@ -241,6 +248,7 @@ export interface StationState {
   status: StationStatus;
   progress: number;
   duration: number;
+  readyAge?: number;
   outputItem: HeldItem | null;
   activeLabel: string;
   activeIconKey: string;
@@ -251,6 +259,8 @@ export interface StationState {
 export interface UpgradesState {
   fastPrep: boolean;
   extraTable: boolean;
+  doubleTray?: boolean;
+  cashierHelp?: boolean;
 }
 
 export interface NightStats {
@@ -376,6 +386,8 @@ export interface GameHandle {
       status: CustomerStatus;
       items: [RecipeId, RecipeId];
       delivered: [boolean, boolean];
+  options?: [DrinkOption | undefined, DrinkOption | undefined];
+  customTips?: number;
     } | null;
     dineInOrders: Array<{
       tableId: number;

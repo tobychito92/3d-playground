@@ -4746,7 +4746,8 @@ function createLevel07() {
       axis: "x",
       switchPos: { x: 4.9, z: 2.9 },
       slideDir: 1,
-      style: "wood"
+      timedDurationSec: 19,
+      style: "iron"
     }
   ];
   const walls = [
@@ -4769,7 +4770,7 @@ function createLevel07() {
     { archetype: "bell_chest", batch: 1, x: -3.4, z: 2.2 },
     { archetype: "bedding_rack", batch: 1, x: 1.6, z: 2.2 },
     { archetype: "lacquer_screen", batch: 1, x: 7.2, z: 1.4 },
-    { archetype: "wooden_crate", batch: 1, x: 7.2, z: -0.6 },
+    { archetype: "hopping_luggage", batch: 1, x: 7.2, z: -0.6 },
     // Batch 2 (6)
     { archetype: "lacquer_screen", batch: 2, x: -8.8, z: -4.2 },
     { archetype: "bedding_rack", batch: 2, x: -8.8, z: -1.8 },
@@ -4790,6 +4791,7 @@ function createLevel07() {
     code: "07",
     name: "\u72D0\u706B\u5BA2\u68E7",
     subtitle: "\u96D9\u7FFC\u5EAD\u5712\u30FB\u53EF\u9078\u5DE5\u4F5C\u588A\u647A\u8173",
+    mechanicsTip: "跳跳箱落地會走・東翼鐵閘 19 秒",
     routeTip: "\u6771\u897F\u5169\u7FFC\u4EE5\u4E2D\u5EAD\u76F8\u9023\uFF0C\u4E2D\u5EAD\u8A2D\u6709\u5DE5\u4F5C\u588A\u53EF\u5207\u63DB\u63A8\u8ECA/\u647A\u8173\uFF0C\u6216\u958B\u555F\u6771\u7FFC\u5BEC\u9580\uFF01",
     worldBounds: { minX: -13.4, maxX: 14, minZ: -9.8, maxZ: 11.2 },
     houseRect: { minX: -12.4, maxX: 10.4, minZ: -9.2, maxZ: 4 },
@@ -6543,10 +6545,14 @@ var DioramaWorld = class {
     const outline = new THREE2.Group();
     const edgeGeometry = new THREE2.BoxGeometry(1, .025, .075);
     for (let i=0; i<4; i++) outline.add(new THREE2.Mesh(edgeGeometry,outlineMat));
+    const footprintMat=new THREE2.MeshBasicMaterial({color:0xbaffdf,transparent:true,opacity:.17,depthWrite:false,side:THREE2.DoubleSide});
+    const footprint=new THREE2.Mesh(new THREE2.PlaneGeometry(1,1),footprintMat);
+    footprint.rotation.x=-Math.PI/2;
+    outline.add(footprint);
     hover.add(marker,outline);
     hover.visible=false;
     this.scene.add(hover);
-    this.turnGuide={hover,marker,outline,markerMat,outlineMat};
+    this.turnGuide={hover,marker,outline,markerMat,outlineMat,footprint,footprintMat};
     this.routeArrowMat = new THREE2.MeshBasicMaterial({
       color: 16765530,
       transparent: true,
@@ -7882,12 +7888,13 @@ var DioramaWorld = class {
     }
   }
   showTurnGuide(guide, cargoId, floorY, cargoHeight) {
-    const {hover,marker,outline,outlineMat} = this.turnGuide;
+    const {hover,marker,outline,outlineMat,footprint,footprintMat} = this.turnGuide;
     const {corner,turn,halfW,halfD} = guide;
+    marker.visible=true;
     marker.position.set(corner.x, floorY + .34 + Math.min(.95,cargoHeight*.54), corner.z);
     outline.position.set(turn.x, floorY + .09, turn.z);
     outline.rotation.y = turn.angle;
-    for(let i=0;i<outline.children.length;i++){
+    for(let i=0;i<4;i++){
       const edge=outline.children[i];
       const alongX=i<2;
       const sign=i%2===0?1:-1;
@@ -7896,6 +7903,8 @@ var DioramaWorld = class {
       edge.scale.x=alongX?halfW*2:halfD*2;
     }
     outlineMat.color.setHex(turn.allowed?0xbaffdf:0xffb385);
+    footprintMat.color.copy(outlineMat.color);
+    footprint.scale.set(2*halfW,2*halfD,1);
     hover.visible=true;
     this.turnGuideTimer=1.35;
     this.turnGuideCargo=cargoId;
@@ -8162,7 +8171,7 @@ var DioramaWorld = class {
       const baseFloorY = c.loaded ? 0 : isCarried ? py : inElevCab && elevatorState ? elevatorState.y : (c.floor - 1) * floorH;
       const batchScale = !c.loaded && !inActiveBatch && !c.config.isBonus ? 0.86 : 1;
       vis.group.scale.setScalar(batchScale);
-      vis.group.position.set(c.x + ox, baseFloorY + c.y + liftOffset + hopY, c.z + oz);
+      vis.group.position.set(c.x + ox + (c.loaded && lvl ? this.vanGroup.position.x-lvl.vanPos.x : 0), baseFloorY + c.y + liftOffset + hopY, c.z + oz);
       vis.group.rotation.y = c.angle;
       vis.trolleyBase.visible = c.trolleyAssisted && !c.loaded;
       for (const fn of vis.foldNodes) {
@@ -8264,13 +8273,14 @@ var DioramaWorld = class {
       }
     }
     if (this.turnGuideTimer > 0) {
-      const {hover,marker,markerMat,outlineMat}=this.turnGuide;
+      const {hover,marker,markerMat,outlineMat,footprintMat}=this.turnGuide;
       this.turnGuideTimer = player.carrying === this.turnGuideCargo ? Math.max(0,this.turnGuideTimer-dt) : 0;
       const fade = Math.min(1, this.turnGuideTimer * 2.8);
       hover.visible = this.turnGuideTimer > 0;
       marker.scale.setScalar(1 + Math.sin(this.animTime*11)*.18);
       markerMat.opacity=fade*.91;
       outlineMat.opacity=fade*.62;
+      footprintMat.opacity=fade*.2;
       if (!hover.visible) this.turnGuideDir=null;
     }
     this.updateOcclusionFading(dt, player, cargos);
@@ -8423,7 +8433,10 @@ var platform = {
           window.pillowfort.storage.get(key, fallback),
           new Promise((resolve) => setTimeout(() => resolve(fallback), 600))
         ]);
-        return res ?? fallback;
+        if(res!=null&&res!==fallback){
+          try{window.localStorage.setItem(`yuujing_${key}`, JSON.stringify(res));}catch{}
+          return res;
+        }
       }
       const raw = window.localStorage.getItem(`yuujing_${key}`);
       if (raw !== null) return JSON.parse(raw);
@@ -8434,12 +8447,11 @@ var platform = {
   },
   async setSaved(key, value) {
     memStore.set(key, value);
+    try{window.localStorage.setItem(`yuujing_${key}`, JSON.stringify(value));}catch{}
     try {
       if (window.pillowfort?.storage) {
         await window.pillowfort.storage.set(key, value);
-        return;
       }
-      window.localStorage.setItem(`yuujing_${key}`, JSON.stringify(value));
     } catch {
     }
   },
@@ -8997,7 +9009,12 @@ var STEP_ANGLE = 15 * Math.PI / 180;
 var PLAYER_RADIUS = 0.42;
 var BASE_SPEED = 4.8;
 var CARRY_BASE_SPEED = 3.85;
-var MAX_STACK_BUNDLE = 3;
+var MAX_STACK_BUNDLE = 2;
+var YOKAI_ELEVATOR_CAPACITY = 3;
+function yokaiParBonus(elapsed, target) {
+  if (!Number.isFinite(elapsed) || !Number.isFinite(target) || target <= 0 || elapsed > target) return 0;
+  return 100 + Math.round(100 * Math.max(0, 1 - elapsed / target));
+}
 var SpiritMoversGame = class {
   world;
   audio = new SoundManager();
@@ -9016,6 +9033,9 @@ var SpiritMoversGame = class {
   paused = false;
   settingsOpen = false;
   elapsedTime = 0;
+  expressJob = false;
+  hardImpacts = 0;
+  batchBreak = null;
   careScore = 100;
   iceBonusAwarded = 0;
   bonusLoadedCount = 0;
@@ -9170,6 +9190,9 @@ var SpiritMoversGame = class {
     const bonusRuntimes = (this.currentLevel.bonusCargos ?? []).map(toRuntime);
     this.allCargos = [...this.requiredCargos, ...bonusRuntimes];
     this.elapsedTime = 0;
+    this.hardImpacts = 0;
+    this.expressImpactUntil = -1;
+    this.batchBreak = null;
     this.careScore = 100;
     this.iceBonusAwarded = 0;
     this.bonusLoadedCount = 0;
@@ -9362,6 +9385,12 @@ var SpiritMoversGame = class {
       this.audio.play("ui_click");
       this.startGame();
     });
+    const expressToggle = document.getElementById("btn-express");
+    expressToggle.addEventListener("click", () => {
+      this.expressJob = !this.expressJob;
+      expressToggle.setAttribute("aria-pressed", String(this.expressJob));
+      expressToggle.textContent = this.expressJob ? "⚡ 特急委託 · 開" : "⚡ 特急委託";
+    });
     document.getElementById("btn-open-select").addEventListener("click", (e) => {
       e.stopPropagation();
       this.audio.unlockAndStartBgm();
@@ -9534,6 +9563,8 @@ var SpiritMoversGame = class {
     platform.setTouchControls(true);
     this.updateHud();
     this.syncStateSnapshot();
+    if (this.expressJob) this.showToast("特急：第 5 次重撞，或冰件融化即失敗");
+    else if (this.currentLevel.mechanicsTip) this.showToast(this.currentLevel.mechanicsTip);
   }
   restartGame() {
     this.setupLevelData(this.currentLevel.id);
@@ -9652,6 +9683,13 @@ var SpiritMoversGame = class {
     this.elevatorMoving = true;
     this.elevatorPlayerRiding = this.isPlayerInElevator() && this.player.floor === this.elevatorFloor;
     this.elevatorRiderCargoIds = this.collectElevatorRiderCargos();
+    if (this.elevatorRiderCargoIds.length > YOKAI_ELEVATOR_CAPACITY) {
+      this.elevatorMoving = this.elevatorPlayerRiding = false;
+      this.elevatorTargetFloor = this.elevatorFloor;
+      this.elevatorRiderCargoIds = [];
+      this.showToast(`電梯最多 ${YOKAI_ELEVATOR_CAPACITY} 件，請清出多餘貨物`);
+      return false;
+    }
     this.syncElevatorDoorWalls();
     this.audio.play("gate");
     this.showToast(`\u96FB\u68AF\u6B63\u524D\u5F80 ${target}F...`);
@@ -9673,21 +9711,26 @@ var SpiritMoversGame = class {
       this.showToast(`\u5DF2\u5728 ${targetFloor}F`);
       return true;
     }
+    const riders = this.collectElevatorRiderCargos(true);
+    if (riders.length > YOKAI_ELEVATOR_CAPACITY) {
+      this.showToast(`電梯最多 ${YOKAI_ELEVATOR_CAPACITY} 件，先移走多出嘅貨`);
+      return false;
+    }
     this.elevatorTargetFloor = targetFloor;
     this.elevatorMoving = true;
     this.elevatorPlayerRiding = true;
-    this.elevatorRiderCargoIds = this.collectElevatorRiderCargos();
+    this.elevatorRiderCargoIds = riders;
     this.syncElevatorDoorWalls();
     this.audio.play("gate");
     this.showToast(`\u96FB\u68AF\u555F\u52D5 \u2192 \u524D\u5F80 ${targetFloor}F`);
     this.syncStateSnapshot();
     return true;
   }
-  collectElevatorRiderCargos() {
+  collectElevatorRiderCargos(includeCarried = this.elevatorPlayerRiding) {
     const elev = this.currentLevel.elevator;
     if (!elev) return [];
     const riders = /* @__PURE__ */ new Set();
-    if (this.elevatorPlayerRiding) {
+    if (includeCarried) {
       for (const id of this.player.carryingIds) riders.add(id);
     }
     for (const c of this.allCargos) {
@@ -9856,13 +9899,14 @@ var SpiritMoversGame = class {
     return changed;
   }
   findNearestPickupCargo(stackableOnly = false) {
+    const base=stackableOnly?this.getCargoById(this.player.carryingIds[0]):null;
     let best = null;
     let bestD = 2.05;
     const carriedSet = new Set(this.player.carryingIds);
     for (const c of this.allCargos) {
       if (c.loaded || c.floor !== this.player.floor || carriedSet.has(c.config.id)) continue;
       if (!c.config.isBonus && c.config.batch > this.currentBatch) continue;
-      if (stackableOnly && !c.config.stackable) continue;
+      if (stackableOnly && (!c.config.stackable || base&&(c.halfW>base.halfW+.015 || c.halfD>base.halfD+.015))) continue;
       const d = Math.hypot(c.x - this.player.x, c.z - this.player.z);
       const reach = Math.max(c.halfW, c.halfD) + 1.1;
       if (d <= reach && d < bestD) {
@@ -9873,7 +9917,7 @@ var SpiritMoversGame = class {
     return best;
   }
   handleActionInteract() {
-    if (this.elevatorMoving) return;
+    if (this.elevatorMoving || this.batchBreak) return;
     if (this.currentLevel.elevator) {
       const elev = this.currentLevel.elevator;
       if (dist2D(this.player, elev.callPos) < 1.55 && this.elevatorFloor !== this.player.floor) {
@@ -10017,6 +10061,12 @@ var SpiritMoversGame = class {
     const carrySet = new Set(this.player.carryingIds);
     const otherObbs = this.getOtherCargoObbs(carrySet, this.player.floor);
     const res = tryRotateObb(obb, nextAngle, floorWalls, otherObbs, this.currentLevel.worldBounds, 0.45);
+    if (c.config.elongated) {
+      this.world.showTurnGuide({corner:res.contact ?? {x:c.x,z:c.z},
+        turn:{x:res.x ?? c.x,z:res.z ?? c.z,angle:nextAngle,allowed:res.allowed,dir},halfW:c.halfW,halfD:c.halfD},
+        c.config.id,this.player.y,c.config.height ?? .9);
+      this.world.turnGuide.marker.visible = Boolean(res.contact);
+    }
     if (res.allowed) {
       c.angle = nextAngle;
       const ndx = res.x - c.x;
@@ -10033,9 +10083,6 @@ var SpiritMoversGame = class {
       );
       this.player.x = pRes.x;
       this.player.z = pRes.z;
-      this.world.turnGuide.hover.visible = false;
-      this.world.turnGuideTimer = 0;
-      this.world.turnGuideDir = null;
       this.audio.play("rotate", dir > 0 ? 1.05 : 0.94);
       this.world.spawnParticles(c.x, this.player.y + 0.25, c.z, "dust", 3);
     } else {
@@ -10058,6 +10105,7 @@ var SpiritMoversGame = class {
     this.syncStateSnapshot();
   }
   registerCargoLoaded(c) {
+    if(this.screen!=="playing"||this.batchBreak||(!c.config.isBonus&&c.config.batch!==this.currentBatch)) return;
     if (c.loaded || this.loadedIds.has(c.config.id)) return;
     c.loaded = true;
     c.floor = 1;
@@ -10093,9 +10141,9 @@ var SpiritMoversGame = class {
       const batchDone = this.requiredCargos.filter((item) => item.config.batch === this.currentBatch).every((item) => item.loaded);
       if (batchDone) {
         const doneBatch = this.currentBatch;
-        this.currentBatch += 1;
+        this.batchBreak = {time:0, from:doneBatch, items:this.requiredCargos.filter(c=>c.config.batch===doneBatch).length};
         this.audio.play("gate");
-        this.showToast(`\u7B2C ${doneBatch} \u8ECA\u767C\u8ECA\uFF01\u7B2C ${this.currentBatch}/${this.currentLevel.totalBatches} \u6279\u8CA8\u7269\u5C31\u7DD2`);
+        this.showToast(`✓ 第 ${doneBatch} 車 · ${this.batchBreak.items} 件送達`);
       } else {
         this.showToast(`\u88DD\u8ECA ${c.config.label} (${this.loadedCount}/${this.requiredCargos.length})`);
       }
@@ -10111,7 +10159,7 @@ var SpiritMoversGame = class {
     this.screen = "gameover";
     platform.setTouchControls(false);
     this.audio.play("victory");
-    const { grade, medal, medalLabel, totalScore, comment } = this.computeGrade();
+    const { grade, medal, medalLabel, totalScore, comment, parBonus } = this.computeGrade();
     document.getElementById("end-title").textContent = `${this.currentLevel.code} ${this.currentLevel.name}\u30FB\u5168\u6578\u9001\u9054\uFF01`;
     const sealEl = document.getElementById("end-grade");
     sealEl.textContent = grade;
@@ -10119,7 +10167,8 @@ var SpiritMoversGame = class {
     document.getElementById("end-comment").textContent = comment;
     document.getElementById("end-care").textContent = `${medalLabel}\u30FB${this.careScore}/100`;
     document.getElementById("end-time").textContent = this.formatTime(this.elapsedTime);
-    document.getElementById("end-ice").textContent = `+${this.iceBonusAwarded}`;
+    document.getElementById("end-ice").textContent = `+${this.iceBonusAwarded + parBonus}`;
+    document.getElementById("end-par").textContent = parBonus ? `達標 +${parBonus}` : `目標 ${this.formatTime(this.currentLevel.targetSpeedSec)}`;
     document.getElementById("end-score").textContent = `${totalScore}`;
     if (this.currentLevel.id < LEVELS.length) {
       const nextLvl = getLevelConfig(this.currentLevel.id + 1);
@@ -10137,9 +10186,28 @@ var SpiritMoversGame = class {
     this.updateCampaignProgressUI();
     this.syncStateSnapshot();
   }
+  failExpress(reason) {
+    if(this.screen!=="playing") return;
+    this.screen="gameover";
+    platform.setTouchControls(false);
+    document.getElementById("end-title").textContent="⚡ 特急未送達";
+    const seal=document.getElementById("end-grade");
+    seal.textContent="！";seal.style.background="#ffaf95";
+    document.getElementById("end-comment").textContent=reason;
+    document.getElementById("end-care").textContent=`${this.careScore}/100`;
+    document.getElementById("end-time").textContent=this.formatTime(this.elapsedTime);
+    document.getElementById("end-ice").textContent="—";
+    document.getElementById("end-par").textContent="未達標";
+    document.getElementById("end-score").textContent="—";
+    this.elBtnNext.style.display="none";
+    this.elEnd.classList.add("active");
+    this.setHudVisible(false);
+    this.syncStateSnapshot();
+  }
   computeGrade() {
     const carePoints = this.careScore * 10;
-    const totalScore = carePoints + this.iceBonusAwarded;
+    const parBonus=yokaiParBonus(this.elapsedTime,this.currentLevel.targetSpeedSec);
+    const totalScore = carePoints + this.iceBonusAwarded + parBonus;
     let medal = "bronze";
     let grade = "\u9285";
     let medalLabel = "\u9285\u724C Bronze";
@@ -10164,6 +10232,7 @@ var SpiritMoversGame = class {
       medalLabel,
       speedGrade: this.formatTime(this.elapsedTime),
       careGrade,
+      parBonus,
       totalScore,
       comment
     };
@@ -10366,6 +10435,26 @@ var SpiritMoversGame = class {
       );
       return;
     }
+    if (this.batchBreak) {
+      const stop=this.batchBreak;
+      stop.time=Math.min(1,stop.time+dt);
+      const van=this.world.vanGroup;
+      const base=this.currentLevel.vanPos;
+      if(stop.time<.5) van.position.x=base.x+16*stop.time;
+      else {
+        if(this.currentBatch===stop.from) this.currentBatch=stop.from+1;
+        van.position.x=base.x-16*(1-stop.time);
+      }
+      if(stop.time>=1){
+        this.batchBreak=null;
+        van.position.x=base.x;
+        this.showToast(`第 ${this.currentBatch} 車就位 · 繼續搬！`);
+      }
+      this.world.updateVisuals(dt,this.player,this.allCargos,this.currentBatch,null,false,false,elevState);
+      this.updateHud();
+      this.syncStateSnapshot();
+      return;
+    }
     this.elapsedTime += dt;
     if (this.bumpCooldown > 0) this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
     if (this.contactHighlightCooldown > 0) this.contactHighlightCooldown = Math.max(0, this.contactHighlightCooldown - dt);
@@ -10509,6 +10598,7 @@ var SpiritMoversGame = class {
             if (this.bumpCooldown <= 0) {
               const impactSpeed = blockedMag / subDt;
               this.handleCargoBump(primaryCarried, impactSpeed, onTrolleyLane);
+              if(this.screen!=="playing")return;
             }
           }
         } else {
@@ -10559,6 +10649,9 @@ var SpiritMoversGame = class {
         }
         const meltRate = inCool ? 0.18 : 1;
         c.meltRemaining = Math.max(0, c.meltRemaining - dt * meltRate);
+        if (this.expressJob && !c.config.isBonus && c.meltRemaining<=0) {
+          this.failExpress("冰件融化"); return;
+        }
         this.iceFrostTimer -= dt;
         if (this.iceFrostTimer <= 0) {
           this.iceFrostTimer = inCool ? 0.25 : 0.45;
@@ -10614,7 +10707,13 @@ var SpiritMoversGame = class {
     c.shakeTimer = 0.22;
     const joltThreshold = c.config.delicateGlass ? 1.45 : 2.2;
     const isJolt = impactSpeed > joltThreshold && !(c.trolleyAssisted && onTrolleyLane && impactSpeed < 3);
-    const fragileLoss = c.config.delicateGlass ? 12 : this.currentLevel.id <= 3 ? 6 : 10;
+    const stackRisk = this.player.carryingIds.length>1 ? 2 : 1;
+    const fragileLoss = (c.config.delicateGlass ? 12 : this.currentLevel.id <= 3 ? 6 : 10)*stackRisk;
+    if (isJolt && this.expressJob && this.elapsedTime>=this.expressImpactUntil) {
+      this.expressImpactUntil=this.elapsedTime+.9;
+      this.hardImpacts++;
+      if(this.hardImpacts>=5){this.failExpress("重撞 5 次");return;}
+    }
     if (c.config.liquid) {
       this.world.triggerWaterSlosh(0.24);
       this.world.spawnParticles(c.x, this.player.y + 0.7, c.z, "water", 6);
@@ -10631,7 +10730,7 @@ var SpiritMoversGame = class {
     } else {
       if (isJolt && !c.config.fragile && this.softPenaltyCooldown <= 0) {
         this.softPenaltyCooldown = 1.05;
-        this.careScore = Math.max(0, this.careScore - 2);
+        this.careScore = Math.max(0, this.careScore - 2 * stackRisk);
       }
       this.audio.play("bump_soft");
       this.world.triggerShake(0.11, 0.14);
@@ -10693,6 +10792,13 @@ var SpiritMoversGame = class {
       this.elCareBar.style.background = "#F27C63";
     }
     this.elTime.textContent = this.formatTime(this.elapsedTime);
+    document.getElementById("hud-par").textContent=this.expressJob
+      ? `⚡ ${Math.min(5,this.hardImpacts)}/5` : `/${this.formatTime(this.currentLevel.targetSpeedSec)}`;
+    if(multiFloor){
+      const capacity=document.getElementById("floor-capacity");
+      const current=this.elevatorMoving?this.elevatorRiderCargoIds.length:this.collectElevatorRiderCargos(this.isPlayerInElevator()).length;
+      capacity.textContent=`電梯 ${current}/${YOKAI_ELEVATOR_CAPACITY} · 疊搬 ×2`;
+    }
     const hintFold = document.getElementById("hint-fold");
     if (hintFold) {
       hintFold.style.display = this.getActiveWorkMat() ? "inline" : "none";
@@ -10736,6 +10842,8 @@ var SpiritMoversGame = class {
       careGrade,
       medal,
       elapsedTime: Number(this.elapsedTime.toFixed(2)),
+      expressJob:this.expressJob, hardImpacts:this.hardImpacts, batchBreak:this.batchBreak?.time ?? null,
+      parBonus:yokaiParBonus(this.elapsedTime,this.currentLevel.targetSpeedSec),
       tutorialStep: 4,
       gateUnlocked: this.unlockedGates.size > 0,
       gatesUnlockedCount: this.unlockedGates.size,

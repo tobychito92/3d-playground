@@ -1269,9 +1269,24 @@
         max-width: 220px;
       }
     }
+      #ui-layer [hidden]{display:none!important}
+    #btn-battle-pole{font:800 13px var(--font-body);border:2px solid #352345;border-radius:999px;padding:8px 12px;color:#291f39;background:#9aeeff;pointer-events:auto;cursor:pointer}
+    #btn-battle-pole[data-pole=N]{background:#ffc6b5}
+    #btn-battle-pole:disabled{opacity:.7}
+    @media(min-width:821px) and (pointer:fine){
+      .next-shot-row.aim-quick{position:fixed;left:50%;top:62%;transform:translateX(-50%);margin:0;pointer-events:auto}
+      .next-shot-row.aim-quick #next-shot-pill{font-size:10px;padding:3px 5px}
+      .next-shot-row.aim-quick #btn-cycle{display:none}
+    }
+    @media(max-width:820px), (pointer:coarse){#btn-battle-pole{display:none}}
+    .wheel-panel{max-width:min(365px,94vw);max-height:92vh;overflow:auto;gap:6px;padding:12px}
+    #wheel-slots{display:block;position:relative;margin:auto;width:min(294px,80vw);height:min(286px,72vw);border-radius:50%;background:radial-gradient(circle,#ffeeb4 0 18%,#ffe6c4 19% 55%,#ffd092 56% 61%,transparent 62%);--r:min(108px,27vw)}
+    #wheel-slots .wheel-slot-btn{position:absolute;left:50%;top:50%;transform:translate(calc(var(--r)*var(--wheel-x) - 50%),calc(var(--r)*var(--wheel-y) - 50%));width:60px;min-height:52px;padding:3px 2px;border-width:2px;gap:1px;font-size:9px;line-height:1.1}
+    #wheel-slots .wheel-slot-btn svg{width:20px;height:20px}
+    #wheel-slots .wheel-slot-btn span:last-child{display:none}
   </style>
 <link rel="stylesheet" href="mobile-controls.css">
-<script src="mobile-controls.js" defer></script>
+<script src="mobile-controls.js?v=magnetic-expedition1" defer></script>
   <script src="../shared/3d-start.js?v=1"></script>
 </head>
 <body>
@@ -1291,9 +1306,9 @@
             <div class="stat-row" style="margin-top:6px;">
               <span class="stamp-lbl">庫存</span>
               <div id="armor-pips" class="armor-pips"></div>
-              <span id="speed-tag" style="font-size:11.5px;font-weight:800;color:#1F8A8C;">100%</span>
+              <span id="speed-tag" hidden style="font-size:11.5px;font-weight:800;color:#1F8A8C;">100%</span>
             </div>
-            <div class="next-shot-row">
+            <div class="next-shot-row aim-quick">
               <span id="next-shot-pill" class="next-shot-pill empty">無彈藥</span>
               <button id="btn-cycle" class="mini-inline-btn" type="button">Q 切換</button>
               <button id="btn-wheel" class="mini-inline-btn mustard" type="button">E 輪盤</button>
@@ -1308,7 +1323,7 @@
               <span class="stamp-lbl" style="background:#1F8A8C;">最高</span>
               <span id="hud-best" class="val-num" style="margin-left:4px;">0</span>
             </div>
-            <div id="hud-codex-count" style="font-size:12px;font-weight:800;color:#1F8A8C;">圖鑑 3/21</div>
+            <div id="hud-codex-count" hidden style="font-size:12px;font-weight:800;color:#1F8A8C;">圖鑑 3/21</div>
           </div>
         </div>
 
@@ -1323,7 +1338,7 @@
               <span id="ow-zone-pill" class="ow-zone-pill core">核心區</span>
               <span id="ow-area-name" class="ow-area-name">修理工坊</span>
             </div>
-            <div id="ow-chunk-coord" class="ow-chunk-coord">區塊 (1, 2) · 距離工坊 0m</div>
+            <div id="ow-chunk-coord" class="ow-chunk-coord" hidden>區塊 (1, 2) · 距離工坊 0m</div>
           </div>
           <button id="ow-objective-pill" class="ow-objective-pill" type="button">
             <span id="ow-objective-text">主線中繼 0/3 · 追蹤任務</span>
@@ -1368,6 +1383,7 @@
           <span id="contextual-action-title" style="font-size:13.5px;font-weight:800;">極性切換</span>
           <span id="contextual-action-sub" style="font-size:11px;font-weight:700;opacity:0.9;">按 R 或點擊切換</span>
         </button>
+        <button id="btn-battle-pole" type="button" aria-label="切換戰鬥磁極及釋放脈衝 R" title="R · 同極排斥／異極吸引" hidden>N 極</button>
         <div id="active-effect-badge"></div>
         <div id="status-toast"></div>
         <div id="boss-status-banner"></div>
@@ -1392,6 +1408,7 @@
         <button type="button" class="touch-drawer-button" data-proxy="btn-codex" data-world>圖鑑</button>
         <button type="button" class="touch-drawer-button" data-proxy="btn-workshop" data-world>返回工坊</button>
         <button type="button" class="touch-drawer-button" data-proxy="btn-wheel">彈藥輪盤</button>
+        <button type="button" class="touch-drawer-button" data-proxy="btn-battle-pole">戰鬥磁極</button>
         <button type="button" class="touch-drawer-button" data-proxy="btn-pause">暫停／設定</button>
         <button type="button" class="touch-drawer-button" data-proxy="btn-tut-skip" data-tutorial>跳過教學</button>
         <button type="button" class="touch-drawer-button" data-proxy="btn-tut-restart" data-tutorial>重設教學</button>
@@ -1465,20 +1482,20 @@
       <div class="upgrade-panel">
         <h2 id="upgrade-wave-title" class="upgrade-heading">第 1 波完成！選擇改造零件</h2>
         <div class="upgrade-grid">
-          <button class="upgrade-card" data-upgrade="radius" type="button">
+          <button class="upgrade-card" data-upgrade="pierce" type="button">
             <div id="up-icon-radius"></div>
-            <div class="up-name">強力磁圈</div>
-            <div class="up-desc">磁力吸取半徑 +45%，吸鐵拉扯速度大幅加快</div>
+            <div class="up-name">貫穿彈</div>
+            <div class="up-desc">多穿 1 個目標 · 彈速 +10%</div>
           </button>
-          <button class="upgrade-card" data-upgrade="light" type="button">
+          <button class="upgrade-card" data-upgrade="pulse" type="button">
             <div id="up-icon-light"></div>
-            <div class="up-name">輕量化護甲</div>
-            <div class="up-desc">裝備廢鐵減速減少 60%，基礎移動速度 +15%</div>
+            <div class="up-name">排斥衝擊波</div>
+            <div class="up-desc">磁極衝擊更強 · 範圍擴大 · 冷卻縮短</div>
           </button>
-          <button class="upgrade-card" data-upgrade="throw" type="button">
+          <button class="upgrade-card" data-upgrade="repair" type="button">
             <div id="up-icon-throw"></div>
-            <div class="up-name">重砲彈射</div>
-            <div class="up-desc">投擲傷害 +45%，飛行更高速且附帶範圍震退</div>
+            <div class="up-name">護盾回復</div>
+            <div class="up-desc">補一格耐久，再擋一次攻擊</div>
           </button>
         </div>
       </div>
@@ -1515,6 +1532,6 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=20261207-polarity-tap"></script>
+  <script type="module" src="dist/bundle.js?v=magnetic-expedition1"></script>
 </body>
 </html>

@@ -35,6 +35,7 @@ import {
   CounterSpotState,
   FloatingPopup,
   GameScreen,
+  DrinkOption,
   GroupTableState,
   HeldItem,
   InteractableTarget,
@@ -132,6 +133,8 @@ export const GROUP_COMBO_BONUS = 6;
 export const UPGRADE_COST = {
   fastPrep: 65,
   extraTable: 55,
+  doubleTray: 45,
+  cashierHelp: 75,
 };
 
 export const ORDER_GOAL = 15;
@@ -188,6 +191,78 @@ export class GameSimulation {
   public feedbackKind: 'info' | 'warn' | 'cue' = 'info';
   public feedbackTimer = 0;
   public rushAnnounced = false;
+  public trayItem: HeldItem | null = null;
+  public timelyStreak = 0;
+  private clerkWait = 0;
+
+  public static drinkOptions(recipe: RecipeId): DrinkOption[] {
+    if (recipe === 'iced_milk_tea' || recipe === 'iced_lemon_tea') return ['noIce', 'lessSweet'];
+    if (recipe === 'hot_milk_tea' || recipe === 'yuenyeung') return ['lessSweet', 'teaSilk'];
+    return [];
+  }
+  private orderOption(recipe: RecipeId): DrinkOption | undefined {
+    if (this.night < 2 && !this.endless) return undefined;
+    const options = GameSimulation.drinkOptions(recipe);
+    return options.length ? options[(this.night + this.nextCustomerId) % options.length] : undefined;
+  }
+  public seasonDrink(): void {
+    const item = this.player.heldItem;
+    if (this.screen !== 'playing' || this.night < 2 && !this.endless || item?.kind !== 'dish') return;
+    const options = GameSimulation.drinkOptions(item.recipe);
+    if (!options.length) return;
+    const next = item.option ? options.indexOf(item.option) + 1 : 0;
+    this.player.heldItem = { ...item, option: options[next] };
+    this.audio.playSfx('ui_click');
+    this.onStateChange?.(this);
+  }
+  public swapTray(): void {
+    if (this.screen !== 'playing' || !this.trayItem) return;
+    [this.player.heldItem, this.trayItem] = [this.trayItem, this.player.heldItem];
+    this.onStateChange?.(this);
+  }
+  private hasTraySpace(item: HeldItem): boolean {
+    return !this.player.heldItem || (!!this.upgrades.doubleTray && !this.trayItem && item.kind === 'dish' && this.player.heldItem.kind !== 'prep');
+  }
+  private stationOptions(sid: KitchenStationId): StationActionOption[] {
+    const held = this.player.heldItem;
+    return getStationOptions(sid, sid === 'bakery' && held && this.hasTraySpace({kind:'dish',recipe:'pineapple_bun'}) ? null : held);
+  }
+  public burnProgress(station: StationState): number | null {
+    if (!(this.night >= 2 || this.endless) || station.status !== 'ready' ||
+        !['griddle', 'stove'].includes(station.id) ||
+        !['luncheon_noodles','boiled_noodles','fried_toast'].includes(station.activeIconKey)) return null;
+    return Math.min(1,(station.readyAge ?? 0)/15);
+  }
+  private takeDish(item: HeldItem): boolean {
+    if (!this.player.heldItem) this.player.heldItem = item;
+    else if (this.upgrades.doubleTray && !this.trayItem && item.kind === 'dish' && this.player.heldItem.kind !== 'prep') this.trayItem = item;
+    else return false;
+    return true;
+  }
+  private consumeTrayItem(): void {
+    this.player.heldItem = this.trayItem;
+    this.trayItem = null;
+  }
+  private tipFor(quick: boolean, base: number, custom: number): number {
+    this.timelyStreak = quick ? this.timelyStreak + 1 : 0;
+    if (this.timelyStreak >= 2) this.showMessageKey('toast.combo', 'cue', 1.7, { n: this.timelyStreak });
+    return (quick ? base + Math.min(6, (this.timelyStreak - 1) * 2) : 0) + custom;
+  }
+  private runClerk(dt: number): void {
+    if (!this.upgrades.cashierHelp) return;
+    this.clerkWait -= dt;
+    if (this.clerkWait > 0) return;
+    if (this.checkoutQueue.some(b => b.status === 'waiting_checkout' && !b.paid)) {
+      this.interactExitRegister();
+      this.clerkWait = 2.5;
+    } else if (this.takeawayCustomers.some(b => b.status === 'waiting_order')) {
+      const selection = this.selectedOrderKey;
+      this.interactCashier();
+      if (selection && this.getActiveOrderedTickets().some(t => t.key === selection)) this.selectedOrderKey = selection;
+      this.clerkWait = 2.5;
+    }
+  }
+
 
   public get feedbackMessage(): string {
     return formatLocalized(this.feedbackSpec);
@@ -383,6 +458,7 @@ export class GameSimulation {
     this.marketOffer = null;
     this.setupMarketResult();
     this.audio.setPaused(false);
+    this.audio.setRush?.(false);
     this.audio.playSfx('night_end');
     this.screen = 'gameover';
     this.onStateChange?.(this);
@@ -417,6 +493,10 @@ export class GameSimulation {
     this.nightElapsed = 0;
     this.clearing = false;
     this.rushAnnounced = false;
+    this.trayItem = null;
+    this.timelyStreak = 0;
+    this.clerkWait = 0;
+    this.audio.setRush?.(false);
     this.pendingQueue = [];
     this.nextArrivalIdx = 0;
     this.introArrivalPaused = nightNum === 1;
@@ -444,6 +524,7 @@ export class GameSimulation {
       const st = this.stations[sid];
       st.status = 'idle';
       st.progress = 0;
+      st.readyAge = 0;
       st.outputItem = null;
       st.activeLabel = '';
       st.activeIconKey = '';
@@ -454,31 +535,20 @@ export class GameSimulation {
     this.feedbackSpec = null;
   }
 
-  public buyUpgrade(kind: 'fastPrep' | 'extraTable'): boolean {
+  public buyUpgrade(kind: keyof UpgradesState): boolean {
     if (this.screen !== 'night_summary') return false;
-    if (kind === 'fastPrep') {
-      if (this.upgrades.fastPrep || this.cash < UPGRADE_COST.fastPrep) {
-        this.audio.playSfx('wrong');
-        return false;
-      }
-      this.cash -= UPGRADE_COST.fastPrep;
-      this.upgrades.fastPrep = true;
-      this.audio.playSfx('serve_tip');
-      this.onStateChange?.(this);
-      return true;
-    } else {
-      if (this.upgrades.extraTable || this.cash < UPGRADE_COST.extraTable) {
-        this.audio.playSfx('wrong');
-        return false;
-      }
-      this.cash -= UPGRADE_COST.extraTable;
-      this.upgrades.extraTable = true;
+    if (this.upgrades[kind] || this.cash < UPGRADE_COST[kind]) {
+      this.audio.playSfx('wrong'); return false;
+    }
+    this.cash -= UPGRADE_COST[kind];
+    this.upgrades[kind] = true;
+    if (kind === 'extraTable') {
       const t5 = this.tables.find((t) => t.id === 5);
       if (t5) t5.unlocked = true;
-      this.audio.playSfx('serve_tip');
-      this.onStateChange?.(this);
-      return true;
     }
+    this.audio.playSfx('serve_tip');
+    this.onStateChange?.(this);
+    return true;
   }
 
   public pause(): void {
@@ -683,6 +753,7 @@ export class GameSimulation {
     this.updateDineInCustomers(dt);
     this.updateGroupOrder(dt);
     this.updateCheckoutQueue(dt);
+    this.runClerk(dt);
     this.updateTakeawayCustomers(dt);
     this.checkNightCompletion();
   }
@@ -756,12 +827,21 @@ export class GameSimulation {
   private updateStations(dt: number): void {
     for (const sid of STATION_IDS) {
       const st = this.stations[sid];
-      if (st.status === 'cooking') {
+      if (this.burnProgress(st) !== null && st.outputItem) {
+        st.readyAge = (st.readyAge ?? 0) + dt;
+        if (st.readyAge >= 15) {
+          st.status = 'idle'; st.progress = 0; st.outputItem = null;
+          this.timelyStreak = 0;
+          this.addPopupKey('popup.scorched', '#ff9468', st.pos.x, 2, st.pos.z);
+          this.audio.playSfx('discard');
+        }
+      } else if (st.status === 'cooking') {
         const dur = Math.max(0.15, this.getEffectiveDuration(st.duration));
         st.progress += dt / dur;
         if (st.progress >= 1) {
           st.progress = 1;
           st.status = 'ready';
+          st.readyAge = 0;
           this.audio.playSfx('ready');
           this.addPopupKey(
             'popup.ready',
@@ -812,11 +892,13 @@ export class GameSimulation {
 
       if (!this.rushAnnounced && this.nightTimer <= 25) {
         this.rushAnnounced = true;
+        this.audio.setRush?.(true);
         this.showMessageKey('toast.rush', 'warn', 2.6);
       }
 
       if (this.nightTimer <= 0) {
         this.clearing = true;
+        this.audio.setRush?.(false);
         this.showMessageKey('toast.clearing', 'info', 3.0);
       }
     }
@@ -892,6 +974,7 @@ export class GameSimulation {
       tableId: table.id,
       status: 'entering',
       recipe,
+      option: this.orderOption(recipe),
       patience: maxPatience,
       maxPatience,
       isTutorial,
@@ -926,6 +1009,7 @@ export class GameSimulation {
       orderNumber: null,
       status: 'entering_cashier',
       recipe,
+      option: this.orderOption(recipe),
       patience: maxPatience,
       maxPatience,
       isTutorial,
@@ -959,6 +1043,8 @@ export class GameSimulation {
       status: 'entering',
       items,
       delivered: [false, false],
+      options: items.map(r => this.orderOption(r)) as GroupOrderState['options'],
+      customTips: 0,
       patience: maxPatience,
       maxPatience,
       isTutorial,
@@ -1072,7 +1158,8 @@ export class GameSimulation {
           cust.patience = 0;
           cust.status = 'leaving_angry';
           cust.targetPos = { ...ENTRANCE_POS };
-          this.nightStats.lost++;
+          this.timelyStreak = 0;
+        this.nightStats.lost++;
           this.totalLost++;
           this.releaseIntroArrivals();
           this.audio.playSfx('angry_leave');
@@ -1130,6 +1217,7 @@ export class GameSimulation {
         grp.patience = 0;
         grp.status = 'leaving_angry';
         grp.targetPos = { ...ENTRANCE_POS };
+        this.timelyStreak = 0;
         this.nightStats.lost++;
         this.totalLost++;
         this.audio.playSfx('angry_leave');
@@ -1190,7 +1278,8 @@ export class GameSimulation {
           bill.patience = 0;
           bill.status = 'leaving_angry';
           bill.targetPos = { ...ENTRANCE_POS };
-          this.nightStats.lost++;
+          this.timelyStreak = 0;
+        this.nightStats.lost++;
           this.totalLost++;
           this.releaseIntroArrivals();
           this.audio.playSfx('angry_leave');
@@ -1234,7 +1323,8 @@ export class GameSimulation {
           tw.patience = 0;
           tw.status = 'leaving_angry';
           tw.targetPos = { ...ENTRANCE_POS };
-          this.nightStats.lost++;
+          this.timelyStreak = 0;
+        this.nightStats.lost++;
           this.totalLost++;
           this.audio.playSfx('angry_leave');
           if (tw.orderNumber) {
@@ -1294,6 +1384,7 @@ export class GameSimulation {
     const anyCheckout = this.checkoutQueue.length > 0;
     if (anyDineIn || anyGroup || anyTakeaway || anyCheckout) return;
 
+    this.audio.setRush?.(false);
     this.audio.playSfx('night_end');
     if (this.night >= 3) {
       this.marketUnlocked = true;
@@ -1416,13 +1507,13 @@ export class GameSimulation {
       let chip: { hasKeycap: boolean; actionText: string; actionChip: string } | null = null;
       const activeLabel = this.getStationActiveLabel(st);
       if (st.status === 'ready') {
-        chip = this.player.heldItem
+        chip = !st.outputItem || !this.hasTraySpace(st.outputItem)
           ? makeChip(false, t('action.handsFull'))
           : makeChip(true, t('action.pickupItem', { item: activeLabel }));
       } else if (st.status === 'cooking') {
         chip = makeChip(false, `${activeLabel} ${Math.round(st.progress * 100)}%`);
       } else {
-        const opts = getStationOptions(sid, this.player.heldItem);
+        const opts = this.stationOptions(sid);
         if (opts.length === 1) {
           chip = makeChip(true, opts[0].verb);
         } else if (opts.length > 1) {
@@ -1610,12 +1701,12 @@ export class GameSimulation {
 
       if (held.recipe === cust.recipe) {
         const basePrice = RECIPES[cust.recipe].price;
-        const quickBonus = cust.patience / cust.maxPatience >= 0.38 ? 5 : 0;
+        const quickBonus = this.tipFor(cust.patience / cust.maxPatience >= 0.38, 5, cust.option && held.option === cust.option ? 4 : 0);
         const totalPay = basePrice + quickBonus;
 
         // Calculate tip at service, defer payment to Exit Cash Register!
         cust.pendingBill = { basePrice, tip: quickBonus, totalPay };
-        this.player.heldItem = null;
+        this.consumeTrayItem();
         cust.status = 'eating';
         cust.eatingTimer = 1.6;
 
@@ -1703,11 +1794,12 @@ export class GameSimulation {
       }
 
       grp.delivered[matchIdx] = true;
-      this.player.heldItem = null;
+      if (grp.options?.[matchIdx] && held.option === grp.options[matchIdx]) grp.customTips = (grp.customTips ?? 0) + 4;
+      this.consumeTrayItem();
 
       if (grp.delivered[0] && grp.delivered[1]) {
         const basePrice = RECIPES[grp.items[0]].price + RECIPES[grp.items[1]].price + GROUP_COMBO_BONUS;
-        const quickBonus = grp.patience / grp.maxPatience >= 0.36 ? 10 : 0;
+        const quickBonus = this.tipFor(grp.patience / grp.maxPatience >= 0.36, 10, grp.customTips ?? 0);
         const totalPay = basePrice + quickBonus;
 
         // Calculate tip at service, defer payment to Exit Cash Register (group pays once)!
@@ -1813,13 +1905,14 @@ export class GameSimulation {
     const held = this.player.heldItem;
     if (!held || held.kind !== 'dish') return;
 
-    const match = this.takeawayCustomers.find(
+    const matches = this.takeawayCustomers.filter(
       (tw) =>
         (tw.status === 'walking_pickup' || tw.status === 'waiting_pickup') &&
         tw.recipe === held.recipe &&
         tw.orderNumber !== null
     );
 
+    const match = matches.find(tw => tw.option === held.option) ?? matches[0];
     if (!match || match.orderNumber === null) {
       this.audio.playSfx('wrong');
       this.showMessageKey('toast.noMatchingTakeaway', 'warn', 2.0);
@@ -1830,6 +1923,7 @@ export class GameSimulation {
       kind: 'bag',
       recipe: held.recipe,
       orderNumber: match.orderNumber,
+      option: held.option,
     };
     this.audio.playSfx('pickup');
     const code = `#${String(match.orderNumber).padStart(2, '0')}`;
@@ -1870,10 +1964,10 @@ export class GameSimulation {
 
     // Takeaway pays immediately on pickup handoff and leaves directly (NO second register visit!)
     const basePrice = RECIPES[target.recipe].price + TAKEAWAY_PACK_BONUS;
-    const quickBonus = target.patience / target.maxPatience >= 0.38 ? 5 : 0;
+    const quickBonus = this.tipFor(target.patience / target.maxPatience >= 0.38, 5, target.option && held.option === target.option ? 4 : 0);
     const totalPay = basePrice + quickBonus;
 
-    this.player.heldItem = null;
+    this.consumeTrayItem();
     target.status = 'leaving_happy';
     target.targetPos = { ...ENTRANCE_POS };
 
@@ -1902,19 +1996,19 @@ export class GameSimulation {
     const st = this.stations[stationId];
 
     if (st.status === 'ready') {
-      if (this.player.heldItem !== null) {
+      const out = st.outputItem;
+      if (!out || !this.takeDish(out)) {
         this.audio.playSfx('wrong');
         this.showMessageKey('toast.handsFull', 'warn', 1.8);
         return;
       }
-      const out = st.outputItem;
       st.status = 'idle';
       st.progress = 0;
+      st.readyAge = 0;
       st.outputItem = null;
       st.activeLabel = '';
       st.activeIconKey = '';
       if (out) {
-        this.player.heldItem = out;
         this.audio.playSfx('pickup');
         this.addPopupKey('popup.pickedUp', '#ffe794', st.pos.x, 1.9, st.pos.z, {
           item: { held: out },
@@ -1929,7 +2023,7 @@ export class GameSimulation {
     }
 
     // Idle station: check valid recipes/steps for current held item
-    const options = getStationOptions(stationId, this.player.heldItem);
+    const options = this.stationOptions(stationId);
     if (options.length === 0) {
       this.audio.playSfx('wrong');
       if (this.player.heldItem?.kind === 'prep') {
@@ -1947,12 +2041,9 @@ export class GameSimulation {
     const opt = options[optIdx];
     delete this.stationChoiceOverride[stationId];
 
-    // Consume held ingredient/item if any
-    this.player.heldItem = null;
-
     if (opt.duration <= 0) {
-      // Instant pickup (e.g. Pineapple Bun from bakery display)
-      this.player.heldItem = opt.output;
+      // Collect directly onto an available tray slot.
+      if (!this.takeDish(opt.output)) return;
       this.audio.playSfx('pickup');
       this.addPopupKey('popup.pickedUp', '#ffe794', st.pos.x, 1.9, st.pos.z, {
         item: { held: opt.output },
@@ -1961,6 +2052,7 @@ export class GameSimulation {
       return;
     }
 
+    this.player.heldItem = null; // consume the selected ingredient for this step
     st.status = 'cooking';
     st.progress = 0;
     st.duration = opt.duration;
@@ -1973,7 +2065,7 @@ export class GameSimulation {
 
   private interactDiscard(): void {
     if (!this.player.heldItem) return;
-    this.player.heldItem = null;
+    this.consumeTrayItem();
     this.audio.playSfx('discard');
     this.addPopupKey('popup.discarded', '#ffaa88', this.counters.discard.pos.x, 1.7, this.counters.discard.pos.z);
     this.onStateChange?.(this);

@@ -65,6 +65,11 @@
     const liveAction = byId('contextual-action-pill');
     action.hidden = !openWorld || !liveAction?.classList.contains('visible');
     if (!action.hidden) action.textContent = byId('contextual-action-title').textContent;
+    const pole=drawer.querySelector('[data-proxy="btn-battle-pole"]');
+    const livePole=byId('btn-battle-pole');
+    pole.hidden = Boolean(livePole?.hidden);
+    pole.disabled = Boolean(livePole?.disabled);
+    if(!pole.hidden) pole.textContent='磁極 · '+(livePole?.textContent??'');
     const tutorial = byId('tutorial-banner').classList.contains('visible');
     for (const b of drawer.querySelectorAll('[data-tutorial]')) b.hidden = !tutorial;
     releaseAll();

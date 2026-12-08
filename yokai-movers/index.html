@@ -869,6 +869,11 @@
         display: none;
       }
     }
+      #floor-capacity{display:none;font-size:10px;font-weight:850;text-align:center;color:#fff3cc;text-shadow:0 1px 4px #34224d}
+    #floor-bar.active + #floor-capacity {display:block}
+    #hud-par{white-space:nowrap;font-size:10px;font-weight:800}
+    #btn-express[aria-pressed=true]{background:var(--honey)}
+    @media(max-width:420px){#hud-par{font-size:9px}}
   </style>
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script>
   <script type="importmap">
@@ -903,7 +908,7 @@
           </div>
           <div class="sticker-pill" aria-label="時間">
             <span id="hud-clock-icon"></span>
-            <span class="badge-val" id="hud-time">00:00</span>
+            <span class="badge-val" id="hud-time">00:00</span><small id="hud-par" aria-label="目標時間或重撞額"></small>
           </div>
           <div class="sticker-pill" id="ice-badge" aria-label="低溫倒數">
             <span id="hud-ice-icon"></span>
@@ -939,7 +944,7 @@
           <button class="floor-btn" id="btn-floor-2" data-floor="2" type="button">2F<small id="fl-rem-2">11</small></button>
           <button class="floor-btn" id="btn-floor-1" data-floor="1" type="button">1F<small id="fl-rem-1">10</small></button>
         </div>
-        <canvas id="minimap-canvas" width="138" height="100"></canvas>
+        <div id="floor-capacity" aria-label="電梯貨物容量"></div><canvas id="minimap-canvas" width="138" height="100"></canvas>
       </div>
 
       <!-- Bottom-Right Bespoke 44px+ Touch/Click Sticker Buttons -->
@@ -972,6 +977,7 @@
         <div class="campaign-chip" id="title-campaign-progress">已完成 0 / 18 關</div>
         <div class="title-actions">
           <button class="sticker-btn primary" id="btn-start" type="button" aria-label="Start 出發"></button>
+          <button class="sticker-btn" id="btn-express" type="button" aria-pressed="false" title="冰件融化或第 5 次重撞即失敗">⚡ 特急委託</button>
           <button class="sticker-btn mint" id="btn-open-select" type="button" aria-label="地圖"></button>
           <button class="sticker-btn" id="btn-open-settings" type="button" aria-label="設定"></button>
         </div>
@@ -1004,7 +1010,7 @@
           <div class="help-tile"><span class="kbd">Q</span><span class="kbd">R</span> 轉 15°</div>
           <div class="help-tile"><span class="kbd">F</span> 工作台推車</div>
           <div class="help-tile"><span class="kbd">Z</span> 溫和復原單件</div>
-          <div class="help-tile" id="help-stack-tile">輕件可連疊 3 件</div>
+          <div class="help-tile" id="help-stack-tile">輕件疊搬 ×2 · 重撞扣雙倍</div>
         </div>
         <div class="modal-actions">
           <button class="sticker-btn primary" id="btn-settings-close" type="button">關閉</button>
@@ -1041,8 +1047,8 @@
             <div class="stat-box-value" id="end-care">金牌・100/100</div>
           </div>
           <div class="stat-box">
-            <div class="stat-box-label">參考用時 (選填)</div>
-            <div class="stat-box-value" id="end-time">00:45</div>
+            <div class="stat-box-label">用時／目標</div>
+            <div class="stat-box-value" id="end-time">00:45</div><small id="end-par"></small>
           </div>
           <div class="stat-box">
             <div class="stat-box-label">獎勵加分</div>
@@ -1062,6 +1068,6 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=carry-corner1"></script>
+  <script type="module" src="dist/bundle.js?v=express-shift1"></script>
 </body>
 </html>

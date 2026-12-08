@@ -2306,7 +2306,16 @@ var PERK_POOL = [
   { id: "wide_foam", icon: "wide_foam", titleKey: "perk_wide_foam_title", descKey: "perk_wide_foam_desc" },
   { id: "chain_pop", icon: "chain_pop", titleKey: "perk_chain_pop_title", descKey: "perk_chain_pop_desc" },
   { id: "sponge_shield", icon: "sponge_shield", titleKey: "perk_sponge_shield_title", descKey: "perk_sponge_shield_desc" }
-];
+].concat([
+  { id: "bank_chain", icon: "super_bounce", titleKey: "perk_bank_chain_title", descKey: "perk_bank_chain_desc" },
+  { id: "foam_skates", icon: "wide_foam", titleKey: "perk_foam_skates_title", descKey: "perk_foam_skates_desc" },
+  { id: "rapid_valve", icon: "fast_trap", titleKey: "perk_rapid_valve_title", descKey: "perk_rapid_valve_desc" },
+  { id: "refill_pack", icon: "sponge_shield", titleKey: "perk_refill_pack_title", descKey: "perk_refill_pack_desc" },
+  { id: "hard_shell", icon: "sponge_shield", titleKey: "perk_hard_shell_title", descKey: "perk_hard_shell_desc" },
+  { id: "dash_rebound", icon: "turbo_dash", titleKey: "perk_dash_rebound_title", descKey: "perk_dash_rebound_desc" },
+  { id: "precision", icon: "chain_pop", titleKey: "perk_precision_title", descKey: "perk_precision_desc" },
+  { id: "quick_combo", icon: "chain_pop", titleKey: "perk_quick_combo_title", descKey: "perk_quick_combo_desc" }
+]);
 var ARENAS = [
   {
     id: "workshop",
@@ -2719,6 +2728,27 @@ var I18N = {
     blaster_1: "\u5F48\u8DF3\u6CE1",
     blaster_2: "\u5BEC\u6CE1\u6CAB",
     // Perks
+    perk_bank_chain_title: "跳彈引爆",
+    perk_bank_chain_desc: "跳彈擊爆被困敵人，再引爆最近一隻已困敵人。",
+    perk_foam_skates_title: "泡沫溜冰",
+    perk_foam_skates_desc: "踏入自己射出嘅泡沫可加速，唔再畀敵方泡沫拖慢。",
+    perk_rapid_valve_title: "快閥",
+    perk_rapid_valve_desc: "三把泡泡槍冷卻縮短 18%。",
+    perk_refill_pack_title: "補氣泵",
+    perk_refill_pack_desc: "特殊彈藥回復速度提高 50%。",
+    perk_hard_shell_title: "硬殼",
+    perk_hard_shell_desc: "受到嘅傷害減少 20%。",
+    perk_dash_rebound_title: "續衝",
+    perk_dash_rebound_desc: "每次擊倒敵人即減 0.24 秒衝刺冷卻。",
+    perk_precision_title: "一點弱口",
+    perk_precision_desc: "弱點傷害倍率由 2.5 倍升至 3.1 倍。",
+    perk_quick_combo_title: "乾淨利落",
+    perk_quick_combo_desc: "無傷連擊較快提高分數倍率。",
+    expert_contract: "進階・禁拾補血／厚盾",
+    speed_clear: "速清 +{n}",
+    streak_name: "無傷連擊",
+    expert_clear: "進階合約完成",
+    expert_name: "進階合約",
     perk_heading: "\u9078\u64C7 1 \u9805\u5F37\u5316",
     perk_fast_trap_title: "\u901F\u51DD\u6CE1\u6CE1",
     perk_fast_trap_desc: "\u6CE1\u6CE1\u5305\u8986\u7D2F\u7A4D\u901F\u5EA6 +38%",
@@ -2947,6 +2977,27 @@ var I18N = {
     blaster_1: "Bouncer",
     blaster_2: "Wide Foam",
     // Perks
+    perk_bank_chain_title: "Bank Chain",
+    perk_bank_chain_desc: "A ricochet pop also bursts the nearest trapped toy.",
+    perk_foam_skates_title: "Foam Skates",
+    perk_foam_skates_desc: "Skate faster on your foam; enemy foam no longer slows you.",
+    perk_rapid_valve_title: "Quick Valve",
+    perk_rapid_valve_desc: "All blasters fire 18% sooner.",
+    perk_refill_pack_title: "Air Pump",
+    perk_refill_pack_desc: "Special ammo regenerates 50% faster.",
+    perk_hard_shell_title: "Hard Shell",
+    perk_hard_shell_desc: "Take 20% less damage.",
+    perk_dash_rebound_title: "Dash Rebound",
+    perk_dash_rebound_desc: "Defeats shave 0.24s off your dash cooldown.",
+    perk_precision_title: "Pinpoint",
+    perk_precision_desc: "Weak-point multiplier rises from 2.5× to 3.1×.",
+    perk_quick_combo_title: "Clean Streak",
+    perk_quick_combo_desc: "Raise your no-hit score multiplier sooner.",
+    expert_contract: "Expert · No heal drops / heavier shields",
+    speed_clear: "Fast clear +{n}",
+    streak_name: "No-hit streak",
+    expert_clear: "Expert contract complete",
+    expert_name: "Expert contract",
     perk_heading: "Pick 1 Upgrade",
     perk_fast_trap_title: "Quick Trap",
     perk_fast_trap_desc: "Bubble trap buildup +38%",
@@ -3255,6 +3306,7 @@ async function loadBestRecords() {
     dailyDate: today,
     dailyBestScore: sameDay && Number.isFinite(r.dailyBestScore) ? Math.max(0, Number(r.dailyBestScore)) : 0,
     arenasCleared,
+    expertClears: Array.isArray(r.expertClears) ? [...new Set(r.expertClears.filter((id) => arenasCleared.includes(id)))] : [],
     arenaBest,
     milestones: Array.isArray(r.milestones) ? r.milestones.filter((m) => typeof m === "string") : [],
     totalPops: Number.isFinite(r.totalPops) ? Math.max(0, Number(r.totalPops)) : 0
@@ -4388,7 +4440,7 @@ var WorkshopArena = class {
       outYaw.value = Math.atan2(b.x - a.x, b.z - a.z);
     }
   }
-  collideMirrorBumper(pos, radius) {
+  collideMirrorBumper(pos, radius, preview = false) {
     for (const mb of this.mirrorBumpers) {
       const relX = pos.x - mb.pos.x;
       const relY = pos.y - mb.pos.y;
@@ -4402,7 +4454,7 @@ var WorkshopArena = class {
           pos.x += mb.normal.x * sign * push;
           pos.z += mb.normal.z * sign * push;
         }
-        mb.flashTimer = 0.35;
+        if (!preview) mb.flashTimer = 0.35;
         return mb;
       }
     }
@@ -5811,14 +5863,14 @@ var EntityManager = class {
     this.pickups.push(pk);
     return pk;
   }
-  spawnFoamPuddle(x, y, z) {
+  spawnFoamPuddle(x, y, z, friendly = false) {
     if (this.puddles.length >= 10) {
       const oldest = this.puddles.shift();
       if (oldest) this.scene.remove(oldest.mesh);
     }
     const mat = new THREE2.MeshStandardMaterial({
-      color: 16757705,
-      emissive: 16748459,
+      color: friendly ? 6815690 : 16757705,
+      emissive: friendly ? 4243472 : 16748459,
       emissiveIntensity: 0.25,
       roughness: 0.35,
       transparent: true,
@@ -5832,6 +5884,7 @@ var EntityManager = class {
       pos: new THREE2.Vector3(x, y, z),
       radius: 1.4,
       age: 0,
+      friendly,
       maxAge: 5.5,
       alive: true
     });
@@ -5902,6 +5955,7 @@ var EntityManager = class {
       popMultiplier: opts.popMultiplier,
       bouncesLeft: opts.bouncesLeft,
       blasterId: opts.blasterId,
+      friendlyFoam: Boolean(opts.friendlyFoam),
       age: 0,
       maxAge: opts.maxAge ?? (opts.fromEnemy ? 4.5 : 2.8),
       fromEnemy: Boolean(opts.fromEnemy),
@@ -6414,6 +6468,9 @@ var HudController = class {
   screenPause = document.getElementById("screen-pause");
   screenResult = document.getElementById("screen-result");
   reticle = document.getElementById("reticle");
+  bounceTrace = document.getElementById("bounce-preview");
+  damageArrow = document.getElementById("damage-arrow");
+  streakEl = document.getElementById("hud-streak");
   bubbleProgress = document.getElementById("bubble-progress");
   showBubbleProgress(value) {
     const progress = this.bubbleProgress;
@@ -6527,10 +6584,11 @@ var HudController = class {
       if (!card) return;
       const arenaId = card.dataset.arenaId;
       const goBtn = e.target.closest(".arena-go-btn");
+      const expertBtn = e.target.closest(".arena-expert-btn");
       if (arenaId) {
         this.currentArenaId = arenaId;
-        this.cb.onSelectArena(arenaId, Boolean(goBtn));
-        if (goBtn) {
+        this.cb.onSelectArena(arenaId, Boolean(goBtn || expertBtn), Boolean(expertBtn));
+        if (goBtn || expertBtn) {
           closeArenas();
         } else if (this.lastRecords) {
           this.renderArenasModal(arenaId, this.lastRecords);
@@ -6776,6 +6834,7 @@ var HudController = class {
           <div class="arena-card-foot">
             <span>${tr(this.lang, "arena_best_label")}: ${best}</span>
             <button class="icon-btn mini-pill-btn arena-go-btn" style="background:${a.accent};color:#FFF;">${tr(this.lang, "arena_play_btn")}</button>
+            ${cleared ? `<button type="button" class="icon-btn mini-pill-btn arena-expert-btn" title="${tr(this.lang, "expert_contract")}">${tr(this.lang, records.expertClears?.includes(a.id) ? "expert_clear" : "expert_name")}</button>` : ""}
           </div>
         </div>
       `;
@@ -6798,6 +6857,10 @@ var HudController = class {
   }
   setScreen(screen) {
     this.screenTitle.classList.toggle("hidden", screen !== "title");
+    if (screen !== "playing") {
+      this.bounceTrace?.setAttribute("visibility", "hidden");
+      this.damageArrow?.classList.remove("show");
+    }
     this.screenPerk.classList.toggle("hidden", screen !== "perk");
     this.screenPause.classList.toggle("hidden", screen !== "paused");
     this.screenResult.classList.toggle("hidden", screen !== "gameover");
@@ -6845,6 +6908,10 @@ var HudController = class {
     this.sensVal.textContent = `${sens.toFixed(1)}x`;
   }
   updateHud(params) {
+    if (this.streakEl) {
+      this.streakEl.hidden = !(params.streak > 0 || params.expert);
+      this.streakEl.textContent = params.streak > 0 ? `${tr(this.lang, "streak_name")} ${params.streak} · ×${params.combo}` : tr(this.lang, "expert_name");
+    }
     const hpClamped = Math.max(0, Math.ceil(params.hp));
     this.hpText.textContent = String(hpClamped);
     this.hpBar.style.width = `${Math.max(0, Math.min(100, params.hp / params.maxHp * 100))}%`;
@@ -6930,6 +6997,11 @@ var HudController = class {
     this.hitMarker.classList.toggle("crit", crit);
     this.hitMarker.classList.add("show");
   }
+  showDamageDirection(angle) {
+    this.directionTimer = .72;
+    this.damageArrow.style.setProperty("--direction", `${angle}rad`);
+    this.damageArrow.classList.add("show");
+  }
   flashPlayerDamage() {
     this.vignetteTimer = 0.25;
     this.damageVignette.classList.add("hit");
@@ -6940,6 +7012,10 @@ var HudController = class {
     this.toastTimer = duration;
   }
   tickTimers(dt) {
+    if (this.directionTimer > 0) {
+      this.directionTimer -= dt;
+      if (this.directionTimer <= 0) this.damageArrow.classList.remove("show");
+    }
     if (this.hitTimer > 0) {
       this.hitTimer -= dt;
       if (this.hitTimer <= 0) {
@@ -7141,7 +7217,8 @@ var BubbleSquadGame = class {
       },
       onToggleSeedMode: () => this.toggleSeedMode(),
       onToggleLang: () => this.setLang(this.settings.lang === "zh-TW" ? "en" : "zh-TW"),
-      onSelectArena: (id, startImmediately) => {
+      onSelectArena: (id, startImmediately, expert = false) => {
+        this.expert = Boolean(expert && this.records.arenasCleared.includes(id));
         void this.selectArena(id).then(() => {
           if (startImmediately) this.startGame();
         });
@@ -7405,6 +7482,7 @@ var BubbleSquadGame = class {
     this.exitPointerLockSafe();
     this.entities.clearAll();
     this.screen = "title";
+    this.expert = false;
     this.hud.setScreen("title");
     this.hud.updateTitleMeta(this.getSeedLabel(), this.isDailySeed, this.records);
     setTouchGamepadActive(false);
@@ -7438,6 +7516,8 @@ var BubbleSquadGame = class {
     this.rng = new SeededRng(hashSeedString(`${this.arenaId}:${this.seedCode}`));
     this.victory = false;
     this.score = 0;
+    this.noHitStreak = 0;
+    this.traceFrame = 0;
     this.bubblesPopped = 0;
     this.hitsConfirmed = 0;
     this.elapsedSec = 0;
@@ -7471,6 +7551,7 @@ var BubbleSquadGame = class {
   }
   selectBlaster(id) {
     this.hud.reticle.dataset.blaster = String(id);
+    if (id !== 1) this.hud.bounceTrace?.setAttribute("visibility", "hidden");
     if (this.activeBlaster !== id) {
       this.activeBlaster = id;
       this.swapAnim = 1;
@@ -7480,11 +7561,25 @@ var BubbleSquadGame = class {
       if (m) m.visible = i === this.activeBlaster;
     }
   }
+  hasPerk(id) {
+    return this.chosenPerks?.some((p) => p.id === id) ?? false;
+  }
+  comboMultiplier() {
+    return 1 + Math.min(1, Math.floor((this.noHitStreak ?? 0) / (this.hasPerk("quick_combo") ? 2 : 3)) * .25);
+  }
+  pickupKind(kind) {
+    return this.expert && kind === "heal" ? "ammo" : kind;
+  }
+  armorForContract(enemy) {
+    if (!this.expert || !enemy?.shieldAura) return;
+    enemy.foamShieldHp = 55;
+    enemy.foamShieldTimer = Infinity;
+    enemy.shieldAura.visible = true;
+  }
   spawnArenaPickups() {
     const kinds = ["ammo", "speed", "shield", "heal"];
     this.pickupRespawnTimers = this.arena.pickupSpots.map(() => 0);
-    this.arena.pickupSpots.forEach(([px, py, pz], idx) => {
-      this.entities.spawnPickup(kinds[idx % kinds.length], px, py, pz, idx);
+    this.arena.pickupSpots.forEach(([px, py, pz], idx) => {      this.entities.spawnPickup(this.pickupKind(kinds[idx % kinds.length]), px, py, pz, idx);
     });
   }
   startEncounter(index) {
@@ -7571,6 +7666,7 @@ var BubbleSquadGame = class {
     } else if (def.wave) {
       this.spawnWaveList(def.wave);
     }
+    if (this.expert) for (const enemy of this.entities.enemies) this.armorForContract(enemy);
     if (this.modelsLoaded) {
       this.composer.render();
     }
@@ -7585,8 +7681,7 @@ var BubbleSquadGame = class {
       const [sx, sz] = shuffled[i % shuffled.length];
       const x = sx + this.rng.range(-0.9, 0.9);
       const z = sz + this.rng.range(-0.9, 0.9);
-      const fy = this.arena.getFloorHeightAt(x, z, 5);
-      this.entities.spawnEnemy(kind, x, z, fy);
+      const fy = this.arena.getFloorHeightAt(x, z, 5);      this.armorForContract(this.entities.spawnEnemy(kind, x, z, fy));
     });
   }
   unlockMilestone(id) {
@@ -7671,6 +7766,10 @@ var BubbleSquadGame = class {
       this.unlockMilestone("bubble_master");
     }
     if (victory) {
+      if (this.expert) {
+        this.records.expertClears ??= [];
+        if (!this.records.expertClears.includes(this.arenaId)) this.records.expertClears.push(this.arenaId);
+      }
       if (!this.records.arenasCleared.includes(this.arenaId)) {
         this.records.arenasCleared.push(this.arenaId);
       }
@@ -7758,21 +7857,9 @@ var BubbleSquadGame = class {
     if (pad.buttons[0]?.pressed) this.tryJump();
     if (pad.buttons[1]?.pressed || pad.buttons[4]?.pressed) this.tryDash();
   }
-  tryFire() {
-    if (this.fireCooldown > 0) return;
-    const spec = BLASTERS[this.activeBlaster];
-    if (spec.cost > 0 && this.ammo[this.activeBlaster] < spec.cost) {
-      return;
-    }
-    const rateScale = this.speedBoostTimer > 0 ? 0.65 : 1;
-    this.fireCooldown = spec.cooldown * rateScale;
-    if (spec.cost > 0) {
-      this.ammo[this.activeBlaster] = Math.max(0, this.ammo[this.activeBlaster] - spec.cost);
-    }
-    this.recoilOffset = 0.14;
-    const sfxKey = this.activeBlaster === 0 ? "shoot_fast" : this.activeBlaster === 1 ? "shoot_bounce" : "shoot_foam";
-    this.audio.play(sfxKey, 0.1);
-    this.camera.getWorldDirection(this.tmpDir);
+  getFireDirection(out) {
+    this.camera.updateMatrixWorld(true);
+    this.camera.getWorldDirection(out);
     if (this.settings.aimAssist) {
       const eye = new THREE3.Vector3(this.playerPos.x, this.playerPos.y + this.playerEyeHeight, this.playerPos.z);
       let bestDir = null;
@@ -7782,7 +7869,7 @@ var BubbleSquadGame = class {
         const dist = toT.length();
         if (dist > 36 || dist < 0.5) return;
         toT.divideScalar(dist);
-        const dot = toT.dot(this.tmpDir);
+        const dot = toT.dot(out);
         if (dot > bestDot) {
           bestDot = dot;
           bestDir = toT;
@@ -7797,9 +7884,88 @@ var BubbleSquadGame = class {
         checkTarget(d.pos.x, d.pos.y + 0.7, d.pos.z);
       }
       if (bestDir) {
-        this.tmpDir.lerp(bestDir, 0.62).normalize();
+        out.lerp(bestDir, 0.62).normalize();
       }
     }
+    return out;
+  }
+  redirectOnMirror(projectile, mb) {
+    projectile.vel.reflect(mb.normal);
+    projectile.vel.y *= .25;
+    const speed = Math.max(25, projectile.vel.length());
+    projectile.vel.normalize().multiplyScalar(speed);
+    const spot = this.arena.ricochetSwitchSpots[mb.targetSwitchIdx];
+    const target = spot && this.entities.ricochetSwitches.find((sw) =>
+      !sw.activated && Math.hypot(sw.pos.x - spot.x, sw.pos.z - spot.z) < .8);
+    if (target) {
+      const heading = target.pos.clone().sub(projectile.pos).normalize().multiplyScalar(speed);
+      projectile.vel.lerp(heading, .72).normalize().multiplyScalar(speed);
+    }
+  }
+  redirectOnSurface(projectile, normal) {
+    projectile.vel.reflect(normal).multiplyScalar(.92);
+    if (projectile.fromEnemy) return;
+    const target = this.entities.findNearestEnemy(projectile.pos, -1, 16);
+    if (target) {
+      const dir = new THREE3.Vector3(target.pos.x - projectile.pos.x,
+        target.pos.y + target.height * .55 - projectile.pos.y, target.pos.z - projectile.pos.z);
+      projectile.vel.lerp(dir.normalize().multiplyScalar(projectile.vel.length()), .58);
+    }
+  }
+  updateBouncePreview() {
+    const svg = this.hud.bounceTrace;
+    if (!svg || this.screen !== "playing" || this.activeBlaster !== 1 || this.ammo[1] < BLASTERS[1].cost) {
+      svg?.setAttribute("visibility", "hidden");
+      return;
+    }
+    if ((this.traceFrame++ % 4) !== 0) return;
+    this.camera.updateMatrixWorld(true);
+    const spec = BLASTERS[1], pos = new THREE3.Vector3(.24, -.18, -.7).applyMatrix4(this.camera.matrixWorld);
+    const vel = this.getFireDirection(new THREE3.Vector3()).multiplyScalar(spec.speed);
+    vel.y += 2.2;
+    const trace = { pos, vel };
+    let banked = false, after = 0;
+    const N = 1 / 60, segments = [[], []];
+    const addSample = () => {
+      const pt = pos.clone().project(this.camera);
+      if (pt.z <= 1 && pt.z >= -1 && Math.abs(pt.x) < 3 && Math.abs(pt.y) < 3) {
+        segments[Number(banked)].push(`${((pt.x + 1) * 500).toFixed(1)},${((1 - pt.y) * 500).toFixed(1)}`);
+      }
+    };
+    addSample();
+    for (let step = 1; step <= 108; step++) {
+      if (!banked) vel.y -= 13.5 * N;
+      pos.addScaledVector(vel, N);
+      const mirror = this.arena.collideMirrorBumper(pos, spec.radius, true);
+      const normal = mirror ? null : this.arena.collideSphere(pos, spec.radius);
+      if (mirror || normal) {
+        addSample();
+        if (banked) break;
+        banked = true;
+        addSample();
+        if (mirror) this.redirectOnMirror(trace, mirror);
+        else this.redirectOnSurface(trace, normal);
+      } else if (step % 4 === 0) addSample();
+      if (banked && ++after >= 27) break;
+    }
+    for (let i = 0; i < 2; i++) svg.children[i].setAttribute("points", segments[i].join(" "));
+    svg.setAttribute("visibility", segments[0].length > 1 ? "visible" : "hidden");
+  }
+  tryFire() {
+    if (this.fireCooldown > 0) return;
+    const spec = BLASTERS[this.activeBlaster];
+    if (spec.cost > 0 && this.ammo[this.activeBlaster] < spec.cost) {
+      return;
+    }
+    const rateScale = this.speedBoostTimer > 0 ? 0.65 : 1;
+    this.fireCooldown = spec.cooldown * rateScale * (this.hasPerk("rapid_valve") ? .82 : 1);
+    if (spec.cost > 0) {
+      this.ammo[this.activeBlaster] = Math.max(0, this.ammo[this.activeBlaster] - spec.cost);
+    }
+    this.recoilOffset = 0.14;
+    const sfxKey = this.activeBlaster === 0 ? "shoot_fast" : this.activeBlaster === 1 ? "shoot_bounce" : "shoot_foam";
+    this.audio.play(sfxKey, 0.1);
+    this.getFireDirection(this.tmpDir);
     const origin = new THREE3.Vector3(0.24, -0.18, -0.7).applyMatrix4(this.camera.matrixWorld);
     const pelletCount = this.activeBlaster === 2 ? spec.pelletCount + this.mods.extraFoamPellets : spec.pelletCount;
     const bounces = spec.maxBounces > 0 ? spec.maxBounces + this.mods.extraBounces : 0;
@@ -7828,13 +7994,23 @@ var BubbleSquadGame = class {
         popMultiplier: spec.popMultiplier * this.mods.popDamageMult,
         bouncesLeft: bounces,
         blasterId: this.activeBlaster,
+        friendlyFoam: this.activeBlaster === 2 && i === Math.floor(pelletCount / 2) && this.hasPerk("foam_skates"),
         maxAge: this.activeBlaster === 2 ? 0.62 + (this.mods.extraFoamPellets > 0 ? 0.22 : 0) : 2.8
       });
     }
   }
-  damagePlayer(amount) {
+  damagePlayer(amount, source) {
     if (this.invulnTimer > 0 || this.screen !== "playing") return;
-    let remaining = amount;
+    this.noHitStreak = 0;
+    let remaining = amount * (this.hasPerk("hard_shell") ? .8 : 1);
+    if (source) {
+      const dx = source.x - this.playerPos.x, dz = source.z - this.playerPos.z;
+      if (Math.hypot(dx, dz) > .001) {
+        const fwd = dx * -Math.sin(this.playerYaw) + dz * -Math.cos(this.playerYaw);
+        const right = dx * Math.cos(this.playerYaw) - dz * Math.sin(this.playerYaw);
+        if (fwd < Math.abs(right) * 1.25) this.hud.showDamageDirection?.(Math.atan2(right, fwd));
+      }
+    }
     if (this.shieldHp > 0) {
       const absorbed = Math.min(this.shieldHp, remaining);
       this.shieldHp -= absorbed;
@@ -7852,7 +8028,7 @@ var BubbleSquadGame = class {
       this.finishGame(false);
     }
   }
-  damageEnemy(e, damage, trapGain, popMult, isCrit = false) {
+  damageEnemy(e, damage, trapGain, popMult, isCrit = false, blaster = -1, ricochet = false) {
     if (!e.alive) return;
     e.hurtTimer = 0.22;
     this.hitsConfirmed++;
@@ -7892,7 +8068,18 @@ var BubbleSquadGame = class {
         5687230,
         14
       );
+      const bankChain = blaster === 1 && ricochet && this.hasPerk?.("bank_chain");
       const splashR = this.mods.popDamageMult > 1.1 ? 5.2 : 3.6;
+      if (bankChain) {
+        let chainTarget = null, best = 7;
+        for (const other of this.entities.enemies) {
+          if (other.alive && other.id !== e.id && other.trappedTimer > 0) {
+            const dist = other.pos.distanceTo(e.pos);
+            if (dist < best) { chainTarget = other; best = dist; }
+          }
+        }
+        if (chainTarget) this.damageEnemy(chainTarget, damage * .7, 0, popMult, false);
+      }
       for (const other of this.entities.enemies) {
         if (!other.alive || other.id === e.id) continue;
         if (other.pos.distanceTo(e.pos) < splashR) {
@@ -7916,7 +8103,7 @@ var BubbleSquadGame = class {
     if (e.kind === "foundry_boss" && e.bossPhase === 1 && !isCrit) {
       finalDmg *= 0.3;
     }
-    if (isCrit) finalDmg *= 2.5;
+    if (isCrit) finalDmg *= this.hasPerk?.("precision") ? 3.1 : 2.5;
     e.hp -= finalDmg;
     this.hud.flashHit(burstPop || isCrit);
     if (e.kind === "foundry_boss") {
@@ -7930,7 +8117,10 @@ var BubbleSquadGame = class {
     if (!e.alive) return;
     e.alive = false;
     this.bubblesPopped++;
-    this.score += e.kind === "foundry_boss" ? 1800 : e.kind === "boss" ? 1200 : e.kind === "heavy" || e.kind === "foam_roller" || e.kind === "vacuum_bot" ? 180 : e.kind === "shield_giver" || e.kind === "windup_splitter" ? 160 : e.kind === "split_mini" || e.kind === "micro_toy" ? 65 : 120;
+    const defeatScore = e.kind === "foundry_boss" ? 1800 : e.kind === "boss" ? 1200 : e.kind === "heavy" || e.kind === "foam_roller" || e.kind === "vacuum_bot" ? 180 : e.kind === "shield_giver" || e.kind === "windup_splitter" ? 160 : e.kind === "split_mini" || e.kind === "micro_toy" ? 65 : 120;
+    this.noHitStreak = (this.noHitStreak ?? 0) + 1;
+    this.score += Math.round(defeatScore * this.comboMultiplier());
+    if (this.hasPerk("dash_rebound")) this.dashCooldown = Math.max(0, this.dashCooldown - .24);
     this.audio.play("bubble_pop", 0.08);
     this.entities.spawnPopBurst(
       new THREE3.Vector3(e.pos.x, e.pos.y + e.height * 0.55, e.pos.z),
@@ -7943,6 +8133,7 @@ var BubbleSquadGame = class {
         const mx = e.pos.x + Math.cos(ang) * 1.1;
         const mz = e.pos.z + Math.sin(ang) * 1.1;
         const mini = this.entities.spawnEnemy("split_mini", mx, mz, e.pos.y);
+        this.armorForContract(mini);
         mini.vel.set(Math.cos(ang) * 6.5, 5.2, Math.sin(ang) * 6.5);
         this.entities.clampEnemyToArena(mini, this.arena);
       }
@@ -7953,13 +8144,14 @@ var BubbleSquadGame = class {
         const mx = e.pos.x + Math.cos(ang) * 1.15;
         const mz = e.pos.z + Math.sin(ang) * 1.15;
         const micro = this.entities.spawnEnemy("micro_toy", mx, mz, e.pos.y);
+        this.armorForContract(micro);
         micro.vel.set(Math.cos(ang) * 5.8, 4.8, Math.sin(ang) * 5.8);
         this.entities.clampEnemyToArena(micro, this.arena);
       }
     }
     if (e.kind !== "split_mini" && e.kind !== "micro_toy" && e.kind !== "boss" && e.kind !== "foundry_boss" && this.rng.next() < 0.28) {
       const kinds = ["ammo", "speed", "shield", "heal"];
-      const drop = this.rng.pick(kinds);
+      const drop = this.pickupKind(this.rng.pick(kinds));
       const fy = this.arena.getFloorHeightAt(e.pos.x, e.pos.z, e.pos.y + 0.5);
       this.entities.spawnPickup(drop, e.pos.x, fy, e.pos.z, -1);
     }
@@ -8034,7 +8226,7 @@ var BubbleSquadGame = class {
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
     for (let i = 0; i < 3; i++) {
-      this.ammo[i] = Math.min(100, this.ammo[i] + BLASTERS[i].regenPerSec * dt);
+      this.ammo[i] = Math.min(100, this.ammo[i] + BLASTERS[i].regenPerSec * (i > 0 && this.hasPerk("refill_pack") ? 1.5 : 1) * dt);
     }
     this.arena.getStandingPlatformDelta(this.playerPos.x, this.playerPos.y, this.playerPos.z, this.tmpPlat);
     this.playerPos.add(this.tmpPlat);
@@ -8044,7 +8236,7 @@ var BubbleSquadGame = class {
     for (const pd of this.entities.puddles) {
       if (!pd.alive) continue;
       if (Math.abs(this.playerPos.y - pd.pos.y) < 0.7 && Math.hypot(this.playerPos.x - pd.pos.x, this.playerPos.z - pd.pos.z) < pd.radius) {
-        foamSlow = 0.62;
+        foamSlow = this.hasPerk("foam_skates") ? (pd.friendly ? 1.25 : 1) : .62;
         break;
       }
     }
@@ -8095,6 +8287,7 @@ var BubbleSquadGame = class {
     this.camera.rotation.y = this.playerYaw;
     this.camera.rotation.x = this.playerPitch;
     this.camera.rotation.z = 0;
+    this.updateBouncePreview();
     this.recoilOffset = Math.max(0, this.recoilOffset - dt * 1.1);
     this.swapAnim = Math.max(0, this.swapAnim - dt * 4.5);
     this.viewmodelGroup.position.set(
@@ -8180,8 +8373,7 @@ var BubbleSquadGame = class {
       if (this.pickupRespawnTimers[idx] > 0) {
         this.pickupRespawnTimers[idx] -= dt;
         if (this.pickupRespawnTimers[idx] <= 0 && this.arena.pickupSpots[idx]) {
-          const [px, py, pz] = this.arena.pickupSpots[idx];
-          this.entities.spawnPickup(kinds[idx % kinds.length], px, py, pz, idx);
+          const [px, py, pz] = this.arena.pickupSpots[idx];          this.entities.spawnPickup(this.pickupKind(kinds[idx % kinds.length]), px, py, pz, idx);
         }
       }
     }
@@ -8255,21 +8447,10 @@ var BubbleSquadGame = class {
       if (!p.fromEnemy && this.arena.mirrorBumpers.length > 0) {
         const mb = this.arena.collideMirrorBumper(p.pos, p.radius);
         if (mb) {
-          p.vel.reflect(mb.normal);
-          p.vel.y *= 0.25;
-          const spd = Math.max(25, p.vel.length());
-          p.vel.normalize().multiplyScalar(spd);
+          this.redirectOnMirror(p, mb);
           p.ricocheted = true;
           p.bouncesLeft = Math.max(p.bouncesLeft, 1);
           p.maxAge = Math.max(p.maxAge, p.age + 2.2);
-          const swSpot = this.arena.ricochetSwitchSpots[mb.targetSwitchIdx];
-          const targetSw = swSpot ? this.entities.ricochetSwitches.find(
-            (sw) => !sw.activated && Math.hypot(sw.pos.x - swSpot.x, sw.pos.z - swSpot.z) < 0.8
-          ) : null;
-          if (targetSw) {
-            const toSw = targetSw.pos.clone().sub(p.pos).normalize().multiplyScalar(spd);
-            p.vel.lerp(toSw, 0.72).normalize().multiplyScalar(spd);
-          }
           this.audio.play("shoot_bounce", 0.1);
           this.entities.spawnPopBurst(p.pos, 8177406, 6);
           continue;
@@ -8277,22 +8458,14 @@ var BubbleSquadGame = class {
       }
       const hitNormal = this.arena.collideSphere(p.pos, p.radius);
       if (hitNormal) {
+        if (p.friendlyFoam && hitNormal.y >= .6) {
+          const floor = this.arena.getFloorHeightAt(p.pos.x, p.pos.z, p.pos.y + .2);
+          this.entities.spawnFoamPuddle(p.pos.x, floor, p.pos.z, true);
+        }
         if (p.bouncesLeft > 0) {
           p.bouncesLeft--;
           p.ricocheted = true;
-          p.vel.reflect(hitNormal).multiplyScalar(0.92);
-          if (!p.fromEnemy) {
-            const target = this.entities.findNearestEnemy(p.pos, -1, 16);
-            if (target) {
-              const spd = p.vel.length();
-              const aim = new THREE3.Vector3(
-                target.pos.x - p.pos.x,
-                target.pos.y + target.height * 0.55 - p.pos.y,
-                target.pos.z - p.pos.z
-              ).normalize();
-              p.vel.lerp(aim.multiplyScalar(spd), 0.58);
-            }
-          }
+          this.redirectOnSurface(p, hitNormal);
           this.audio.play("shoot_bounce", 0.14);
         } else {
           p.alive = false;
@@ -8304,12 +8477,12 @@ var BubbleSquadGame = class {
         const playerCenter = new THREE3.Vector3(this.playerPos.x, this.playerPos.y + 1, this.playerPos.z);
         if (p.pos.distanceTo(playerCenter) < p.radius + 0.65) {
           p.alive = false;
-          this.damagePlayer(p.damage);
+          this.damagePlayer(p.damage, { x: this.playerPos.x - p.vel.x, z: this.playerPos.z - p.vel.z });
         }
         continue;
       }
       for (const pd of this.entities.puddles) {
-        if (!pd.alive) continue;
+        if (!pd.alive || pd.friendly) continue;
         if (Math.hypot(p.pos.x - pd.pos.x, p.pos.z - pd.pos.z) < pd.radius && p.pos.y < pd.pos.y + 0.9) {
           pd.alive = false;
           this.entities.spawnPopBurst(pd.pos, 16757705, 6);
@@ -8448,7 +8621,7 @@ var BubbleSquadGame = class {
               }
             }
           }
-          this.damageEnemy(e, p.damage, p.trapPower, p.popMultiplier, isCrit);
+          this.damageEnemy(e, p.damage, p.trapPower, p.popMultiplier, isCrit, p.blasterId, p.ricocheted);
           if (p.bouncesLeft > 0) {
             p.bouncesLeft--;
             const nextE = this.entities.findNearestEnemy(p.pos, e.id, 14);
@@ -8727,14 +8900,14 @@ var BubbleSquadGame = class {
             let shieldedAny = false;
             for (const other of this.entities.enemies) {
               if (other.alive && other.id !== e.id && other.pos.distanceTo(e.pos) < 9.5) {
-                other.foamShieldHp = 35;
+                other.foamShieldHp = Math.max(other.foamShieldHp, this.expert ? 55 : 35);
                 other.foamShieldTimer = 4.5;
                 other.shieldAura.visible = true;
                 shieldedAny = true;
               }
             }
             if (!shieldedAny) {
-              e.foamShieldHp = 30;
+              e.foamShieldHp = Math.max(e.foamShieldHp, this.expert ? 50 : 30);
               e.foamShieldTimer = 4;
               e.shieldAura.visible = true;
             }
@@ -8867,7 +9040,7 @@ var BubbleSquadGame = class {
       const pDist = Math.hypot(this.playerPos.x - e.pos.x, this.playerPos.z - e.pos.z);
       if (pDist < e.radius + this.playerRadius + 0.25 && Math.abs(this.playerPos.y - e.pos.y) < 1.8) {
         this.damagePlayer(
-          e.kind === "boss" || e.kind === "foundry_boss" ? 18 : e.kind === "split_mini" || e.kind === "micro_toy" ? 7 : 12
+          e.kind === "boss" || e.kind === "foundry_boss" ? 18 : e.kind === "split_mini" || e.kind === "micro_toy" ? 7 : 12, e.pos
         );
       }
     }
@@ -9036,7 +9209,7 @@ var BubbleSquadGame = class {
         const d = Math.hypot(this.playerPos.x - s.origin.x, this.playerPos.z - s.origin.z);
         if (Math.abs(d - s.radius) < 0.85 && this.playerPos.y < 1.05) {
           s.hitPlayer = true;
-          this.damagePlayer(15);
+          this.damagePlayer(15, s.origin);
         }
       }
     }
@@ -9061,10 +9234,13 @@ var BubbleSquadGame = class {
       }
     } else if (def.kind === "defense") {
       this.encounterTimer -= dt;
-      if (!this.defenseWave2Spawned && this.encounterTimer < 20) {
+      const empty = !this.entities.enemies.some((e) => e.alive);
+      if (!this.defenseWave2Spawned && (this.encounterTimer <= 20 || empty)) {
+        const bonus = empty ? Math.round(Math.max(0, this.encounterTimer - 20) * 15) : 0;
+        this.score += bonus;
         this.defenseWave2Spawned = true;
         this.spawnWaveList(["spinner", "hopper", "repairer"]);
-        this.hud.showToast(tr(this.settings.lang, "toast_wave2"), 1.6);
+        this.hud.showToast(tr(this.settings.lang, bonus > 0 ? "speed_clear" : "toast_wave2", { n: bonus }), 1.6);
       }
       if (this.encounterTimer <= 0 || this.defenseWave2Spawned && this.entities.enemies.length === 0) {
         this.onEncounterCleared();
@@ -9180,7 +9356,7 @@ var BubbleSquadGame = class {
       activeBlaster: this.activeBlaster,
       ammoFracs: [1, this.ammo[1] / 100, this.ammo[2] / 100],
       specialBar,
-      perks: this.chosenPerks
+      perks: this.chosenPerks, streak: this.noHitStreak, combo: this.comboMultiplier(), expert: this.expert
     });
   }
   getSnapshot() {

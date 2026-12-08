@@ -1,5 +1,5 @@
 (() => {
-  // ../arcade-source/vendor/three/build/three.core.js
+  // ../vendor/three/build/three.core.js
   var REVISION = "186";
   var CullFaceNone = 0;
   var CullFaceBack = 1;
@@ -19306,7 +19306,7 @@
     }
   }
 
-  // ../arcade-source/vendor/three/build/three.module.js
+  // ../vendor/three/build/three.module.js
   function WebGLAnimation() {
     let context = null;
     let isAnimating = false;
@@ -30828,6 +30828,11 @@ void main() {
     unlocked = false;
     muted = false;
     paused = false;
+    rush = false;
+    setRush(on) {
+      this.rush = on;
+      this.syncVolumes();
+    }
     unlock() {
       if (!this.unlocked) {
         this.unlocked = true;
@@ -30904,6 +30909,7 @@ void main() {
     syncVolumes() {
       if (this.bgmEl) {
         this.bgmEl.muted = this.muted;
+        this.bgmEl.playbackRate = this.rush ? 1.18 : 1;
         this.bgmEl.volume = this.paused ? 0.14 : 0.34;
         if (!this.muted && this.unlocked && this.bgmEl.paused) {
           void this.bgmEl.play().catch(() => {
@@ -30936,7 +30942,7 @@ void main() {
     }
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/utils/BufferGeometryUtils.js
+  // ../vendor/three/examples/jsm/utils/BufferGeometryUtils.js
   function toTrianglesDrawMode(geometry, drawMode) {
     if (drawMode === TrianglesDrawMode) {
       console.warn("THREE.BufferGeometryUtils.toTrianglesDrawMode(): Geometry already defined as triangles.");
@@ -30991,7 +30997,7 @@ void main() {
     }
   }
 
-  // ../arcade-source/vendor/three/examples/jsm/utils/SkeletonUtils.js
+  // ../vendor/three/examples/jsm/utils/SkeletonUtils.js
   function clone(source) {
     const sourceLookup = /* @__PURE__ */ new Map();
     const cloneLookup = /* @__PURE__ */ new Map();
@@ -31021,7 +31027,7 @@ void main() {
     }
   }
 
-  // ../arcade-source/vendor/three/examples/jsm/loaders/GLTFLoader.js
+  // ../vendor/three/examples/jsm/loaders/GLTFLoader.js
   var GLTFLoader = class extends Loader {
     /**
      * Constructs a new glTF loader.
@@ -33594,7 +33600,7 @@ void main() {
     });
   }
 
-  // ../arcade-source/vendor/three/examples/jsm/shaders/CopyShader.js
+  // ../vendor/three/examples/jsm/shaders/CopyShader.js
   var CopyShader = {
     name: "CopyShader",
     uniforms: {
@@ -33634,7 +33640,7 @@ void main() {
     )
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/postprocessing/Pass.js
+  // ../vendor/three/examples/jsm/postprocessing/Pass.js
   var Pass = class {
     /**
      * Constructs a new pass.
@@ -33725,7 +33731,7 @@ void main() {
     }
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/postprocessing/ShaderPass.js
+  // ../vendor/three/examples/jsm/postprocessing/ShaderPass.js
   var ShaderPass = class extends Pass {
     /**
      * Constructs a new shader pass.
@@ -33790,7 +33796,7 @@ void main() {
     }
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/postprocessing/MaskPass.js
+  // ../vendor/three/examples/jsm/postprocessing/MaskPass.js
   var MaskPass = class extends Pass {
     /**
      * Constructs a new mask pass.
@@ -33878,7 +33884,7 @@ void main() {
     }
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/postprocessing/EffectComposer.js
+  // ../vendor/three/examples/jsm/postprocessing/EffectComposer.js
   var EffectComposer = class {
     /**
      * Constructs a new effect composer.
@@ -34063,7 +34069,7 @@ void main() {
     }
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/postprocessing/RenderPass.js
+  // ../vendor/three/examples/jsm/postprocessing/RenderPass.js
   var RenderPass = class extends Pass {
     /**
      * Constructs a new render pass.
@@ -34136,7 +34142,7 @@ void main() {
     }
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js
+  // ../vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js
   var LuminosityHighPassShader = {
     name: "LuminosityHighPassShader",
     uniforms: {
@@ -34188,7 +34194,7 @@ void main() {
     )
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js
+  // ../vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js
   var UnrealBloomPass = class _UnrealBloomPass extends Pass {
     /**
      * Constructs a new Unreal Bloom pass.
@@ -34527,7 +34533,7 @@ void main() {
   UnrealBloomPass.BlurDirectionX = new Vector2(1, 0);
   UnrealBloomPass.BlurDirectionY = new Vector2(0, 1);
 
-  // ../arcade-source/vendor/three/examples/jsm/shaders/OutputShader.js
+  // ../vendor/three/examples/jsm/shaders/OutputShader.js
   var OutputShader = {
     name: "OutputShader",
     uniforms: {
@@ -34615,7 +34621,7 @@ void main() {
     )
   };
 
-  // ../arcade-source/vendor/three/examples/jsm/postprocessing/OutputPass.js
+  // ../vendor/three/examples/jsm/postprocessing/OutputPass.js
   var OutputPass = class extends Pass {
     /**
      * Constructs a new output pass.
@@ -35145,6 +35151,8 @@ void main() {
       "toast.openShop": "\u958B\u8216\uFF01",
       "toast.openNight": "\u7B2C {n} \u665A \u958B\u8216\uFF01",
       "toast.rush": "\u5C3E\u5E02\u9AD8\u5CF0\uFF01",
+      "toast.combo": "\u6E96\u6642\u9023\u55AE \xD7{n}",
+      "popup.scorched": "\u904E\u706B\uFF01",
       "toast.clearing": "\u622A\u55AE\u6E05\u5834\uFF01\u6536\u9F4A\u5C3E\u55AE",
       "toast.tutDineIn": "\u5802\u98DF\uFF1A\u843D\u55AE \u2192 \u4E0A\u83DC \u2192 \u51FA\u53E3\u6536\u9280\u57CB\u55AE",
       "toast.tutTakeaway": "\u5916\u8CE3\uFF1A\u843D\u55AE \u2192 \u6253\u5305 \u2192 \u53D6\u9910\u5373\u6536\u9322",
@@ -35309,6 +35317,8 @@ void main() {
       "toast.openShop": "Shop Open!",
       "toast.openNight": "Night {n} Open!",
       "toast.rush": "Late Rush!",
+      "toast.combo": "On-time combo \xD7{n}",
+      "popup.scorched": "Overcooked!",
       "toast.clearing": "Last Orders! Finish Remaining",
       "toast.tutDineIn": "Dine-In: Order \u2192 Serve \u2192 Pay at Exit Register",
       "toast.tutTakeaway": "To-Go: Order \u2192 Pack \u2192 Handoff & Collect",
@@ -37635,14 +37645,16 @@ void main() {
   var GROUP_COMBO_BONUS = 6;
   var UPGRADE_COST = {
     fastPrep: 65,
-    extraTable: 55
+    extraTable: 55,
+    doubleTray: 45,
+    cashierHelp: 75
   };
   var ORDER_GOAL = 15;
   var CUSTOMER_SHIRTS = [3895964, 13076788, 5212776, 9264010, 5663618, 12081227, 4947852, 12872523];
   var CUSTOMER_HAIR = [1775384, 3088666, 4535597, 1447450];
   var PLAYER_SPEED = 7;
   var CUSTOMER_WALK_SPEED = 4.8;
-  var GameSimulation = class {
+  var GameSimulation = class _GameSimulation {
     screen = "title";
     night = 1;
     nightTimer = NIGHT_CONFIGS[0].duration;
@@ -37688,6 +37700,74 @@ void main() {
     feedbackKind = "info";
     feedbackTimer = 0;
     rushAnnounced = false;
+    trayItem = null;
+    timelyStreak = 0;
+    clerkWait = 0;
+    static drinkOptions(recipe) {
+      if (recipe === "iced_milk_tea" || recipe === "iced_lemon_tea") return ["noIce", "lessSweet"];
+      if (recipe === "hot_milk_tea" || recipe === "yuenyeung") return ["lessSweet", "teaSilk"];
+      return [];
+    }
+    orderOption(recipe) {
+      if (this.night < 2 && !this.endless) return void 0;
+      const options = _GameSimulation.drinkOptions(recipe);
+      return options.length ? options[(this.night + this.nextCustomerId) % options.length] : void 0;
+    }
+    seasonDrink() {
+      const item = this.player.heldItem;
+      if (this.screen !== "playing" || this.night < 2 && !this.endless || item?.kind !== "dish") return;
+      const options = _GameSimulation.drinkOptions(item.recipe);
+      if (!options.length) return;
+      const next = item.option ? options.indexOf(item.option) + 1 : 0;
+      this.player.heldItem = { ...item, option: options[next] };
+      this.audio.playSfx("ui_click");
+      this.onStateChange?.(this);
+    }
+    swapTray() {
+      if (this.screen !== "playing" || !this.trayItem) return;
+      [this.player.heldItem, this.trayItem] = [this.trayItem, this.player.heldItem];
+      this.onStateChange?.(this);
+    }
+    hasTraySpace(item) {
+      return !this.player.heldItem || !!this.upgrades.doubleTray && !this.trayItem && item.kind === "dish" && this.player.heldItem.kind !== "prep";
+    }
+    stationOptions(sid) {
+      const held = this.player.heldItem;
+      return getStationOptions(sid, sid === "bakery" && held && this.hasTraySpace({ kind: "dish", recipe: "pineapple_bun" }) ? null : held);
+    }
+    burnProgress(station) {
+      if (!(this.night >= 2 || this.endless) || station.status !== "ready" || !["griddle", "stove"].includes(station.id) || !["luncheon_noodles", "boiled_noodles", "fried_toast"].includes(station.activeIconKey)) return null;
+      return Math.min(1, (station.readyAge ?? 0) / 15);
+    }
+    takeDish(item) {
+      if (!this.player.heldItem) this.player.heldItem = item;
+      else if (this.upgrades.doubleTray && !this.trayItem && item.kind === "dish" && this.player.heldItem.kind !== "prep") this.trayItem = item;
+      else return false;
+      return true;
+    }
+    consumeTrayItem() {
+      this.player.heldItem = this.trayItem;
+      this.trayItem = null;
+    }
+    tipFor(quick, base, custom) {
+      this.timelyStreak = quick ? this.timelyStreak + 1 : 0;
+      if (this.timelyStreak >= 2) this.showMessageKey("toast.combo", "cue", 1.7, { n: this.timelyStreak });
+      return (quick ? base + Math.min(6, (this.timelyStreak - 1) * 2) : 0) + custom;
+    }
+    runClerk(dt) {
+      if (!this.upgrades.cashierHelp) return;
+      this.clerkWait -= dt;
+      if (this.clerkWait > 0) return;
+      if (this.checkoutQueue.some((b) => b.status === "waiting_checkout" && !b.paid)) {
+        this.interactExitRegister();
+        this.clerkWait = 2.5;
+      } else if (this.takeawayCustomers.some((b) => b.status === "waiting_order")) {
+        const selection = this.selectedOrderKey;
+        this.interactCashier();
+        if (selection && this.getActiveOrderedTickets().some((t2) => t2.key === selection)) this.selectedOrderKey = selection;
+        this.clerkWait = 2.5;
+      }
+    }
     get feedbackMessage() {
       return formatLocalized(this.feedbackSpec);
     }
@@ -37864,6 +37944,7 @@ void main() {
       this.marketOffer = null;
       this.setupMarketResult();
       this.audio.setPaused(false);
+      this.audio.setRush?.(false);
       this.audio.playSfx("night_end");
       this.screen = "gameover";
       this.onStateChange?.(this);
@@ -37895,6 +37976,10 @@ void main() {
       this.nightElapsed = 0;
       this.clearing = false;
       this.rushAnnounced = false;
+      this.trayItem = null;
+      this.timelyStreak = 0;
+      this.clerkWait = 0;
+      this.audio.setRush?.(false);
       this.pendingQueue = [];
       this.nextArrivalIdx = 0;
       this.introArrivalPaused = nightNum === 1;
@@ -37919,6 +38004,7 @@ void main() {
         const st = this.stations[sid];
         st.status = "idle";
         st.progress = 0;
+        st.readyAge = 0;
         st.outputItem = null;
         st.activeLabel = "";
         st.activeIconKey = "";
@@ -37929,29 +38015,19 @@ void main() {
     }
     buyUpgrade(kind) {
       if (this.screen !== "night_summary") return false;
-      if (kind === "fastPrep") {
-        if (this.upgrades.fastPrep || this.cash < UPGRADE_COST.fastPrep) {
-          this.audio.playSfx("wrong");
-          return false;
-        }
-        this.cash -= UPGRADE_COST.fastPrep;
-        this.upgrades.fastPrep = true;
-        this.audio.playSfx("serve_tip");
-        this.onStateChange?.(this);
-        return true;
-      } else {
-        if (this.upgrades.extraTable || this.cash < UPGRADE_COST.extraTable) {
-          this.audio.playSfx("wrong");
-          return false;
-        }
-        this.cash -= UPGRADE_COST.extraTable;
-        this.upgrades.extraTable = true;
+      if (this.upgrades[kind] || this.cash < UPGRADE_COST[kind]) {
+        this.audio.playSfx("wrong");
+        return false;
+      }
+      this.cash -= UPGRADE_COST[kind];
+      this.upgrades[kind] = true;
+      if (kind === "extraTable") {
         const t5 = this.tables.find((t2) => t2.id === 5);
         if (t5) t5.unlocked = true;
-        this.audio.playSfx("serve_tip");
-        this.onStateChange?.(this);
-        return true;
       }
+      this.audio.playSfx("serve_tip");
+      this.onStateChange?.(this);
+      return true;
     }
     pause() {
       if (this.screen === "playing") {
@@ -38129,6 +38205,7 @@ void main() {
       this.updateDineInCustomers(dt);
       this.updateGroupOrder(dt);
       this.updateCheckoutQueue(dt);
+      this.runClerk(dt);
       this.updateTakeawayCustomers(dt);
       this.checkNightCompletion();
     }
@@ -38193,12 +38270,23 @@ void main() {
     updateStations(dt) {
       for (const sid of STATION_IDS) {
         const st = this.stations[sid];
-        if (st.status === "cooking") {
+        if (this.burnProgress(st) !== null && st.outputItem) {
+          st.readyAge = (st.readyAge ?? 0) + dt;
+          if (st.readyAge >= 15) {
+            st.status = "idle";
+            st.progress = 0;
+            st.outputItem = null;
+            this.timelyStreak = 0;
+            this.addPopupKey("popup.scorched", "#ff9468", st.pos.x, 2, st.pos.z);
+            this.audio.playSfx("discard");
+          }
+        } else if (st.status === "cooking") {
           const dur = Math.max(0.15, this.getEffectiveDuration(st.duration));
           st.progress += dt / dur;
           if (st.progress >= 1) {
             st.progress = 1;
             st.status = "ready";
+            st.readyAge = 0;
             this.audio.playSfx("ready");
             this.addPopupKey(
               "popup.ready",
@@ -38241,10 +38329,12 @@ void main() {
         this.nightTimer = Math.max(0, this.nightTimer - dt);
         if (!this.rushAnnounced && this.nightTimer <= 25) {
           this.rushAnnounced = true;
+          this.audio.setRush?.(true);
           this.showMessageKey("toast.rush", "warn", 2.6);
         }
         if (this.nightTimer <= 0) {
           this.clearing = true;
+          this.audio.setRush?.(false);
           this.showMessageKey("toast.clearing", "info", 3);
         }
       }
@@ -38306,6 +38396,7 @@ void main() {
         tableId: table.id,
         status: "entering",
         recipe,
+        option: this.orderOption(recipe),
         patience: maxPatience,
         maxPatience,
         isTutorial,
@@ -38336,6 +38427,7 @@ void main() {
         orderNumber: null,
         status: "entering_cashier",
         recipe,
+        option: this.orderOption(recipe),
         patience: maxPatience,
         maxPatience,
         isTutorial,
@@ -38365,6 +38457,8 @@ void main() {
         status: "entering",
         items,
         delivered: [false, false],
+        options: items.map((r) => this.orderOption(r)),
+        customTips: 0,
         patience: maxPatience,
         maxPatience,
         isTutorial,
@@ -38462,6 +38556,7 @@ void main() {
             cust.patience = 0;
             cust.status = "leaving_angry";
             cust.targetPos = { ...ENTRANCE_POS };
+            this.timelyStreak = 0;
             this.nightStats.lost++;
             this.totalLost++;
             this.releaseIntroArrivals();
@@ -38517,6 +38612,7 @@ void main() {
           grp.patience = 0;
           grp.status = "leaving_angry";
           grp.targetPos = { ...ENTRANCE_POS };
+          this.timelyStreak = 0;
           this.nightStats.lost++;
           this.totalLost++;
           this.audio.playSfx("angry_leave");
@@ -38575,6 +38671,7 @@ void main() {
             bill.patience = 0;
             bill.status = "leaving_angry";
             bill.targetPos = { ...ENTRANCE_POS };
+            this.timelyStreak = 0;
             this.nightStats.lost++;
             this.totalLost++;
             this.releaseIntroArrivals();
@@ -38616,6 +38713,7 @@ void main() {
             tw.patience = 0;
             tw.status = "leaving_angry";
             tw.targetPos = { ...ENTRANCE_POS };
+            this.timelyStreak = 0;
             this.nightStats.lost++;
             this.totalLost++;
             this.audio.playSfx("angry_leave");
@@ -38667,6 +38765,7 @@ void main() {
       const anyTakeaway = this.takeawayCustomers.length > 0;
       const anyCheckout = this.checkoutQueue.length > 0;
       if (anyDineIn || anyGroup || anyTakeaway || anyCheckout) return;
+      this.audio.setRush?.(false);
       this.audio.playSfx("night_end");
       if (this.night >= 3) {
         this.marketUnlocked = true;
@@ -38776,11 +38875,11 @@ void main() {
         let chip = null;
         const activeLabel = this.getStationActiveLabel(st);
         if (st.status === "ready") {
-          chip = this.player.heldItem ? makeChip(false, t("action.handsFull")) : makeChip(true, t("action.pickupItem", { item: activeLabel }));
+          chip = !st.outputItem || !this.hasTraySpace(st.outputItem) ? makeChip(false, t("action.handsFull")) : makeChip(true, t("action.pickupItem", { item: activeLabel }));
         } else if (st.status === "cooking") {
           chip = makeChip(false, `${activeLabel} ${Math.round(st.progress * 100)}%`);
         } else {
-          const opts = getStationOptions(sid, this.player.heldItem);
+          const opts = this.stationOptions(sid);
           if (opts.length === 1) {
             chip = makeChip(true, opts[0].verb);
           } else if (opts.length > 1) {
@@ -38946,10 +39045,10 @@ void main() {
         }
         if (held.recipe === cust.recipe) {
           const basePrice = RECIPES[cust.recipe].price;
-          const quickBonus = cust.patience / cust.maxPatience >= 0.38 ? 5 : 0;
+          const quickBonus = this.tipFor(cust.patience / cust.maxPatience >= 0.38, 5, cust.option && held.option === cust.option ? 4 : 0);
           const totalPay = basePrice + quickBonus;
           cust.pendingBill = { basePrice, tip: quickBonus, totalPay };
-          this.player.heldItem = null;
+          this.consumeTrayItem();
           cust.status = "eating";
           cust.eatingTimer = 1.6;
           if (quickBonus > 0) {
@@ -39028,10 +39127,11 @@ void main() {
           return;
         }
         grp.delivered[matchIdx] = true;
-        this.player.heldItem = null;
+        if (grp.options?.[matchIdx] && held.option === grp.options[matchIdx]) grp.customTips = (grp.customTips ?? 0) + 4;
+        this.consumeTrayItem();
         if (grp.delivered[0] && grp.delivered[1]) {
           const basePrice = RECIPES[grp.items[0]].price + RECIPES[grp.items[1]].price + GROUP_COMBO_BONUS;
-          const quickBonus = grp.patience / grp.maxPatience >= 0.36 ? 10 : 0;
+          const quickBonus = this.tipFor(grp.patience / grp.maxPatience >= 0.36, 10, grp.customTips ?? 0);
           const totalPay = basePrice + quickBonus;
           grp.pendingBill = { basePrice, tip: quickBonus, totalPay };
           grp.status = "eating";
@@ -39119,9 +39219,10 @@ void main() {
     interactPacking() {
       const held = this.player.heldItem;
       if (!held || held.kind !== "dish") return;
-      const match = this.takeawayCustomers.find(
+      const matches = this.takeawayCustomers.filter(
         (tw) => (tw.status === "walking_pickup" || tw.status === "waiting_pickup") && tw.recipe === held.recipe && tw.orderNumber !== null
       );
+      const match = matches.find((tw) => tw.option === held.option) ?? matches[0];
       if (!match || match.orderNumber === null) {
         this.audio.playSfx("wrong");
         this.showMessageKey("toast.noMatchingTakeaway", "warn", 2);
@@ -39130,7 +39231,8 @@ void main() {
       this.player.heldItem = {
         kind: "bag",
         recipe: held.recipe,
-        orderNumber: match.orderNumber
+        orderNumber: match.orderNumber,
+        option: held.option
       };
       this.audio.playSfx("pickup");
       const code = `#${String(match.orderNumber).padStart(2, "0")}`;
@@ -39161,9 +39263,9 @@ void main() {
         return;
       }
       const basePrice = RECIPES[target.recipe].price + TAKEAWAY_PACK_BONUS;
-      const quickBonus = target.patience / target.maxPatience >= 0.38 ? 5 : 0;
+      const quickBonus = this.tipFor(target.patience / target.maxPatience >= 0.38, 5, target.option && held.option === target.option ? 4 : 0);
       const totalPay = basePrice + quickBonus;
-      this.player.heldItem = null;
+      this.consumeTrayItem();
       target.status = "leaving_happy";
       target.targetPos = { ...ENTRANCE_POS };
       this.cash += totalPay;
@@ -39188,19 +39290,19 @@ void main() {
     interactStation(stationId, explicitOptionIndex) {
       const st = this.stations[stationId];
       if (st.status === "ready") {
-        if (this.player.heldItem !== null) {
+        const out = st.outputItem;
+        if (!out || !this.takeDish(out)) {
           this.audio.playSfx("wrong");
           this.showMessageKey("toast.handsFull", "warn", 1.8);
           return;
         }
-        const out = st.outputItem;
         st.status = "idle";
         st.progress = 0;
+        st.readyAge = 0;
         st.outputItem = null;
         st.activeLabel = "";
         st.activeIconKey = "";
         if (out) {
-          this.player.heldItem = out;
           this.audio.playSfx("pickup");
           this.addPopupKey("popup.pickedUp", "#ffe794", st.pos.x, 1.9, st.pos.z, {
             item: { held: out }
@@ -39212,7 +39314,7 @@ void main() {
       if (st.status === "cooking") {
         return;
       }
-      const options = getStationOptions(stationId, this.player.heldItem);
+      const options = this.stationOptions(stationId);
       if (options.length === 0) {
         this.audio.playSfx("wrong");
         if (this.player.heldItem?.kind === "prep") {
@@ -39225,9 +39327,8 @@ void main() {
       const optIdx = explicitOptionIndex !== void 0 && explicitOptionIndex >= 0 && explicitOptionIndex < options.length ? explicitOptionIndex : this.getPreferredOptionIndex(stationId, options);
       const opt = options[optIdx];
       delete this.stationChoiceOverride[stationId];
-      this.player.heldItem = null;
       if (opt.duration <= 0) {
-        this.player.heldItem = opt.output;
+        if (!this.takeDish(opt.output)) return;
         this.audio.playSfx("pickup");
         this.addPopupKey("popup.pickedUp", "#ffe794", st.pos.x, 1.9, st.pos.z, {
           item: { held: opt.output }
@@ -39235,6 +39336,7 @@ void main() {
         this.onStateChange?.(this);
         return;
       }
+      this.player.heldItem = null;
       st.status = "cooking";
       st.progress = 0;
       st.duration = opt.duration;
@@ -39246,7 +39348,7 @@ void main() {
     }
     interactDiscard() {
       if (!this.player.heldItem) return;
-      this.player.heldItem = null;
+      this.consumeTrayItem();
       this.audio.playSfx("discard");
       this.addPopupKey("popup.discarded", "#ffaa88", this.counters.discard.pos.x, 1.7, this.counters.discard.pos.z);
       this.onStateChange?.(this);
@@ -40465,6 +40567,13 @@ void main() {
   };
 
   // src/ui.ts
+  function optionLabel(option) {
+    if (!option) return "";
+    return getLanguage() === "en" ? { noIce: "No ice", lessSweet: "Less sweet", teaSilk: "Condensed milk" }[option] : { noIce: "\u8D70\u51B0", lessSweet: "\u5C11\u751C", teaSilk: "\u8336\u8D70" }[option];
+  }
+  function optionTag(option) {
+    return option ? `<small class="cafe-custom">${optionLabel(option)}</small>` : "";
+  }
   var SVG = {
     clock: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#fff7e6" stroke="#1e1b18" stroke-width="2.4"/><path d="M12 7v5l3.5 2" fill="none" stroke="#1e1b18" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     coin: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#ffd24c" stroke="#1e1b18" stroke-width="2.4"/><text x="12" y="16" text-anchor="middle" font-size="12" font-weight="900" fill="#1e1b18">$</text></svg>`,
@@ -40658,7 +40767,9 @@ void main() {
           <div class="tray-pill" id="hud-held-pill">
             ${SVG.tray}<span id="hud-held"></span>
           </div>
-          <div class="next-step-pill" id="hud-next-step" style="display:none;"></div>
+          <button class="tray-mini" id="cafe-customize" type="button" hidden></button>
+          <button class="tray-mini" id="cafe-tray-swap" type="button" hidden></button>
+          <div class="next-step-pill" id="hud-next-step"  style="display:none;"></div>
         </div>
       </div>
     `;
@@ -40675,6 +40786,8 @@ void main() {
       this.hudQueueEl = document.getElementById("hud-queue");
       this.hudQueueValEl = document.getElementById("hud-queue-val");
       this.hudHeldPill = document.getElementById("hud-held-pill");
+      document.getElementById("cafe-customize").onclick = () => this.sim.seasonDrink();
+      document.getElementById("cafe-tray-swap").onclick = () => this.sim.swapTray();
       this.hudHeldEl = document.getElementById("hud-held");
       this.hudNextStepEl = document.getElementById("hud-next-step");
       this.hudLangBtn = document.getElementById("btn-hud-lang");
@@ -40755,6 +40868,7 @@ void main() {
       const isPlaying = this.sim.screen === "playing";
       this.hudLayer.style.display = isPlaying ? "flex" : "none";
       this.worldLayer.style.display = isPlaying ? "block" : "none";
+      document.getElementById("app")?.classList.toggle("cafe-rush", isPlaying && this.sim.rushAnnounced && !this.sim.clearing);
       if (this.sim.screen !== "title") {
         this.hudNightEl.textContent = this.sim.endless ? t("market.tier", { n: this.sim.marketTier }) : t("hud.night", { n: this.sim.night });
         if (this.sim.endless) {
@@ -40788,12 +40902,19 @@ void main() {
           this.hudQueueEl.style.display = "none";
         }
         const held = this.sim.player.heldItem;
+        const custom = document.getElementById("cafe-customize");
+        const swap = document.getElementById("cafe-tray-swap");
+        const en = getLanguage() === "en";
+        custom.hidden = !isPlaying || !this.sim.endless && this.sim.night < 2 || held?.kind !== "dish" || !GameSimulation.drinkOptions(held.recipe).length;
+        custom.textContent = (en ? "Adjust" : "\u6539\u676F") + (held?.kind === "dish" && held.option ? " \xB7 " + optionLabel(held.option) : "");
+        swap.hidden = !isPlaying || !this.sim.trayItem;
+        swap.textContent = this.sim.trayItem ? "\u21C4 " + getHeldLabel(this.sim.trayItem) : "";
         if (held) {
           this.hudHeldPill.className = "tray-pill holding";
           if (held.kind === "bag") {
-            this.hudHeldEl.innerHTML = `${SVG.bag} ${getHeldLabel(held)}`;
+            this.hudHeldEl.innerHTML = `${SVG.bag} ${getHeldLabel(held)}${optionTag(held.option)}`;
           } else if (held.kind === "dish") {
-            this.hudHeldEl.innerHTML = `${iconFor(held.recipe)} ${getRecipeShort(held.recipe)}`;
+            this.hudHeldEl.innerHTML = `${iconFor(held.recipe)} ${getRecipeShort(held.recipe)}${optionTag(held.option)}`;
           } else {
             this.hudHeldEl.innerHTML = `${iconFor(held.item)} ${getHeldLabel(held)}`;
           }
@@ -40836,7 +40957,7 @@ void main() {
     }
     renderOverlayIfChanged() {
       const lang = getLanguage();
-      const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}`;
+      const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.upgrades.doubleTray}_${this.sim.upgrades.cashierHelp}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}`;
       if (key === this.lastOverlayKey) return;
       this.lastOverlayKey = key;
       if (this.sim.screen === "playing" && !this.helpOpen && !this.menuOpen) {
@@ -41035,6 +41156,13 @@ void main() {
                 ${tableOwned ? t("upg.owned") : `$${UPGRADE_COST.extraTable}`}
               </button>
             </div>
+            ${["doubleTray", "cashierHelp"].map((kind, i) => {
+          const en = getLanguage() === "en";
+          const owned = this.sim.upgrades[kind];
+          const label = i === 0 ? en ? "Double tray" : "\u96D9\u624B\u6258\u76E4" : en ? "Cashier helper" : "\u6536\u9280\u5925\u8A08";
+          const desc = i === 0 ? en ? "Carry two dishes" : "\u4E00\u6B21\u62CE\u5169\u4EFD" : en ? "Takes and settles orders" : "\u5E6B\u624B\u63A5\u55AE\u540C\u57CB\u55AE";
+          return `<div class="upg-card ${owned ? "owned" : ""}"><div><div class="upg-name">${label}</div><div class="upg-sub">${desc}</div></div><button class="upg-btn" id="btn-cafe-${kind}" type="button" ${owned || this.sim.cash < UPGRADE_COST[kind] ? "disabled" : ""}>${owned ? t("upg.owned") : "$" + UPGRADE_COST[kind]}</button></div>`;
+        }).join("")}
           </div>
 
           <button class="btn-cartoon mint" id="btn-next-night" type="button">
@@ -41048,6 +41176,9 @@ void main() {
         });
         document.getElementById("btn-upg-table")?.addEventListener("click", () => {
           this.sim.buyUpgrade("extraTable");
+        });
+        ["doubleTray", "cashierHelp"].forEach((kind) => {
+          document.getElementById("btn-cafe-" + kind)?.addEventListener("click", () => this.sim.buyUpgrade(kind));
         });
         document.getElementById("btn-next-night")?.addEventListener("click", () => {
           this.sim.startNextNight();
@@ -41143,12 +41274,13 @@ void main() {
         } else if (st.status === "cooking") {
           const activeLabel = this.sim.getStationActiveLabel(st);
           parts.push(
-            `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${activeLabel} ${Math.round(st.progress * 100)}%</span></div>${this.meterHtml(st.progress, "#ffd24c")}</div>`
+            `<div class="sticker-tag station" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${activeLabel}</span><svg class="stove-ring" viewBox="0 0 28 28" aria-label="${Math.round(st.progress * 100)}%"><circle cx="14" cy="14" r="10"></circle><circle cx="14" cy="14" r="10" pathLength="100" stroke-dasharray="${st.progress * 100} 100"></circle></svg></div></div>`
           );
         } else {
           const activeLabel = this.sim.getStationActiveLabel(st);
+          const risk = this.sim.burnProgress(st);
           parts.push(
-            `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>\u2713 ${activeLabel}</span></div></div>`
+            `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(st.activeIconKey)}<span>${risk !== null && risk > 0.67 ? "\u26A0" : "\u2713"} ${activeLabel}</span></div>${risk !== null ? this.meterHtml(1 - risk, risk > 0.67 ? "#ff6252" : "#ffd24c") : ""}</div>`
           );
         }
       }
@@ -41223,7 +41355,7 @@ void main() {
           const tipHtml = ratio >= 0.38 ? `<span class="tip-badge">+$5</span>` : "";
           const focusCls = focused?.key === `table_${table.id}` ? " ticket-focused" : "";
           parts.push(
-            `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${getRecipeShort(c.recipe)}</span>${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
+            `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${getRecipeShort(c.recipe)}</span>${optionTag(c.option)}${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
           );
         } else if (c.status === "eating") {
           parts.push(
@@ -41249,7 +41381,7 @@ void main() {
             const m1 = g.delivered[1] ? "\u2713" : "\u25CB";
             const focusCls = focused?.key.startsWith("group_") ? " ticket-focused" : "";
             parts.push(
-              `<div class="sticker-tag ticket-group clickable-ticket${focusCls}" data-select-order="${g.delivered[0] ? "group_1" : "group_0"}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${getRecipeShort(g.items[0])}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${getRecipeShort(g.items[1])}</span></div>${this.meterHtml(ratio, col)}</div>`
+              `<div class="sticker-tag ticket-group clickable-ticket${focusCls}" data-select-order="${g.delivered[0] ? "group_1" : "group_0"}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${getRecipeShort(g.items[0])}${optionTag(g.options?.[0])}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${getRecipeShort(g.items[1])}${optionTag(g.options?.[1])}</span></div>${this.meterHtml(ratio, col)}</div>`
             );
           } else if (g.status === "eating") {
             parts.push(
@@ -41282,7 +41414,7 @@ void main() {
           const code = `#${String(tw.orderNumber ?? 0).padStart(2, "0")}`;
           const focusCls = focused?.key === `tw_${tw.id}` ? " ticket-focused" : "";
           parts.push(
-            `<div class="sticker-tag ticket-takeaway clickable-ticket${focusCls}" data-select-order="tw_${tw.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row"><span class="ticket-num">${code}</span>${iconFor(tw.recipe)}<span>${getRecipeShort(tw.recipe)}</span></div>${this.meterHtml(ratio, col)}</div>`
+            `<div class="sticker-tag ticket-takeaway clickable-ticket${focusCls}" data-select-order="tw_${tw.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row"><span class="ticket-num">${code}</span>${iconFor(tw.recipe)}<span>${getRecipeShort(tw.recipe)}</span>${optionTag(tw.option)}</div>${this.meterHtml(ratio, col)}</div>`
           );
         }
       }
