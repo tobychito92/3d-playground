@@ -269,14 +269,13 @@
     .ammo-pill {
       gap: 8px;
       padding: 6px 12px;
-      transition: border-color 0.15s ease, transform 0.12s ease;
+      transition: border-color 0.15s ease;
     }
     .ammo-pill.cue-cooldown {
       border-color: #f5be49;
     }
     .ammo-pill.cue-full {
       border-color: #ff7f5c;
-      transform: scale(1.03);
     }
 
     .ammo-dots {
@@ -308,11 +307,16 @@
       font-family: 'ClayDisplay', 'PingFang TC', 'Noto Sans TC', sans-serif;
       font-size: 15px;
       color: #a8fff3;
-      min-width: 28px;
+      flex: 0 0 28px;
+      font-variant-numeric: tabular-nums;
       text-align: center;
     }
 
     .ammo-status {
+      box-sizing: border-box;
+      flex: none;
+      inline-size: 6em;
+      text-align: center;
       font-size: 12px;
       font-weight: 700;
       padding: 2px 8px;
@@ -321,7 +325,12 @@
       color: #ffe38f;
       white-space: nowrap;
     }
-    .ammo-status.full {
+    :lang(en) .ammo-status { inline-size: 8.5em; }
+    .ammo-status[data-cue="ready"] {
+      background: rgba(91, 214, 187, 0.16);
+      color: #b7f2df;
+    }
+    .ammo-status[data-cue="full"] {
       background: rgba(255, 110, 74, 0.25);
       color: #ffb299;
     }
@@ -680,7 +689,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="ui-root"></div>
   </div>
-  <script type="module" src="./game.mjs?v=elemental2"></script>
+  <script type="module" src="./game.mjs?v=launcher-stable1"></script>
   <script type="module" src="../shared/game-pause.mjs?v=1"></script>
 </body>
 </html>

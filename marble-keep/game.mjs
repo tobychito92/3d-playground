@@ -265,7 +265,9 @@ var UI_TEXT = {
     aimCue: "\u62D6\u66F3\u6216\u9EDE\u64CA\u7784\u6E96 \xB7 \u7A7A\u767D\u9375\u767C\u5C04",
     aimCueMobile: "\u62D6\u66F3\u6216\u9EDE\u64CA\u7784\u6E96\u767C\u5C04",
     fireBtn: "\u767C\u5C04",
+    readyCue: "就緒",
     cooldownCue: "\u88DD\u586B\u4E2D",
+    recallCue: "自動回收",
     fullCue: "\u5F48\u73E0\u5DF2\u6EFF",
     relaunch: "\u56DE\u6536\u5F48\u73E0",
     restart: "\u91CD\u4F86",
@@ -295,7 +297,9 @@ var UI_TEXT = {
     aimCue: "Drag or tap to aim \xB7 Space",
     aimCueMobile: "Drag or tap to aim",
     fireBtn: "Fire",
+    readyCue: "Ready",
     cooldownCue: "Reloading",
+    recallCue: "Auto-recalled",
     fullCue: "Max Active",
     relaunch: "Recall Marbles",
     restart: "Restart",
@@ -3050,6 +3054,7 @@ var UiController = class {
   enemyCountEl;
   launcherBarEl;
   ammoPillEl;
+  ammoDotSignature;
   ammoDotsEl;
   ammoCountEl;
   ammoStatusEl;
@@ -3114,7 +3119,7 @@ var UiController = class {
         <div id="ammo-pill" class="clay-pill ammo-pill">
           <div id="ammo-dots" class="ammo-dots"></div>
           <span id="ammo-count" class="ammo-count"></span>
-          <span id="ammo-status" class="ammo-status hidden" role="status"></span>
+          <span id="ammo-status" class="ammo-status" role="status"></span>
         </div>
         <button id="btn-fire" class="clay-btn primary-btn fire-btn" type="button"></button>
         <div class="marble-loadout"><div id="marble-palette" class="clay-pill marble-palette" role="group"></div><small id="marble-selection" class="marble-selection"></small></div>
@@ -3408,36 +3413,28 @@ var UiController = class {
     const maxM = sim.maxMarbles;
     const availM = sim.availableMarbles;
     const cooling = sim.launchCooldown > 0 && availM > 0;
-    let ammoHtml = "";
-    for (let i = 0; i < maxM; i++) {
-      let cls = "empty";
-      if (i < availM) {
-        cls = i === availM - 1 && cooling ? "cooling" : "ready";
+    // The slot remains in the layout, and an unchanged cue is not re-announced.
+    const dotSignature = `${maxM}:${availM}:${cooling}`;
+    if (this.ammoDotSignature !== dotSignature) {
+      this.ammoDotSignature = dotSignature;
+      let ammoHtml = "";
+      for (let i = 0; i < maxM; i++) {
+        const cls = i >= availM ? "empty" : (i === availM - 1 && cooling ? "cooling" : "ready");
+        ammoHtml += `<span class="mdot ${cls}"></span>`;
       }
-      ammoHtml += `<span class="mdot ${cls}"></span>`;
+      this.ammoDotsEl.innerHTML = ammoHtml;
+      this.ammoCountEl.textContent = `${availM}/${maxM}`;
+      this.ammoPillEl.classList.toggle("cue-full", availM === 0);
+      this.ammoPillEl.classList.toggle("cue-cooldown", cooling);
     }
-    this.ammoDotsEl.innerHTML = ammoHtml;
-    this.ammoCountEl.textContent = `${availM}/${maxM}`;
-    const showFullCue = availM === 0 && (sim.launcherFeedbackKind === "full" && sim.launcherFeedbackTimer > 0);
-    const showCoolCue = cooling && (sim.launcherFeedbackKind === "cooldown" && sim.launcherFeedbackTimer > 0);
-    this.ammoPillEl.classList.toggle("cue-full", availM === 0 || showFullCue);
-    this.ammoPillEl.classList.toggle("cue-cooldown", cooling || showCoolCue);
-    if (sim.autoRecallTimer > 0) {
-      const msg = zh ? "自動回收" : "Auto-recalled";
-      if (this.ammoStatusEl.textContent !== msg) this.ammoStatusEl.textContent = msg;
-      this.ammoStatusEl.classList.remove("hidden", "full");
-    } else if (showFullCue || availM === 0) {
-      this.ammoStatusEl.textContent = t.fullCue;
-      this.ammoStatusEl.classList.remove("hidden");
-      this.ammoStatusEl.classList.add("full");
-    } else if (cooling || showCoolCue) {
-      this.ammoStatusEl.textContent = t.cooldownCue;
-      this.ammoStatusEl.classList.remove("hidden", "full");
-    } else {
-      this.ammoStatusEl.classList.add("hidden");
-    }
-    this.fireBtn.textContent = `\u25CF ${t.fireBtn}`;
-    this.fireBtn.disabled = !sim.canLaunch();
+    const cue = sim.autoRecallTimer > 0 ? "recall" : availM === 0 ? "full" : cooling ? "cooldown" : "ready";
+    if (this.ammoStatusEl.dataset.cue !== cue) this.ammoStatusEl.dataset.cue = cue;
+    const cueLabel = t[cue + "Cue"];
+    if (this.ammoStatusEl.textContent !== cueLabel) this.ammoStatusEl.textContent = cueLabel;
+    const fireLabel = `● ${t.fireBtn}`;
+    if (this.fireBtn.textContent !== fireLabel) this.fireBtn.textContent = fireLabel;
+    const cannotFire = !sim.canLaunch();
+    if (this.fireBtn.disabled !== cannotFire) this.fireBtn.disabled = cannotFire;
     this.elementPalette.setAttribute("aria-label",zh?"彈珠元素":"Marble element");
     const paletteSig=[lang,sim.loadedElement,...Object.values(sim.elementStock)].join("|");
     if(this.paletteSig!==paletteSig){
