@@ -1,3 +1,4 @@
+import { readCafeSetting, writeCafeSetting } from './playgama';
 export type SfxName =
   | 'bell'
   | 'order'
@@ -34,7 +35,14 @@ export class AudioManager {
   private bgmEl: HTMLAudioElement | null = null;
   private rainEl: HTMLAudioElement | null = null;
   private unlocked = false;
-  private muted = false;
+  private muted = readCafeSetting('hk_cafe_audio_v1') === 'muted';
+  private platformMuted = false;
+
+  public setPlatformSilent(silent: boolean) {
+    this.platformMuted = silent;
+    this.syncVolumes();
+    if (this.ctx && this.unlocked) void (silent ? this.ctx.suspend() : this.ctx.resume()).catch(()=>{});
+  }
   private paused = false;
   private rush = false;
 
@@ -48,7 +56,7 @@ export class AudioManager {
         if (AudioCtx && !this.ctx) {
           this.ctx = new AudioCtx();
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
+        if (!this.platformMuted && this.ctx && this.ctx.state === 'suspended') {
           void this.ctx.resume().catch(() => {});
         }
       } catch {
@@ -65,7 +73,7 @@ export class AudioManager {
           this.rainEl.loop = true;
         }
         this.syncVolumes();
-        if (!this.muted) {
+        if (!this.muted && !this.platformMuted) {
           void this.bgmEl.play().catch(() => {});
           void this.rainEl.play().catch(() => {});
         }
@@ -77,7 +85,7 @@ export class AudioManager {
         this.loadingBuffers = true;
         void this.preloadSfxBuffers();
       }
-    } else if (this.ctx && this.ctx.state === 'suspended') {
+    } else if (!this.platformMuted && this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
   }
@@ -107,6 +115,7 @@ export class AudioManager {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    writeCafeSetting('hk_cafe_audio_v1',muted ? 'muted' : 'unmuted');
     this.syncVolumes();
   }
 
@@ -122,24 +131,24 @@ export class AudioManager {
 
   private syncVolumes(): void {
     if (this.bgmEl) {
-      this.bgmEl.muted = this.muted;
+      this.bgmEl.muted = this.muted || this.platformMuted;
       this.bgmEl.playbackRate = this.rush ? 1.18 : 1;
       this.bgmEl.volume = this.paused ? 0.14 : 0.34;
-      if (!this.muted && this.unlocked && this.bgmEl.paused) {
+      if (!this.muted && !this.platformMuted && this.unlocked && this.bgmEl.paused) {
         void this.bgmEl.play().catch(() => {});
       }
     }
     if (this.rainEl) {
-      this.rainEl.muted = this.muted;
+      this.rainEl.muted = this.muted || this.platformMuted;
       this.rainEl.volume = this.paused ? 0.12 : 0.24;
-      if (!this.muted && this.unlocked && this.rainEl.paused) {
+      if (!this.muted && !this.platformMuted && this.unlocked && this.rainEl.paused) {
         void this.rainEl.play().catch(() => {});
       }
     }
   }
 
   public playSfx(name: SfxName): void {
-    if (this.muted || !this.unlocked || !this.ctx) return;
+    if (this.muted || this.platformMuted || !this.unlocked || !this.ctx) return;
     try {
       const buf = this.buffers.get(name);
       if (!buf) return;

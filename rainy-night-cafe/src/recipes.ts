@@ -6,6 +6,7 @@ import {
   getStationOptionVerb,
   t,
 } from './i18n';
+import { dishKey, EXTRA_IDS, EXTRA_MENU, extraActions } from './extraMenu';
 import { HeldItem, IntermediateId, KitchenStationId, RecipeId, StationOptionId } from './types';
 
 export interface RecipeStepHint {
@@ -32,6 +33,13 @@ export interface StationActionOption {
 }
 
 export const RECIPES: Record<RecipeId, RecipeDef> = {
+  ...Object.fromEntries(EXTRA_IDS.map((id, i) => {
+    const def = EXTRA_MENU[id];
+    return [id, {id, index: 11 + i, price:def.price, category:def.category,
+      variant: 'variant' in def ? def.variant : undefined,
+      steps:def.steps.map((step) => ({station:step[1]}))}];
+  })) as Record<typeof EXTRA_IDS[number], RecipeDef>,
+
   pineapple_bun: {
     id: 'pineapple_bun',
     index: 1,
@@ -119,6 +127,7 @@ export const RECIPE_LIST: RecipeDef[] = [
   RECIPES.french_toast,
   RECIPES.club_sandwich,
   RECIPES.curry_fishballs,
+  ...EXTRA_IDS.map(id=>RECIPES[id]),
 ];
 
 function makeOption(
@@ -144,7 +153,7 @@ function makeOption(
  * Most stations return 0 or 1 option; shared branching stations (like cup counter with brewed_tea)
  * return 2+ options so the UI can show compact contextual sticker choices.
  */
-export function getStationOptions(stationId: KitchenStationId, held: HeldItem | null): StationActionOption[] {
+function getBaseStationOptions(stationId: KitchenStationId, held: HeldItem | null): StationActionOption[] {
   if (stationId === 'bakery') {
     if (!held) {
       return [
@@ -411,6 +420,21 @@ export function getStationOptions(stationId: KitchenStationId, held: HeldItem | 
   return [];
 }
 
+export function getStationOptions(station: KitchenStationId, item: HeldItem | null): StationActionOption[] {
+  const options = getBaseStationOptions(station, item);
+  const key = dishKey(item);
+  for (const action of extraActions) {
+    if (action.station !== station || action.input !== key) continue;
+    const existing = options.find(opt => opt.id === action.id);
+    if (existing) {
+      existing.targetRecipes.push(action.recipe);
+    } else {
+      options.push(makeOption(action.id as StationOptionId, action.duration, action.output, [action.recipe], dishKey(action.output)));
+    }
+  }
+  return options;
+}
+
 /**
  * Returns a concise next-step hint (station + short verb + iconKey) for a target recipe
  * given what the player is currently holding.
@@ -424,6 +448,12 @@ export function getNextStepForRecipe(
   }
   if (held?.kind === 'bag' && held.recipe === recipeId) {
     return { stationLabel: t('next.pickupCounter'), verb: t('next.handoff'), iconKey: 'bag' };
+  }
+
+  const added = extraActions.filter(action=>action.recipe===recipeId);
+  if (added.length) {
+    const step = added.find(action=>action.input === dishKey(held)) ?? added[0];
+    return {stationLabel:getStationLabel(step.station), verb:getRecipeStepVerb(recipeId, step.index), iconKey:recipeId};
   }
 
   // If holding a matching intermediate, point directly to next step

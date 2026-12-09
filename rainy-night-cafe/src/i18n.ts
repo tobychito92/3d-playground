@@ -1,3 +1,5 @@
+import { extraActions, extraDish, local } from './extraMenu';
+import type { BaseRecipeId, BaseIntermediateId, BaseStationOptionId } from './types';
 import { loadSetting, saveSetting } from './platform';
 import {
   CounterSpotId,
@@ -386,7 +388,7 @@ interface RecipeStrings {
   stepVerbs: string[];
 }
 
-const RECIPE_STRINGS: Record<Language, Record<RecipeId, RecipeStrings>> = {
+const RECIPE_STRINGS: Record<Language, Record<BaseRecipeId, RecipeStrings>> = {
   'zh-HK': {
     pineapple_bun: {
       name: '菠蘿包',
@@ -519,7 +521,7 @@ interface IntermediateStrings {
   nextHint: string;
 }
 
-const INTERMEDIATE_STRINGS: Record<Language, Record<IntermediateId, IntermediateStrings>> = {
+const INTERMEDIATE_STRINGS: Record<Language, Record<BaseIntermediateId, IntermediateStrings>> = {
   'zh-HK': {
     brewed_tea: { name: '茶底', short: '茶底', nextHint: '杯架(奶) / 備餐板(檸) / 咖啡機(鴛鴦)' },
     cold_milk_tea_base: { name: '凍奶茶底', short: '凍奶底', nextHint: '去冰櫃加冰' },
@@ -590,7 +592,7 @@ const COUNTER_STRINGS: Record<Language, Record<CounterSpotId, string>> = {
   },
 };
 
-const STATION_OPTION_STRINGS: Record<Language, Record<StationOptionId, { label: string; verb: string }>> = {
+const STATION_OPTION_STRINGS: Record<Language, Record<BaseStationOptionId, { label: string; verb: string }>> = {
   'zh-HK': {
     take_bun: { label: '菠蘿包', verb: '攞菠蘿包' },
     brew_tea: { label: '茶底', verb: '煲茶' },
@@ -772,31 +774,39 @@ function resolveParamValue(
 }
 
 export function getRecipeName(id: RecipeId, lang: Language = currentLanguage): string {
-  return RECIPE_STRINGS[lang][id].name;
+  const extra = extraDish(id);
+  return extra ? local(extra.names, lang) : RECIPE_STRINGS[lang][id as BaseRecipeId].name;
 }
 
 export function getRecipeShort(id: RecipeId, lang: Language = currentLanguage): string {
-  return RECIPE_STRINGS[lang][id].short;
+  const extra = extraDish(id);
+  return extra ? local(extra.names, lang) : RECIPE_STRINGS[lang][id as BaseRecipeId].short;
 }
 
 export function getRecipeStepSummary(id: RecipeId, lang: Language = currentLanguage): string {
-  return RECIPE_STRINGS[lang][id].stepSummary;
+  const extra = extraDish(id);
+  return extra ? extra.steps.map(step=>local(step[3], lang)).join(' → ') : RECIPE_STRINGS[lang][id as BaseRecipeId].stepSummary;
 }
 
 export function getRecipeStepVerb(id: RecipeId, stepIdx: number, lang: Language = currentLanguage): string {
-  return RECIPE_STRINGS[lang][id].stepVerbs[stepIdx] ?? '';
+  const extra = extraDish(id);
+  if (extra) return extra.steps[stepIdx] ? local(extra.steps[stepIdx][3], lang) : '';
+  return RECIPE_STRINGS[lang][id as BaseRecipeId].stepVerbs[stepIdx] ?? '';
 }
 
 export function getIntermediateName(id: IntermediateId, lang: Language = currentLanguage): string {
-  return INTERMEDIATE_STRINGS[lang][id].name;
+  const added = extraActions.find(step=>step.next===id && step.item);
+  return added?.item ? local(added.item,lang) : INTERMEDIATE_STRINGS[lang][id as BaseIntermediateId].name;
 }
 
 export function getIntermediateShort(id: IntermediateId, lang: Language = currentLanguage): string {
-  return INTERMEDIATE_STRINGS[lang][id].short;
+  const added = extraActions.find(step=>step.next===id && step.item);
+  return added?.item ? local(added.item,lang) : INTERMEDIATE_STRINGS[lang][id as BaseIntermediateId].short;
 }
 
 export function getIntermediateNextHint(id: IntermediateId, lang: Language = currentLanguage): string {
-  return INTERMEDIATE_STRINGS[lang][id].nextHint;
+  const added = extraActions.find(step=>step.next===id && step.item);
+  return added?.item ? local(extraDish(added.recipe)!.steps[added.index+1][3],lang) : INTERMEDIATE_STRINGS[lang][id as BaseIntermediateId].nextHint;
 }
 
 export function getStationLabel(id: KitchenStationId, lang: Language = currentLanguage): string {
@@ -816,11 +826,13 @@ export function getGroupTableLabel(lang: Language = currentLanguage): string {
 }
 
 export function getStationOptionLabel(id: StationOptionId, lang: Language = currentLanguage): string {
-  return STATION_OPTION_STRINGS[lang][id].label;
+  const base = STATION_OPTION_STRINGS[lang][id as BaseStationOptionId];
+  return base?.label ?? local(extraActions.find(step=>step.id===id)!.words,lang);
 }
 
 export function getStationOptionVerb(id: StationOptionId, lang: Language = currentLanguage): string {
-  return STATION_OPTION_STRINGS[lang][id].verb;
+  const base = STATION_OPTION_STRINGS[lang][id as BaseStationOptionId];
+  return base?.verb ?? local(extraActions.find(step=>step.id===id)!.words,lang);
 }
 
 export function getHeldItemLabel(held: HeldItem | null, lang: Language = currentLanguage): string {

@@ -1,3 +1,4 @@
+import { foodParts } from './foodArt';
 import * as THREE from 'three';
 import {
   CAMERA_CONFIG,
@@ -1088,6 +1089,18 @@ export class SoftwareCafeScene implements CafeRenderer {
     }
     const plate: RGB = [245, 242, 235];
     this.emitCylinder(0, 0.015, 0, 0.20, 0.20, 0.024, 8, plate, m, { depthBias });
+    const extra = foodParts(itemKey);
+    if (extra) {
+      for (const [shape,color,x,y,z,w,h,d] of extra) {
+        const rgb = hexToRgb(color);
+        const opts = {depthBias: depthBias - .008 - y*.02};
+        if (shape==='box') this.emitBox(x,y,z,w,h,d,rgb,m,opts);
+        else if (shape==='dot') this.emitEllipsoid(x,y,z,w/2,h/2,d/2,rgb,m,8,5,opts);
+        else this.emitCylinder(x,y,z,w*.44,w/2,h,11,rgb,m,opts);
+      }
+      return;
+    }
+
 
     if (itemKey === 'pineapple_bun' || itemKey === 'pineapple_butter') {
       this.emitEllipsoid(0, 0.06, 0, 0.14, 0.06, 0.135, [235, 189, 107], m, 6, 4, { depthBias: depthBias - 0.01 });

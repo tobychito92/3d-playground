@@ -21,6 +21,11 @@
       font-display: swap;
     }
 
+    @font-face {
+      font-family:'Cafe HK Local';
+      src:url('assets/fonts/CafeHKLocal.woff') format('woff');
+      font-display:swap;
+    }
     :root {
       --ink: #1e1b18;
       --paper: #fff7e6;
@@ -34,8 +39,8 @@
       --sky: #8ad8ff;
       --pink: #ff9ed2;
       --bg-night: #0b161c;
-      --cartoon-font: 'VarelaRound', 'PingFang HK', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
-      --display-font: 'LilitaOne', 'PingFang HK', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+      --cartoon-font: 'VarelaRound', 'Cafe HK Local', 'PingFang HK', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+      --display-font: 'LilitaOne', 'Cafe HK Local', 'PingFang HK', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
     }
 
     * {
@@ -920,6 +925,39 @@
     .tray-pill.holding #hud-held .ico-sm{width:26px;height:26px}.stove-ring{width:24px;height:24px;color:#ffc745}.stove-ring circle{fill:none;stroke:#746042;stroke-width:4}.stove-ring circle+circle{stroke:currentColor;transform:rotate(-90deg);transform-origin:center}
     .cafe-rush #world-layer{animation:cafe-neon 2s ease-in-out infinite alternate}@keyframes cafe-neon{from{box-shadow:inset 0 0 0 transparent}to{box-shadow:inset 0 0 70px #dc668c77}}
     @media(prefers-reduced-motion:reduce){.cafe-rush #world-layer{animation:none;box-shadow:inset 0 0 25px #dc668c55}}
+
+    .shift-card{max-width:min(94vw,674px);padding:12px 18px 18px}
+    .shift-card .title-badge{font-size:clamp(23px,5vw,37px);padding:4px 21px;margin-bottom:0}
+    .shift-head{display:flex;align-items:center;justify-content:space-between;margin:.8rem 0 .46rem}
+    .shift-head h2{font-size:1rem;margin:0}.shift-head span{font-size:.76rem;color:#56493d;font-weight:800}
+    .shift-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:13px}
+    .shift-ticket{font:inherit;cursor:pointer;min-height:55px;padding:5px 8px;border:2px solid var(--ink);border-radius:13px;box-shadow:0 2px var(--ink);background:#fff2cd;color:var(--ink);display:grid;grid-template-columns:33px 1fr auto;align-items:center;gap:6px;text-align:left}
+    .shift-ticket:nth-child(4n+2),.shift-ticket:nth-child(4n+3){background:#d4f3df}
+    .shift-ticket:hover,.shift-ticket:focus-visible{outline:3px solid #a62c46;outline-offset:1px}
+    .shift-icon{border-radius:50%;background:#fff9ec;text-align:center;line-height:31px;font-size:19px}
+    .shift-ticket b,.shift-ticket small{display:block}.shift-ticket b{font-size:.88rem;line-height:1.1}
+    .shift-ticket small,.shift-ticket sup{font-size:.67rem;font-weight:700;color:#594b3f}
+    .shift-card .btn-cartoon{padding:7px 11px;font-size:.83rem;min-height:40px}
+    .station-choices{width:max-content;max-width:min(92vw,380px);justify-content:center;flex-wrap:wrap}
+    .station-choices[hidden]{display:none}
+    .choice-pill{min-height:32px}
+    #cafe-touch{position:absolute;inset:0;z-index:16;pointer-events:none}
+    #cafe-touch[hidden]{display:none}
+    #app[data-pg-blocked] button{pointer-events:none}
+    .sticker-card{overscroll-behavior:contain;touch-action:pan-y}
+    .cafe-dpad{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,39px);gap:3px}
+    #cafe-touch button{background:#fff4d6e8;color:#292027;border:2px solid #292027;border-radius:11px;font:900 18px var(--cartoon-font);box-shadow:0 2px #292027;pointer-events:auto;touch-action:none}
+    #cafe-touch button:active{background:#ffd24c;transform:translateY(1px)}
+    #cafe-touch [data-cafe-key="KeyW"]{grid-column:2} #cafe-touch [data-cafe-key="KeyA"]{grid-row:2;grid-column:1}
+    #cafe-touch [data-cafe-key="KeyS"]{grid-row:2;grid-column:2} #cafe-touch [data-cafe-key="KeyD"]{grid-row:2;grid-column:3}
+    #cafe-touch [data-cafe-interact]{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:55px;height:55px;border-radius:50%;background:#ffdc7c}
+    @media(max-height:430px) and (min-width:580px){
+      .shift-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.shift-ticket{min-height:47px;gap:4px;grid-template-columns:25px 1fr;padding:4px 6px}
+      .shift-ticket sup{display:none}.shift-icon{line-height:24px;font-size:16px}
+      .shift-card{max-width:min(96vw,735px)}
+    }
+    @media(max-width:475px){.shift-card{padding:10px 10px 14px}.shift-ticket{grid-template-columns:23px 1fr;gap:4px;padding:4px 5px}.shift-ticket sup{display:none}.shift-icon{line-height:24px;font-size:15px}.shift-ticket b{font-size:.79rem}}
+    @media(any-pointer:coarse){.choice-pill{min-height:38px}}
   </style>
 
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script>
@@ -931,9 +969,18 @@
     <canvas id="game-canvas"></canvas>
     <div id="world-layer"></div>
     <div id="hud-layer"></div>
+    <div id="cafe-touch" hidden>
+      <div class="cafe-dpad">
+        <button type="button" data-cafe-key="KeyW" aria-label="上">↑</button>
+        <button type="button" data-cafe-key="KeyA" aria-label="左">←</button>
+        <button type="button" data-cafe-key="KeyS" aria-label="下">↓</button>
+        <button type="button" data-cafe-key="KeyD" aria-label="右">→</button>
+      </div>
+      <button type="button" data-cafe-interact aria-label="互動">✋</button>
+    </div>
     <div id="overlay-layer"></div>
   </div>
-  <script src="dist/bundle.js?v=20261208-night-market-kitchen"></script>
+  <script src="dist/bundle.js?v=20261210-open-shifts"></script>
   <script type="module" src="../shared/game-pause.mjs?v=1"></script>
 </body>
 </html>

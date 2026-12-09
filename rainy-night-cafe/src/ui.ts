@@ -1,3 +1,4 @@
+import { offerBreakAd } from './playgama';
 import * as THREE from 'three';
 import { AudioManager } from './audio';
 import {
@@ -12,7 +13,9 @@ import {
   toggleLanguage,
 } from './i18n';
 import { STATION_IDS } from './layout';
-import { getHeldLabel, getStationOptions, RECIPE_LIST } from './recipes';
+import { SHIFT_LABELS } from './shifts';
+import { foodIcon } from './foodArt';
+import { getHeldLabel, RECIPE_LIST } from './recipes';
 import { GameSimulation, ORDER_GOAL, UPGRADE_COST } from './simulation';
 import { DrinkOption, KitchenStationId } from './types';
 
@@ -86,7 +89,7 @@ const SVG: Record<string, string> = {
 };
 
 function iconFor(key: string): string {
-  return SVG[key] ?? SVG.dine;
+  return SVG[key] ?? foodIcon(key) ?? SVG.dine;
 }
 
 export class GameUI {
@@ -95,6 +98,9 @@ export class GameUI {
   private hudLayer: HTMLElement;
   private overlayLayer: HTMLElement;
   private worldLayer: HTMLElement;
+  private badgeLayer = document.createElement('div');
+  private choicePanel = document.createElement('div');
+  private choiceKey = '';
 
   private helpOpen = false;
   private menuOpen = false;
@@ -132,6 +138,9 @@ export class GameUI {
     this.hudLayer = document.getElementById('hud-layer')!;
     this.overlayLayer = document.getElementById('overlay-layer')!;
     this.worldLayer = document.getElementById('world-layer')!;
+    this.choicePanel.className = 'station-choices';
+    this.choicePanel.hidden = true;
+    this.worldLayer.replaceChildren(this.badgeLayer,this.choicePanel);
     this.buildHudDom();
     this.syncHudStaticLabels();
     this.bindWorldDelegation();
@@ -357,7 +366,8 @@ export class GameUI {
     document.getElementById('app')?.classList.toggle('cafe-rush', isPlaying && this.sim.rushAnnounced && !this.sim.clearing);
 
     if (this.sim.screen !== 'title') {
-      this.hudNightEl.textContent = this.sim.endless ? t('market.tier', { n: this.sim.marketTier }) : t('hud.night', { n: this.sim.night });
+      const selected = SHIFT_LABELS[this.sim.night - 1];
+      this.hudNightEl.textContent = this.sim.endless ? t('market.tier', { n: this.sim.marketTier }) : this.sim.singleShift ? selected.title[getLanguage()==='en'?1:0] : t('hud.night', { n: this.sim.night });
       if (this.sim.endless) {
         this.hudTimerEl.textContent = '♥'.repeat(this.sim.marketLives) + '♡'.repeat(3 - this.sim.marketLives);
         this.hudTimerPill.setAttribute('aria-label', t('market.lives', { n: this.sim.marketLives }));
@@ -374,7 +384,7 @@ export class GameUI {
       }
       this.hudCashEl.textContent = `$${this.sim.cash}`;
       if (!this.sim.endless) this.hudTimerPill.setAttribute('aria-label', t('hud.timerAria'));
-      this.hudOrdersEl.textContent = this.sim.endless ? String(this.sim.totalOrders) : `${this.sim.totalOrders}/${ORDER_GOAL}`;
+      this.hudOrdersEl.textContent = this.sim.endless ? String(this.sim.totalOrders) : `${this.sim.totalOrders}/${this.sim.singleShift ? selected.goal : ORDER_GOAL}`;
 
       const checkoutCount = this.sim.getWaitingCheckoutCount();
       if (checkoutCount > 0 && isPlaying) {
@@ -449,13 +459,14 @@ export class GameUI {
     if (isPlaying) {
       this.renderWorldBadges(camera, width, height);
     } else {
-      this.worldLayer.innerHTML = '';
+      this.badgeLayer.innerHTML = '';
+      this.choicePanel.hidden = true;
     }
   }
 
   private renderOverlayIfChanged(): void {
     const lang = getLanguage();
-    const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.upgrades.doubleTray}_${this.sim.upgrades.cashierHelp}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}`;
+    const key = `${lang}_${this.sim.screen}_${this.helpOpen}_${this.menuOpen}_${this.sim.night}_${this.sim.upgrades.fastPrep}_${this.sim.upgrades.extraTable}_${this.sim.upgrades.doubleTray}_${this.sim.upgrades.cashierHelp}_${this.sim.cash}_${this.sim.endless}_${this.sim.marketUnlocked}_${this.sim.marketBest}_${this.sim.singleShift}`;
     if (key === this.lastOverlayKey) return;
     this.lastOverlayKey = key;
 
@@ -467,7 +478,7 @@ export class GameUI {
 
     this.overlayLayer.className = 'active';
 
-    // Compact visual 10-recipe Menu modal
+    // Compact visual recipe book
     if (this.menuOpen) {
       const rows = RECIPE_LIST.map(
         (r) => `
@@ -553,22 +564,37 @@ export class GameUI {
 
     // Minimal Cartoon Title Screen
     if (this.sim.screen === 'title') {
+      const langIndex = lang === 'en' ? 1 : 0;
+      const shifts = SHIFT_LABELS.map((shift, index) => `
+        <button class="shift-ticket" data-shift="${index+1}" type="button">
+          <span class="shift-icon" aria-hidden="true">${shift.icon}</span>
+          <span><b>${shift.title[langIndex]}</b><small>${shift.note[langIndex]}</small></span>
+          <sup>${String(index+1).padStart(2,'0')}</sup>
+        </button>`).join('');
       this.overlayLayer.innerHTML = `
-        <div class="sticker-card title-card">
+        <div class="sticker-card title-card shift-card">
           <div class="title-top-row">
             ${this.renderLangToggleBtn('btn-title-lang')}
           </div>
           <div class="title-badge">${t('game.title')}</div>
-          ${this.sim.marketUnlocked ? `<p class="market-best">${t('market.best', { n: this.sim.marketBest })}</p>` : ''}
+          <div class="shift-head"><h2>${langIndex?'Choose a shift':'揀一更'}</h2><span>${langIndex?'All open':'全部開放'}</span></div>
+          <div class="shift-grid">${shifts}</div>
           <div class="cta-row">
-            <button class="btn-cartoon" id="btn-start" type="button">${t('title.start')}</button>
-            ${this.sim.marketUnlocked ? `<button class="btn-cartoon mint" id="btn-market" type="button">${t('market.title')}</button>` : ''}
+            <button class="btn-cartoon mint" id="btn-market" type="button">${t('market.title')}${this.sim.marketBest ? ` · ${this.sim.marketBest}` : ''}</button>
+            <button class="btn-cartoon secondary" id="btn-start" type="button">${langIndex?'3-Night Tour':'三晚連玩'}</button>
             <button class="btn-cartoon secondary" id="btn-title-menu" type="button">${t('title.menu')}</button>
             <button class="btn-help-circle" id="btn-title-help" type="button" aria-label="${t('title.helpAria')}" title="${t('title.helpAria')}">?</button>
           </div>
         </div>
       `;
       this.bindLangToggle('btn-title-lang');
+      this.overlayLayer.querySelectorAll<HTMLButtonElement>('[data-shift]').forEach(button => {
+        button.addEventListener('click', () => {
+          this.helpOpen = false;
+          this.menuOpen = false;
+          this.sim.startShift(Number(button.dataset.shift));
+        });
+      });
       document.getElementById('btn-start')?.addEventListener('click', () => {
         this.helpOpen = false;
         this.menuOpen = false;
@@ -600,6 +626,7 @@ export class GameUI {
           <div class="cta-row">
             <button class="btn-cartoon" id="btn-resume" type="button">${t('pause.resume')}</button>
             <button class="btn-cartoon secondary" id="btn-restart" type="button">${t(this.sim.endless ? 'market.stop' : 'pause.restart')}</button>
+            ${this.sim.singleShift ? `<button class="btn-cartoon secondary" id="btn-pause-shifts" type="button">${t('market.home')}</button>` : ''}
           </div>
         </div>
       `;
@@ -610,8 +637,32 @@ export class GameUI {
       });
       document.getElementById('btn-restart')?.addEventListener('click', () => {
         if (this.sim.endless) this.sim.stopNightMarket();
+        else if (this.sim.singleShift) this.sim.startShift(this.sim.night);
         else this.sim.startNewGame();
       });
+      document.getElementById('btn-pause-shifts')?.addEventListener('click', () => this.sim.resetAll());
+      return;
+    }
+
+    if (this.sim.screen === 'night_summary' && this.sim.singleShift) {
+      const shift = SHIFT_LABELS[this.sim.night-1];
+      const {served, lost, revenue} = this.sim.nightStats;
+      this.overlayLayer.innerHTML = `
+        <div class="sticker-card">
+          <div class="modal-head-row"><h2 class="modal-title">${shift.title[lang==='en'?1:0]}</h2>${this.renderLangToggleBtn('btn-shift-lang')}</div>
+          <div class="stats-grid">
+            <div class="stat-sticker"><div class="k">${SVG.receipt} ${t('summary.orders')}</div><div class="v">${served}/${shift.goal}</div></div>
+            <div class="stat-sticker"><div class="k">${SVG.person} ${t('summary.lost')}</div><div class="v">${lost}</div></div>
+            <div class="stat-sticker"><div class="k">${SVG.coin} ${t('summary.tonight')}</div><div class="v">$${revenue}</div></div>
+          </div>
+          <div class="cta-row">
+            <button id="btn-shift-replay" class="btn-cartoon" type="button">${t('gameover.replay')}</button>
+            <button id="btn-shift-home" class="btn-cartoon secondary" type="button">${t('market.home')}</button>
+          </div>
+        </div>`;
+      this.bindLangToggle('btn-shift-lang');
+      document.getElementById('btn-shift-replay')?.addEventListener('click', () => {offerBreakAd('night_completed'); this.sim.startShift(this.sim.night);});
+      document.getElementById('btn-shift-home')?.addEventListener('click', () => {offerBreakAd('night_completed'); this.sim.resetAll();});
       return;
     }
 
@@ -692,6 +743,7 @@ export class GameUI {
         document.getElementById('btn-cafe-' + kind)?.addEventListener('click', () => this.sim.buyUpgrade(kind));
       });
       document.getElementById('btn-next-night')?.addEventListener('click', () => {
+        offerBreakAd('night_completed');
         this.sim.startNextNight();
       });
       return;
@@ -713,8 +765,8 @@ export class GameUI {
         </div>
       `;
       this.bindLangToggle('btn-market-lang');
-      document.getElementById('btn-market-again')?.addEventListener('click', () => this.sim.startNightMarket());
-      document.getElementById('btn-market-home')?.addEventListener('click', () => this.sim.resetAll());
+      document.getElementById('btn-market-again')?.addEventListener('click', () => {offerBreakAd('game_over'); this.sim.startNightMarket();});
+      document.getElementById('btn-market-home')?.addEventListener('click', () => {offerBreakAd('game_over'); this.sim.resetAll();});
       return;
     }
 
@@ -755,7 +807,7 @@ export class GameUI {
       this.bindLangToggle('btn-gameover-lang');
       document.getElementById('btn-unlock-market')?.addEventListener('click', () => this.sim.startNightMarket());
       document.getElementById('btn-replay')?.addEventListener('click', () => {
-        this.sim.startNewGame();
+        offerBreakAd('game_over'); this.sim.startNewGame();
       });
     }
   }
@@ -966,21 +1018,29 @@ export class GameUI {
     if (nearest?.kind === 'station' && nearest.stationId) {
       const st = this.sim.stations[nearest.stationId];
       if (st.status === 'idle') {
-        const opts = getStationOptions(nearest.stationId, this.sim.player.heldItem);
+        const opts = this.sim.stationOptions(nearest.stationId);
         if (opts.length > 1) {
           showingChoices = true;
           const prefIdx = this.sim.getPreferredOptionIndex(nearest.stationId, opts);
           const cpt = this.projectToScreen(st.pos.x, 2.58, st.pos.z, camera, width, height);
-          const buttons = opts
-            .map(
-              (o, idx) =>
-                `<button class="choice-pill ${idx === prefIdx ? 'selected' : ''}" data-station-id="${nearest.stationId}" data-station-choice="${idx}" type="button"><span class="keycap">${idx + 1}</span>${iconFor(o.iconKey)}<span>${o.label}</span></button>`
-            )
-            .join('');
-          parts.push(`<div class="station-choices" style="left:${cpt.x}px;top:${cpt.y}px;">${buttons}</div>`);
+          const halfPanel = Math.min(width * .46, 190);
+          cpt.x = Math.max(halfPanel + 2, Math.min(width - halfPanel - 2, cpt.x));
+          cpt.y = Math.max(opts.length > 4 ? 166 : 136, cpt.y);
+          const key = [nearest.stationId, getLanguage(), ...opts.map(opt=>opt.id)].join('|');
+          if (key !== this.choiceKey) {
+            this.choiceKey = key;
+            this.choicePanel.innerHTML = opts.map((o,idx)=>
+              `<button class="choice-pill" data-station-id="${nearest.stationId}" data-station-choice="${idx}" type="button"><span class="keycap">${idx+1}</span>${iconFor(o.iconKey)}<span>${o.label}</span></button>`
+            ).join('');
+          }
+          Array.from(this.choicePanel.children).forEach((btn,idx)=>btn.classList.toggle('selected',idx===prefIdx));
+          this.choicePanel.style.left = `${cpt.x}px`;
+          this.choicePanel.style.top = `${cpt.y}px`;
         }
       }
     }
+
+    this.choicePanel.hidden = !showingChoices;
 
     // 8. Nearest interactable action chip
     if (nearest && !showingChoices) {
@@ -1006,6 +1066,6 @@ export class GameUI {
       );
     }
 
-    this.worldLayer.innerHTML = parts.join('');
+    this.badgeLayer.innerHTML = parts.join('');
   }
 }

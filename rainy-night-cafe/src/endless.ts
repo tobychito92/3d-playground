@@ -1,7 +1,9 @@
 import type { NightArrivalEntry, RecipeId } from './types';
 
-const FOODS: RecipeId[] = ['pineapple_bun','pineapple_butter','luncheon_noodles','french_toast','club_sandwich','curry_fishballs'];
-const DRINKS: RecipeId[] = ['hot_milk_tea','iced_milk_tea','iced_lemon_tea','yuenyeung'];
+import { EXTRA_MENU, EXTRA_IDS } from './extraMenu';
+
+const FOODS: RecipeId[] = ['pineapple_bun','pineapple_butter','luncheon_noodles','french_toast','club_sandwich','curry_fishballs', ...EXTRA_IDS.filter(id=>EXTRA_MENU[id].category!=='drink')];
+const DRINKS: RecipeId[] = ['hot_milk_tea','iced_milk_tea','iced_lemon_tea','yuenyeung', ...EXTRA_IDS.filter(id=>EXTRA_MENU[id].category==='drink')];
 
 export const MARKET_MISSES = 3;
 export const MARKET_STORAGE = 'hk_cafe_market_v1';

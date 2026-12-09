@@ -1,3 +1,4 @@
+import { initPlaygama, isGameBlocked, onPlatformState, platformSilent, playgamaLanguage, readCafeSetting, signalGameReady } from './playgama';
 import * as THREE from 'three';
 import { AudioManager } from './audio';
 import { CafeScene } from './cafeScene';
@@ -57,6 +58,10 @@ function createCafeRenderer(initialCanvas: HTMLCanvasElement, sim: GameSimulatio
 }
 
 function bootstrap(): void {
+  const pgLanguage = playgamaLanguage();
+  const savedLanguage = readCafeSetting('hk_cafe_lang');
+  if (savedLanguage === 'zh-HK' || savedLanguage === 'en') setLanguage(savedLanguage,false);
+  else if (pgLanguage) setLanguage(/^zh/i.test(pgLanguage)?'zh-HK':'en',false);
   applyDocumentLanguage();
 
   const initialCanvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -65,9 +70,10 @@ function bootstrap(): void {
   let ui: GameUI | null = null;
   let syncWindowGameState = () => {};
   let syncUI = () => {};
+  let syncTouch = () => {};
 
   const sim = new GameSimulation(audio, (s) => {
-    updateTouchControls(s.screen === 'playing', t('touch.interact'));
+    syncTouch();
     syncWindowGameState();
     syncUI();
   });
@@ -91,7 +97,7 @@ function bootstrap(): void {
 
   onLanguageChange(() => {
     cafeRenderer.refreshLocalizedSigns();
-    updateTouchControls(sim.screen === 'playing', t('touch.interact'));
+    syncTouch();
     ui?.onLanguageChanged();
     syncWindowGameState();
     syncUI();
@@ -105,21 +111,18 @@ function bootstrap(): void {
   const onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
     const key = e.key.toLowerCase();
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
+    if (sim.screen === 'playing' && !((code==='Space' || code==='Tab') && (e.target as HTMLElement | null)?.closest?.('button, a, input')) && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
       e.preventDefault();
     }
     audio.unlock();
 
-    if (!e.repeat) {
+    if (!e.repeat && !isGameBlocked()) {
       if (code === 'KeyE' || key === 'e') {
         interactQueued = true;
         queuedOptionIndex = undefined;
-      } else if (code === 'Digit1' || key === '1') {
+      } else if (/^[1-9]$/.test(key)) {
         interactQueued = true;
-        queuedOptionIndex = 0;
-      } else if (code === 'Digit2' || key === '2') {
-        interactQueued = true;
-        queuedOptionIndex = 1;
+        queuedOptionIndex = Number(key) - 1;
       } else if (code === 'Tab') {
         sim.cycleSelectedOrder();
       } else if (code === 'KeyC' || key === 'c') {
@@ -136,6 +139,41 @@ function bootstrap(): void {
   const onKeyUp = (e: KeyboardEvent) => {
     keys.delete(e.code);
   };
+
+  const touch = document.getElementById('cafe-touch')!;
+  const touchKeys = new Map<number, string>();
+  const coarse = matchMedia('(any-pointer: coarse)');
+  const interactTap = touch.querySelector<HTMLButtonElement>('[data-cafe-interact]')!;
+  syncTouch = () => {
+    const native = coarse.matches;
+    const active = sim.screen === 'playing' && !isGameBlocked();
+    touch.hidden = !native || !active;
+    interactTap.setAttribute('aria-label', t('touch.interact'));
+    touch.querySelectorAll<HTMLButtonElement>('[data-cafe-key]').forEach((btn, i) =>
+      btn.setAttribute('aria-label', (getLanguage()==='en' ? ['Up','Left','Down','Right'] : ['上','左','下','右'])[i]));
+    if (!active) touchKeys.clear();
+    updateTouchControls(!native && active, t('touch.interact'));
+  };
+  touch.querySelectorAll<HTMLButtonElement>('[data-cafe-key]').forEach(btn => {
+    btn.addEventListener('pointerdown',e => {
+      e.preventDefault();
+      btn.setPointerCapture(e.pointerId);
+      touchKeys.set(e.pointerId, btn.dataset.cafeKey!);
+    });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      btn.addEventListener(event,e=>touchKeys.delete((e as PointerEvent).pointerId));
+    }
+  });
+  interactTap.addEventListener('click', ()=>{ audio.unlock(); interactQueued = true; });
+  coarse.addEventListener?.('change',syncTouch);
+  onPlatformState(()=>{
+    const blocked = isGameBlocked();
+    audio.setPlatformSilent(platformSilent());
+    document.getElementById('app')?.toggleAttribute('data-pg-blocked',blocked);
+    if(blocked){keys.clear();touchKeys.clear();interactQueued=false;queuedOptionIndex=undefined;}
+    syncTouch();
+  });
+  window.addEventListener('blur',()=>{keys.clear();touchKeys.clear();});
 
   const onResize = () => {
     cafeRenderer.resize();
@@ -156,10 +194,11 @@ function bootstrap(): void {
   const readMoveInput = (): { x: number; z: number } => {
     let sx = 0;
     let sy = 0;
-    if (keys.has('KeyW') || keys.has('ArrowUp')) sy += 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) sy -= 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) sx -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) sx += 1;
+    const heldTouch = new Set(touchKeys.values());
+    if (heldTouch.has('KeyW') || keys.has('KeyW') || keys.has('ArrowUp')) sy += 1;
+    if (heldTouch.has('KeyS') || keys.has('KeyS') || keys.has('ArrowDown')) sy -= 1;
+    if (heldTouch.has('KeyA') || keys.has('KeyA') || keys.has('ArrowLeft')) sx -= 1;
+    if (heldTouch.has('KeyD') || keys.has('KeyD') || keys.has('ArrowRight')) sx += 1;
 
     try {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -304,21 +343,23 @@ function bootstrap(): void {
   };
 
   syncWindowGameState();
-  updateTouchControls(false, t('touch.interact'));
+  syncTouch();
   cafeRenderer.resize();
   cafeRenderer.render(0);
   syncUI();
 
   void hydrateLanguage().catch(() => {});
 
+  const readyTimer=window.setTimeout(signalGameReady,4500);
   void cafeRenderer.loadAssets().catch((err) => {
     console.warn('Asset loading error:', err);
-  });
+  }).finally(()=>{window.clearTimeout(readyTimer); signalGameReady();});
 
   const timer = new THREE.Timer();
   const loop = (now: number) => {
     timer.update(now);
     const dt = Math.min(0.05, timer.getDelta());
+    if (isGameBlocked()) { requestAnimationFrame(loop); return; }
 
     if (interactQueued) {
       interactQueued = false;
@@ -338,8 +379,9 @@ function bootstrap(): void {
   requestAnimationFrame(loop);
 }
 
+const launch=()=>{void initPlaygama().then(bootstrap);};
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootstrap, { once: true });
+  document.addEventListener('DOMContentLoaded', launch, { once: true });
 } else {
-  bootstrap();
+  launch();
 }

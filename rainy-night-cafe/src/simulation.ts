@@ -1,3 +1,4 @@
+import { readCafeSetting, writeCafeSetting } from './playgama';
 import { AudioManager } from './audio';
 import {
   collectStaticObstacles,
@@ -37,6 +38,7 @@ import {
   GameScreen,
   DrinkOption,
   GroupTableState,
+  GroupOrderState,
   HeldItem,
   InteractableTarget,
   KitchenStationId,
@@ -54,6 +56,8 @@ import {
   Vec2,
   WalkableAreaMetrics,
 } from './types';
+
+import { EXTRA_SHIFTS } from './shifts';
 
 import { MARKET_MISSES, MARKET_STORAGE, marketStream, marketTier } from './endless';
 
@@ -125,6 +129,7 @@ export const NIGHT_CONFIGS: NightConfig[] = [
     groupPatience: 96,
     checkoutPatience: 52,
   },
+  ...EXTRA_SHIFTS,
 ];
 
 export const TAKEAWAY_PACK_BONUS = 4;
@@ -146,6 +151,7 @@ const CUSTOMER_WALK_SPEED = 4.8;
 
 export class GameSimulation {
   public screen: GameScreen = 'title';
+  public singleShift = false;
   public night = 1;
   public nightTimer = NIGHT_CONFIGS[0].duration;
   public nightElapsed = 0;
@@ -196,7 +202,7 @@ export class GameSimulation {
   private clerkWait = 0;
 
   public static drinkOptions(recipe: RecipeId): DrinkOption[] {
-    if (recipe === 'iced_milk_tea' || recipe === 'iced_lemon_tea') return ['noIce', 'lessSweet'];
+    if (recipe === 'iced_milk_tea' || recipe === 'iced_lemon_tea' || recipe === 'lemon_cola' || recipe === 'red_bean_ice') return ['noIce', 'lessSweet'];
     if (recipe === 'hot_milk_tea' || recipe === 'yuenyeung') return ['lessSweet', 'teaSilk'];
     return [];
   }
@@ -223,14 +229,14 @@ export class GameSimulation {
   private hasTraySpace(item: HeldItem): boolean {
     return !this.player.heldItem || (!!this.upgrades.doubleTray && !this.trayItem && item.kind === 'dish' && this.player.heldItem.kind !== 'prep');
   }
-  private stationOptions(sid: KitchenStationId): StationActionOption[] {
+  public stationOptions(sid: KitchenStationId): StationActionOption[] {
     const held = this.player.heldItem;
     return getStationOptions(sid, sid === 'bakery' && held && this.hasTraySpace({kind:'dish',recipe:'pineapple_bun'}) ? null : held);
   }
   public burnProgress(station: StationState): number | null {
     if (!(this.night >= 2 || this.endless) || station.status !== 'ready' ||
         !['griddle', 'stove'].includes(station.id) ||
-        !['luncheon_noodles','boiled_noodles','fried_toast'].includes(station.activeIconKey)) return null;
+        !['luncheon_noodles','boiled_noodles','fried_toast','corned_egg','flat_noodles','beef_hor_fun','steamed_rice','pork_rice_base'].includes(station.activeIconKey)) return null;
     return Math.min(1,(station.readyAge ?? 0)/15);
   }
   private takeDish(item: HeldItem): boolean {
@@ -375,6 +381,7 @@ export class GameSimulation {
 
   public resetAll(): void {
     this.endless = false;
+    this.singleShift = false;
     this.night = 1;
     this.cash = 0;
     this.totalRevenue = 0;
@@ -416,9 +423,24 @@ export class GameSimulation {
     this.onStateChange?.(this);
   }
 
+  public startShift(night: number): void {
+    if (!Number.isInteger(night) || !NIGHT_CONFIGS[night - 1]) return;
+    this.resetAll();
+    this.singleShift = true;
+    if (night >= 4) this.upgrades = { extraTable: true, fastPrep: night >= 7, doubleTray: night >= 6 };
+    // Skipping the beginning must not silently mark the separate campaign as played.
+    this.setupNight(night);
+    this.screen = 'playing';
+    this.audio.unlock();
+    this.audio.setPaused(false);
+    this.audio.playSfx('ui_click');
+    this.showMessageKey('toast.openNight', 'info', 2.2, { n: night });
+    this.onStateChange?.(this);
+  }
+
   public loadNightMarket(): void {
     try {
-      const saved = JSON.parse(window.localStorage.getItem(MARKET_STORAGE) ?? '{}');
+      const saved = JSON.parse(readCafeSetting(MARKET_STORAGE) ?? '{}');
       this.marketUnlocked = saved?.unlocked === true;
       this.marketBest = Number.isSafeInteger(saved?.best) && saved.best > 0 ? saved.best : 0;
     } catch { /* Private mode: progress remains available in this tab. */ }
@@ -426,12 +448,11 @@ export class GameSimulation {
 
   private saveNightMarket(): void {
     try {
-      window.localStorage.setItem(MARKET_STORAGE, JSON.stringify({ unlocked: this.marketUnlocked, best: this.marketBest }));
+      writeCafeSetting(MARKET_STORAGE, JSON.stringify({ unlocked: this.marketUnlocked, best: this.marketBest }));
     } catch { /* Storage may be unavailable; the current run stays playable. */ }
   }
 
   public startNightMarket(seed?: number): void {
-    if (!this.marketUnlocked) return;
     this.resetAll();
     this.endless = true;
     // Fresh run, with the rapid-prep station and third table already available.
@@ -473,6 +494,7 @@ export class GameSimulation {
   }
 
   public startNextNight(): void {
+    if (this.singleShift) { this.resetAll(); return; }
     if (this.night >= 3) {
       this.startNewGame();
       return;
@@ -496,6 +518,7 @@ export class GameSimulation {
     this.trayItem = null;
     this.timelyStreak = 0;
     this.clerkWait = 0;
+    this.audio.setPaused(false);
     this.audio.setRush?.(false);
     this.pendingQueue = [];
     this.nextArrivalIdx = 0;
@@ -1386,7 +1409,9 @@ export class GameSimulation {
 
     this.audio.setRush?.(false);
     this.audio.playSfx('night_end');
-    if (this.night >= 3) {
+    if (this.singleShift) {
+      this.screen = 'night_summary';
+    } else if (this.night >= 3) {
       this.marketUnlocked = true;
       this.saveNightMarket();
       this.screen = 'gameover';

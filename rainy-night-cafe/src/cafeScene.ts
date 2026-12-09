@@ -1,3 +1,4 @@
+import { foodParts } from './foodArt';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -184,6 +185,20 @@ export class CafeScene implements CafeRenderer {
     const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.025, 14), plateMat);
     plate.position.y = 0.015;
     g.add(plate);
+    const extra = foodParts(itemKey);
+    if (extra) {
+      for (const [shape,color,x,y,z,w,h,d] of extra) {
+        const geo = shape === 'box' ? new THREE.BoxGeometry(w,h,d) :
+          shape === 'dot' ? new THREE.SphereGeometry(.5,10,8) :
+            new THREE.CylinderGeometry(w/2,w*.44,h,14);
+        const mat = new THREE.MeshStandardMaterial({color, roughness: shape==='disk' ? .43 : .63});
+        const part = new THREE.Mesh(geo, mat);
+        if (shape==='dot') part.scale.set(w,h,d);
+        part.position.set(x,y,z);
+        g.add(part);
+      }
+      return g;
+    }
 
     if (itemKey === 'iced_milk_tea' || itemKey === 'cold_milk_tea_base' || itemKey === 'iced_lemon_tea' || itemKey === 'lemon_tea_base') {
       const isLemon = itemKey.includes('lemon');

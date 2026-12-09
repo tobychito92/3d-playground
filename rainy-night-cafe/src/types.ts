@@ -1,6 +1,9 @@
 import type * as THREE from 'three';
+import type { ExtraRecipeId, ExtraIntermediateId, ExtraOptionId } from './extraMenu';
 
-export type RecipeId =
+export type RecipeId = BaseRecipeId | ExtraRecipeId;
+
+export type BaseRecipeId =
   | 'pineapple_bun'
   | 'pineapple_butter'
   | 'hot_milk_tea'
@@ -12,7 +15,9 @@ export type RecipeId =
   | 'club_sandwich'
   | 'curry_fishballs';
 
-export type IntermediateId =
+export type IntermediateId = BaseIntermediateId | ExtraIntermediateId;
+
+export type BaseIntermediateId =
   | 'brewed_tea'
   | 'cold_milk_tea_base'
   | 'lemon_tea_base'
@@ -40,7 +45,9 @@ export type Language = 'zh-HK' | 'en';
 
 export type CounterSpotId = 'cashier' | 'packing' | 'pickup' | 'discard' | 'exit_register';
 
-export type StationOptionId =
+export type StationOptionId = BaseStationOptionId | ExtraOptionId;
+
+export type BaseStationOptionId =
   | 'take_bun'
   | 'brew_tea'
   | 'pull_coffee'

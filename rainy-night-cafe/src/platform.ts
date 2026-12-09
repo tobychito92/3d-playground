@@ -1,3 +1,4 @@
+import { readCafeSetting, writeCafeSetting } from './playgama';
 const memStorage = new Map<string, string>();
 
 export function updateTouchControls(isPlaying: boolean, interactLabel = '互動'): void {
@@ -27,7 +28,7 @@ export async function loadSetting(key: string): Promise<string | null> {
     // Fall through
   }
   try {
-    return window.localStorage.getItem(key);
+    return readCafeSetting(key) ?? memStorage.get(key) ?? null;
   } catch {
     return memStorage.get(key) ?? null;
   }
@@ -46,7 +47,8 @@ export async function saveSetting(key: string, value: string): Promise<void> {
     // Fall through
   }
   try {
-    window.localStorage.setItem(key, value);
+    writeCafeSetting(key, value);
+    memStorage.set(key, value);
   } catch {
     memStorage.set(key, value);
   }
