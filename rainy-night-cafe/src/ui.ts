@@ -498,7 +498,7 @@ export class GameUI {
       this.overlayLayer.innerHTML = `
         <div class="sticker-card menu-card">
           <div class="modal-head-row">
-            <h2 class="modal-title">${SVG.menu} ${t('menu.title')}</h2>
+            <h2 class="modal-title">${SVG.menu} ${t('menu.title', { count: RECIPE_LIST.length })}</h2>
             ${this.renderLangToggleBtn('btn-menu-lang')}
           </div>
           <div class="menu-grid">${rows}</div>

@@ -59,7 +59,7 @@ const MESSAGES = {
     'hud.emptyHands': '空手',
 
     // Menu modal
-    'menu.title': '茶記餐牌 (10款)',
+    'menu.title': '茶記餐牌 ({count}款)',
     'menu.close': '收起餐牌',
 
     // Help modal
@@ -239,7 +239,7 @@ const MESSAGES = {
     'hud.emptyHands': 'Empty',
 
     // Menu modal
-    'menu.title': 'Café Menu (10 Dishes)',
+    'menu.title': 'Café Menu ({count} Items)',
     'menu.close': 'Close Menu',
 
     // Help modal
