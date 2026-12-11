@@ -1,6 +1,10 @@
 # 3D Playground · 3D遊樂場
 
-Ten playable 3D browser games: 妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記、風雪燈城、月光小酌、彈珠守城、香港泊車誌. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
+Eleven playable 3D browser games: 汽水灣飛車、妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記、風雪燈城、月光小酌、彈珠守城、香港泊車誌. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
+
+## 汽水灣飛車 · Soda Bay Racers v4
+
+[Play Soda Bay Racers](https://tobychito92.github.io/3d-playground/soda-bay-racers/). Pick one of six drivers and race on ten 3D circuits. The standalone browser build uses the local Three.js runtime and keeps settings and best times in the player’s browser.
 
 ## 2026-12 expansion
 
