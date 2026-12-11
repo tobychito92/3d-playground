@@ -652,6 +652,26 @@
       touch-action: none;
     }
 
+    .drift-bottle { position: absolute; left: 50%; bottom: clamp(64px,14vh,108px); display: flex;
+       align-items: center; transform: translateX(-50%); color: #effbff; pointer-events: none; z-index: 5; }
+    .bottle-body { width: min(24vw, 124px); min-width: 76px; height: 14px; background: #12294be5;
+       position: relative; overflow: hidden; border-radius: 5px 12px 12px 5px; border: 2px solid #fffaf0; }
+    .bottle-body i { display: block; height: 100%; background: #5ce7fa; transform-origin: left center; }
+    .bottle-body b { position: absolute; top: 0; bottom: 0; width: 2px; left: var(--mini-stop);
+       background: #fffaf0; opacity: .85; }
+    .bottle-cap { color: #5ce7fa; line-height: 1; font-size: 18px; margin-right: -1px; }
+    .drift-bottle[data-tier="1"] .bottle-body i { background: #ffd449; }
+    .drift-bottle[data-tier="2"] .bottle-body i { background: #ff6aa7; }
+    .drift-bottle[data-tier="2"] .bottle-cap { color: #ff6aa7; transform: translate(-4px,-7px) rotate(25deg); }
+    .steer-mode-btn { font-size: 0.78rem; min-height: 44px; padding: 5px 10px; white-space: nowrap; }
+    .touch-controls { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+    .touch-swipe { width: clamp(96px, 25vw, 146px); height: 58px; pointer-events: auto;
+      display: flex; justify-content: space-around; align-items: center; font-size: 26px;
+      background: rgba(255,253,245,.92); touch-action: none; user-select: none;
+      -webkit-user-select: none; cursor: grab; }
+    .touch-swipe.is-pressed { cursor: grabbing; background: #b8fff1; }
+    .thumb-knob { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+      background: #38d9c0; color: #14284b; border: 2px solid #14284b; font-size: 11px; }
     .touch-btn svg {
       width: 58%;
       height: 58%;
@@ -727,7 +747,7 @@
         min-width: 170px;
       }
       .key-hints { display: none; }
-      .touch-controls { display: flex; bottom: 8px; }
+      .touch-controls { display: flex; bottom: max(8px, env(safe-area-inset-bottom)); }
       .touch-btn { width: 58px; height: 58px; }
       .brake-touch-btn, .item-touch-btn, .gas-touch-btn { width: 50px; height: 50px; }
       .item-slot { width: 54px; height: 54px; }
@@ -901,6 +921,6 @@
     <canvas id="fallback-canvas" style="display: none;"></canvas>
     <div id="ui-root"></div>
   </div>
-  <script type="module" src="dist/bundle.js"></script>
+  <script type="module" src="dist/bundle.v5.js"></script>
 </body>
 </html>
