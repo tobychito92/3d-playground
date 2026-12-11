@@ -1,0 +1,22 @@
+/* Fast taps without double-tap zoom. Keep intentional pinch zoom off the
+   two-thumb inputs available, and don't change the browser or gallery. */
+#game-stage,
+#game-stage #ui-root,
+#game-stage .overlay,
+#game-stage button,
+#game-stage a,
+#game-stage #webgl-canvas,
+#game-stage #fallback-canvas {
+  touch-action: manipulation;
+}
+
+/* Continuous steering/brake/drift use the game's own pointer capture. */
+#game-stage .touch-controls .touch-btn,
+#game-stage .touch-controls .touch-swipe {
+  touch-action: none;
+}
+
+#game-stage .touch-controls .touch-btn svg,
+#game-stage .touch-controls .touch-swipe > span {
+  pointer-events: none;
+}
