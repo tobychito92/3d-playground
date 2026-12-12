@@ -4,7 +4,7 @@ Eleven playable 3D browser games: 汽水灣飛車、妖怪搬屋公司、垃圾�
 
 ## 汽水灣飛車 · Soda Bay Racers v11
 
-[Play Soda Bay Racers](./soda-bay-racers/?v=11) with three drift levels, ten tracks, four championships, timed ghost races and a garage. [Run the optional two-player and leaderboard server](./soda-bay-racers/V11.md). Local records use a new save namespace. Prior versions remain in the preview directories.
+[Play Soda Bay Racers v11](https://tobychito92.github.io/3d-playground/soda-bay-racers/?v=11) with three drift levels, ten tracks, four championships, timed ghost races and a garage. [Run the optional two-player and leaderboard server](./soda-bay-racers/V11.md). Local records use a new save namespace. Prior versions remain in the preview directories.
 
 ## 2026-12 expansion
 

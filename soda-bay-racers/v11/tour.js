@@ -1,5 +1,6 @@
 import {settings,clamp} from './handling.js';
 const $=s=>document.querySelector(s);
+const pages=location.hostname.endsWith('.github.io');
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('bay11/'+key))??d}catch{return d}};
 function save(key,v){try{localStorage.setItem('bay11/'+key,JSON.stringify(v));return true}catch{return false}}
 Object.assign(settings,read('controls',{}));
@@ -123,7 +124,7 @@ function menu(id){
  if(id==='drivers')panel('選擇車手','<div class="grid">'+app.drivers.map(d=>button('driver/'+d.id,'<i style="background:'+d.primaryColor+'"></i>'+d.nameZh+'　'+d.traitIcon,d.traitZh+' · '+d.tradeoffZh,d.id===s.driverId)).join('')+'</div>');
  if(id==='modes'){
    const desc=['三圈 · 六車混戰','相同賽道 · 無道具','個人紀錄 · 鬼車','連續飄移儲分','每 12 秒淘汰末位','反向走線 · 新彎位','每日固定車手及賽道'];
-   panel('選擇賽制','<div class="grid">'+Object.keys(modes).slice(0,7).map((m,i)=>button('play/'+m,modes[m],desc[i])).join('')+button('lab','一彎挑戰','三段訓練 · 鬼車')+button('cups','大獎賽','四項盃賽')+button('online','好友對戰','排行榜 · 分享鬼車')+'</div>');
+   panel('選擇賽制','<div class="grid">'+Object.keys(modes).slice(0,7).map((m,i)=>button('play/'+m,modes[m],desc[i])).join('')+button('lab','一彎挑戰','三段訓練 · 鬼車')+button('cups','大獎賽','四項盃賽')+button('online',pages?'好友鬼車':'好友對戰',pages?'本機排名 · 匯入及匯出':'排行榜 · 分享鬼車')+'</div>');
  }
  if(id==='cups'){
    const resume=read('cup',null);
@@ -204,6 +205,10 @@ async function online(){
    }catch{$('#server').textContent='鬼車檔案格式不符'}
  };
  const box=$('#server');
+ if(pages){
+   box.textContent='網頁版可以下載同匯入好友鬼車。雙人即時競速同共享排行榜要用 GitHub 專案附帶嘅賽事伺服器。';
+   return;
+ }
  try{
    const board=await api('board',{course});
    box.innerHTML=`<h3>雙人即時競速</h3><p>各自跑三圈，不碰撞。按伺服器收線時間計，無法暫停。</p>
