@@ -10,6 +10,8 @@ with sync_playwright() as p:
   a.set_default_timeout(15000)
   a.goto(os.getenv('CAFE_TEST_URL','http://127.0.0.1:8787')+'/?software3d=1')
   a.click('#btn-coop')
+  if os.getenv('CAFE_ONLINE'):
+   a.evaluate("document.querySelector('#crew-url').value=''")
   return a
  a=page()
  a.click('[data-local="4"]')
@@ -23,6 +25,7 @@ with sync_playwright() as p:
  assert old[1]!=new[1] and old[0]==new[0]
  a.click('[data-out]')
  a.click('#btn-coop')
+ if os.getenv('CAFE_ONLINE'):a.evaluate("document.querySelector('#crew-url').value=''")
  a.click('[data-host]')
  a.wait_for_function("document.querySelector('#crew output').textContent.includes('/4')")
  code=a.inner_text('#crew output').split()[1]
@@ -62,5 +65,21 @@ with sync_playwright() as p:
  a.wait_for_function("document.querySelectorAll('.crew-tag')[1].textContent.includes('!')||document.querySelectorAll('.crew-tag')[1].textContent.includes('！')")
  c.click('[data-out]')
  a.wait_for_function("document.querySelectorAll('.crew-tag').length===1")
+ if os.getenv('CAFE_ONLINE'):
+  friends=[]
+  for n in (2,3,4,5):
+   g=page()
+   g.fill('#crew-code',code)
+   g.click('[data-join]')
+   if n<5:
+    a.wait_for_function(f"document.querySelectorAll('.crew-tag').length==={n}")
+    g.wait_for_selector('.crew-tag')
+    friends.append(g)
+   else:
+    g.wait_for_function("document.querySelector('#crew output').innerText.includes('已滿')")
+    g.close()
+  friends[0].click('[data-out]')
+  a.wait_for_function("document.querySelectorAll('.crew-tag').length===3")
+  print('PASS full room, replacement seats')
  print('PASS')
  b.close()

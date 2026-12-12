@@ -1,3 +1,4 @@
+import { OnlineRoom } from './online';
 import * as THREE from 'three';
 import type { GameSimulation } from './simulation';
 import type { CafeRenderer, Vec2 } from './types';
@@ -169,7 +170,7 @@ export function createCoop(sim:GameSimulation,renderer:CafeRenderer,syncTouch:()
   const motion=new Map<number,Motion>();
   const keys=new Set<string>();
   let mode:'off'|'local'|'host'|'guest'='off';
-  let me=1,code='',socket:WebSocket|undefined;
+  let me=1,code='',socket:WebSocket|OnlineRoom|undefined;
   let lastSend=0, lastMove='', lastElapsed=0;
   const idle={x:0,z:0};
   const $=<T extends HTMLElement=HTMLElement>(s:string)=>dialog.querySelector<T>(s)!;
@@ -240,9 +241,9 @@ export function createCoop(sim:GameSimulation,renderer:CafeRenderer,syncTouch:()
          P3　IJKL　U　O　Y　]　0　[<br>
          P4　TFGH　R　V　B　–　~　＼</p>
       <div class="line">${[2,3,4].map(n=>'<button class="primary" data-local="'+n+'">'+copy('同機 ','Local ')+n+'P</button>').join('')}</div>
-      <details open><summary>${copy('網上合作 · 需要茶記連線伺服器','Online · café relay required')}</summary>
-        <p>${copy('房主開房後分享房號。只加入相熟朋友嘅房間，每位玩家用 P1 鍵位。','Host shares a room code. Join trusted friends only. Each player uses P1 keys.')}</p>
-        <input aria-label="Relay URL" type="url" id="crew-url">
+      <details open><summary>${copy('網上合作 · 2–4 人','Online · 2–4 players')}</summary>
+        <p>${copy('房主開房後分享房號。只同信任嘅朋友分享，入房後用 P1 鍵位。','Host shares a room code. Join trusted friends only. Each player uses P1 keys.')}</p>
+        <details><summary>${copy('進階 · 自訂伺服器','Advanced · custom relay')}</summary><input aria-label="Relay URL" placeholder="Supabase Realtime" type="url" id="crew-url"></details>
         <div class="line"><button data-host>${copy('開房','Host')}</button>
         <input aria-label="Room" placeholder="${copy('10 位房號','Room code')}" maxlength="10" style="width:120px" id="crew-code">
         <button data-join>${copy('加入','Join')}</button></div>
@@ -250,7 +251,7 @@ export function createCoop(sim:GameSimulation,renderer:CafeRenderer,syncTouch:()
       <output aria-live="polite"></output>
       <div class="line"><button data-back>${copy('返回','Back')}</button>
       <button class="primary" data-start disabled>${copy('房主開檔','Start team shift')}</button></div>`;
-    $<HTMLInputElement>('#crew-url').value=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/coop';
+    if(location.port==='8787')$<HTMLInputElement>('#crew-url').value='ws://'+location.host+'/coop';
     dialog.querySelectorAll<HTMLButtonElement>('[data-local]').forEach(b=>b.onclick=()=>{
       stop();mode='local';
       for(let i=1;i<=Number(b.dataset.local);i++)seats.set(i,spawn(i));
@@ -319,22 +320,26 @@ export function createCoop(sim:GameSimulation,renderer:CafeRenderer,syncTouch:()
     const room=$<HTMLInputElement>('#crew-code').value.trim().toUpperCase();
     if(!host && !/^[0-9A-F]{10}$/.test(room))return status(copy('請輸入完整房號','Enter a 10-character code'));
     stop();
-    let ws:WebSocket;
+    let ws:WebSocket|OnlineRoom;
     try{
-      const url=new URL($<HTMLInputElement>('#crew-url').value);
+      const relay=$<HTMLInputElement>('#crew-url').value.trim();
+      if(!relay)ws=new OnlineRoom(host,room);
+      else {
+      const url=new URL(relay);
       if(!['ws:','wss:'].includes(url.protocol))throw Error();
       ws=new WebSocket(url);
+      }
     }catch{return status(copy('請檢查連線網址','Check the relay URL'));}
     socket=ws;
     $<HTMLButtonElement>('[data-start]').disabled=true;
     status(copy('連線中…','Connecting…'));
-    const timeout=setTimeout(()=>{if(socket===ws && !code)ws.close();},10000);
+    const timeout=setTimeout(()=>{if(socket===ws && !code)ws.close(host?4002:4001);},15000);
     ws.onopen=()=>{if(socket===ws)send({type:host?'host':'join',code:room});};
     ws.onclose=evt=>{
       clearTimeout(timeout);
       if(socket!==ws)return;
       const issue=evt.code===4001?copy('房號錯誤或已滿','Room unavailable'):
-        copy('連線中斷，請核對伺服器或重新開房。','Disconnected. Check relay or create another room.');
+        copy('連線中斷，請檢查網絡或重新開房。','Disconnected. Check relay or create another room.');
       if(mode==='host' && sim.screen!=='title'){stop();sim.resetAll();}
       open(issue);
     };
@@ -417,7 +422,7 @@ export function createCoop(sim:GameSimulation,renderer:CafeRenderer,syncTouch:()
       const now=performance.now();
       if(mode==='guest'){
         const current=move.x+','+move.z;
-        if(current!==lastMove || now-lastSend>200){
+        if((current!==lastMove && (current==='0,0'||now-lastSend>=45)) || (current!=='0,0'&&now-lastSend>200)){
           send({type:'input',data:move});
           lastMove=current;lastSend=now;
         }
