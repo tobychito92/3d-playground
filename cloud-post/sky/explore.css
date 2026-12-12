@@ -1,0 +1,19 @@
+.journal{color:#193c53;text-align:left;line-height:1.4;font-size:15px}
+.journal .j-head,.journal .j-card{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.journal button{min-height:44px;cursor:pointer;color:#193c53;background:#ffca58;border-radius:13px;padding:8px 12px;line-height:1.3;font-weight:800;border:0;box-shadow:none}
+.journal button:hover{filter:brightness(1.05)}
+.journal .j-event{display:block;background:#ed6852;color:white;margin:10px 0;width:100%}
+.journal button:disabled{cursor:default;background:#f7eccf}
+.journal .j-tabs,.journal .j-items{display:grid;gap:8px;margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr))}
+.journal .j-tabs{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}
+.journal .j-tabs button{background:#f0e6ce;line-height:1.4;font-size:14px;padding:8px}
+.journal .j-tabs [aria-pressed=true]{background:#107f80;color:#fff9ed}
+.journal .j-card{border:1px solid #e3d8bf;border-radius:16px;padding:12px 10px;background:#fffdf6}
+.journal .j-card button{font-size:14px;flex-shrink:0}
+.journal .j-card>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.journal small{display:block;font-size:13px;opacity:.88}
+.journal .j-done{color:#176564;background:#e6f3ed}
+.journal .j-symbol{font-size:24px;color:#ed6852}
+.journal p{margin:9px 0}
+.journal .j-print{width:36%;max-width:130px;flex-shrink:0;border:4px solid #fff9ed;box-shadow:0 2px 4px #193c5326;transform:rotate(-4deg)}
+.journal .j-stamp{width:29%;border:4px dashed #fff9ed}

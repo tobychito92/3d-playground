@@ -1,0 +1,73 @@
+.shop {
+  color:#193c53; line-height:1.4; font-size:15px; text-align:left;
+  container-type:inline-size; --line:#193c5320; --teal:#107f80;
+}
+.shop .sh-wallet,.shop .sh-title,.shop .sh-row,.shop .sh-stats,.shop .sh-totals {
+  display:flex; align-items:center; gap:10px; justify-content:space-between
+}
+.shop .sh-wallet {font-weight:800; padding:0 3px 12px}
+.shop .sh-wallet span:last-child {background:#ffdf89;border-radius:20px;padding:4px 12px}
+.shop .sh-layout {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.13fr); gap:18px;align-items:start}
+.shop button {
+  appearance:none; min-height:44px; min-width:44px; height:auto; margin:0;
+  font:inherit; font-weight:800; font-size:14px; cursor:pointer;
+  border-radius:14px; color:#193c53; background:#e9efe9;
+  border:0; padding:7px 10px; box-shadow:none; touch-action:manipulation; white-space:normal
+}
+.shop button:disabled {opacity:.46;cursor:default}
+.shop button:not(:disabled):hover {filter:brightness(1.05); outline:2px solid #107f8066}
+.shop button:active:not(:disabled){transform:translateY(1px)}
+.shop button.sh-pay {background:#ffca58; box-shadow:0 2px #e5a537}
+.shop button.sh-poor {background:#f8dfd5;color:#9b4535}
+.shop button.sh-sel,.shop nav button[aria-pressed=true] {background:var(--teal);color:white}
+.shop small {display:block;font:inherit;font-size:12px;font-weight:600;opacity:.82;line-height:1.45}
+.shop .sh-poster {background:#fffef8;border:1px solid var(--line);border-radius:20px; overflow:hidden}
+.shop .sh-sky {height:clamp(212px,35vh,340px);position:relative;background:
+  radial-gradient(ellipse 25% 5% at 50% 90%,#327f9840,transparent),
+  radial-gradient(ellipse 40% 55% at 5% 130%,white 98%,transparent),
+  radial-gradient(ellipse 50% 47% at 95% 120%,white 98%,transparent),
+  linear-gradient(#93ceeb,#d6f4ff 75%,#f1f8ee)}
+.shop .sh-sky canvas {position:static;display:block;width:100%;height:100%;cursor:grab;touch-action:none;pointer-events:auto}
+.shop .sh-sky canvas:active{cursor:grabbing}
+.shop .sh-sky>small {position:absolute;left:12px;bottom:10px;pointer-events:none}
+.shop .sh-sky>div{position:absolute;right:6px;bottom:6px;display:flex;gap:3px}
+.shop .sh-sky button{border-radius:50%;background:#ffffffe3;font-size:20px;padding:4px}
+.shop .sh-title{padding:12px 14px;font-size:19px;font-weight:900;overflow-wrap:anywhere}
+.shop .sh-title button{flex-shrink:0}
+.shop .sh-stats,.shop .sh-totals {padding:0 14px 15px;font-size:13px}
+.shop .sh-stats div,.shop .sh-totals div {flex:1}
+.shop .sh-stats i {display:block;margin-top:4px;border-radius:10px;height:7px;background:linear-gradient(90deg,#ed6852 var(--score),#e8eeee var(--score))}
+.shop .sh-stats div:nth-child(2) i {background:linear-gradient(90deg,#ffbb39 var(--score),#e8eeee var(--score))}
+.shop .sh-stats div:nth-child(3) i {background:linear-gradient(90deg,#209d97 var(--score),#e8eeee var(--score))}
+.shop .sh-hq {padding:26px 12px 18px; text-align:center; background:linear-gradient(120deg,#b9ebee,#ffebc8);font-size:21px}
+.shop .sh-hq strong{display:block;color:#d9553f;font-size:68px;line-height:1.4;transform:rotate(-10deg)}
+.shop .sh-totals{text-align:center;padding-top:16px}
+.shop .sh-totals b{font-size:20px}
+.shop nav {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;position:static}
+.shop nav button {padding:5px 2px;font-size:14px}
+.shop .sh-list {max-height:clamp(240px,90dvh - 208px,620px);overflow-y:auto;padding:6px 3px 4px;scrollbar-width:thin;touch-action:pan-y}
+.shop .sh-fleet {display:grid;grid-template-columns:1fr 1fr;gap:7px;padding-top:6px}
+.shop .sh-fleet button {display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center;text-align:left;background-color:#fffef9;border:1px solid var(--line)}
+.shop .sh-fleet button.sh-sel{background:var(--teal)}
+.shop .sh-fleet small:first-child{grid-row:span 2;border-right:1px dashed currentColor;padding-right:6px;opacity:.72}
+.shop .sh-row {padding:11px 2px;border-bottom:1px dashed #193c5336}
+.shop .sh-row>div:first-child{flex:1;min-width:0}
+.shop .sh-row input{width:100%;border:1px solid #44708566;border-radius:8px;padding:7px;min-height:44px;display:block;font-size:16px;color:inherit;background:white;box-sizing:border-box;user-select:text}
+.shop .sh-check{color:#097271;font-size:13px;font-weight:800;white-space:nowrap}
+.shop .sh-note {font-size:13px;background:#ffedc6;padding:9px 12px;margin:7px 0;border-radius:12px}
+.shop .sh-colors {display:flex;flex-wrap:wrap}
+.shop .sh-colors button {background:none;padding:3px}
+.shop .sh-colors i{display:block;border-radius:50%;width:35px;height:35px;line-height:35px;text-align:center;font-style:normal;box-shadow:inset 0 0 0 1px #112d4533;text-shadow:0 0 4px white}
+.shop .sh-swatch {display:flex;gap:3px}
+@container (max-width:680px){
+  .shop .sh-layout{grid-template-columns:100%;gap:10px}
+  .shop .sh-list{max-height:none;overflow:visible}
+  .shop .sh-sky{height:clamp(152px,25dvh,235px)}
+  .shop .sh-stats{padding-bottom:10px}
+  .shop .sh-title{font-size:16px;padding:7px 12px}
+  .shop .sh-hq{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 5px;font-size:17px}
+  .shop .sh-hq strong{font-size:32px}
+  .shop .sh-totals{padding:8px}
+  .shop nav button{font-size:13px}
+  .shop .sh-fleet button{font-size:13px;padding:7px;gap:0 4px}
+}

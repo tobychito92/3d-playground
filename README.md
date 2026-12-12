@@ -2,6 +2,10 @@
 
 Eleven playable 3D browser games: 汽水灣飛車、妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記、風雪燈城、月光小酌、彈珠守城、香港泊車誌. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
 
+## 雲上郵差 2 · Skybound Express
+
+[Open the new edition](./cloud-post/sky/) or [play the original](./cloud-post/). The new game includes 36 islands, 60 campaign jobs, a 12-ship hangar, equipment, a post office, flight exams and a catalogue of 280 finds. [Run, test or package the game](./cloud-post/sky/README.md). The gallery counts a completed delivery in either game and awards gold for a perfect landing with at least 92% cargo condition in the new edition.
+
 ## 汽水灣飛車 · Soda Bay Racers v16
 
 [Play Soda Bay Racers v16](https://tobychito92.github.io/3d-playground/soda-bay-racers/?v=16) with a 60-stage career, 10 courses, two shortcuts per course, four-wheel suspension, pressure skills, double items, finish photos and local ghost races. [See controls and run the optional server](./soda-bay-racers/V16.md) for 2–6 players, spectators and verified time trials. [Play the archived v11](https://tobychito92.github.io/3d-playground/soda-bay-racers/v11.html).

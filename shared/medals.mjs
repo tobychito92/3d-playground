@@ -35,6 +35,7 @@ export function readMedals(storage){
   const read=key=>{try{const value=storage.getItem(key);return typeof value==='string'&&value.length<500000?JSON.parse(value):null}catch{return null}};
   const moves=table(read('yuujing_campaign_v3')?.levels).filter(v=>v?.completed===true);
   const scrap=read('scrap_kingdom_open_world_v3'),classic=read('scrap_kingdom_classic_clear_v1');
+  const sky=read('sky.medal');
   const cloud=read('cloud_post_save_v1'),wash=table(read('monster_wash_save_v1')?.records);
   const bubble=read('bubble_squad_records_v1'),cafe=read('hk_cafe_market_v1');
   const lantern=table(read('lantern_bastion_completed_stages'));
@@ -46,8 +47,8 @@ export function readMedals(storage){
     'yokai-movers':rank(moves.length>0,moves.some(v=>['金','S'].includes(v.bestGrade))),
     'scrap-kingdom':rank(classic===true||(Number.isSafeInteger(classic)&&classic>0)||
         Array.isArray(scrap?.completedMissions)&&scrap.completedMissions.some(v=>['mission_scrapyard','mission_harbor','mission_landfill'].includes(v))),
-    'cloud-post':rank(Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0,
-        Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0&&cloud.bestStars===3),
+    'cloud-post':rank(sky===1||sky===3||Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0,
+        sky===3||Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0&&cloud.bestStars===3),
     'monster-wash':rank(wash.some(v=>['bronze','silver','gold'].includes(v?.medal)),wash.some(v=>v?.medal==='gold')),
     'bubble-squad':rank(anyId(bubble?.arenasCleared)),
     'rainy-night-cafe':rank(cafe?.unlocked===true),
