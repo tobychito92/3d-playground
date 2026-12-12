@@ -2,9 +2,9 @@
 
 Eleven playable 3D browser games: 汽水灣飛車、妖怪搬屋公司、垃圾王國：磁鐵大亂鬥、雲上郵差、怪獸洗衣房、泡泡特攻隊、港式茶記、風雪燈城、月光小酌、彈珠守城、香港泊車誌. This repository contains the public browser builds and gameplay screenshots. Saves stay local to the player’s browser.
 
-## 汽水灣飛車 · Soda Bay Racers v11
+## 汽水灣飛車 · Soda Bay Racers v16
 
-[Play Soda Bay Racers v11](https://tobychito92.github.io/3d-playground/soda-bay-racers/?v=11) with three drift levels, ten tracks, four championships, timed ghost races and a garage. [Run the optional two-player and leaderboard server](./soda-bay-racers/V11.md). Local records use a new save namespace. Prior versions remain in the preview directories.
+[Play Soda Bay Racers v16](https://tobychito92.github.io/3d-playground/soda-bay-racers/?v=16) with a 60-stage career, 10 courses, two shortcuts per course, four-wheel suspension, pressure skills, double items, finish photos and local ghost races. [See controls and run the optional server](./soda-bay-racers/V16.md) for 2–6 players, spectators and verified time trials. [Play the archived v11](https://tobychito92.github.io/3d-playground/soda-bay-racers/v11.html).
 
 ## 2026-12 expansion
 
