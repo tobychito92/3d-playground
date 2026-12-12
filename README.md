@@ -36,7 +36,7 @@ The gallery links to the [published 3D tower-defense game](https://tobychito92.g
 
 ## Arcade medals and interface conventions
 
-The homepage reads each game's existing completion data from the current browser. A clear or a real medal is needed; a high score on a loss, a practice run, a page visit, or a vote is not a clear. The gold state is used only when the game records gold or three stars. Nothing is sent to the ratings service, and the strip does not overwrite saves. Progress follows the browser and site origin, not a login.
+The homepage reads each game's existing completion data from the current browser. A clear or a real medal is needed; a high score on a loss, a practice run, a page visit, or a vote is not a clear. The gold state is used only when the game records gold or three stars. Nothing is sent to the ratings service, and the strip does not overwrite saves. Progress follows the browser and site origin, not a login. For Soda Bay Racers, a V16 career stage with one or two stars counts as a clear and three stars on a single stage earn gold. Garage totals, regular races and practice results do not count.
 
 The ten Games Pages titles (including Marble Keep's duel mode) use the shared pause control and panel styles in `shared/game-pause.css` and `shared/game-pause.mjs`. Existing pause menus keep their own settings and actions; the parking exam, marble boards and Lantern Bastion use a small modal tied to the game clock. The separately hosted Lantern Bastion Pages release carries matching copies of the shared assets. The marketplace upload package is separate.
 

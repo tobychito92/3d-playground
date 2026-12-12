@@ -1,6 +1,7 @@
 /* Read-only adapters for saves on the same GitHub Pages origin. Do not use
    feedback, account data or fake a win from a high score. */
 const deck=[
+  ['soda-bay-racers','汽水灣飛車','🏎️'],
   ['yokai-movers','妖怪搬屋公司','📦'],
   ['scrap-kingdom','垃圾王國','🧲'],
   ['cloud-post','雲上郵差','✈️'],
@@ -17,6 +18,19 @@ function table(v){return v&&typeof v==='object'&&!Array.isArray(v)?Object.values
 function anyId(v){return Array.isArray(v)&&v.some(x=>typeof x==='string'&&x.trim().length>0)}
 function numbered(v,min,max){return Array.isArray(v)&&v.some(x=>Number.isInteger(x)&&x>=min&&x<=max)}
 const rank=(clear,gold=false)=>gold?'gold':clear?'cleared':'locked';
+function sodaCareerMedal(profile){
+  const stages=profile?.log?.stages;
+  if(!stages||typeof stages!=='object'||Array.isArray(stages))return 'locked';
+  // V16 records objective bits 1, 2 and 4 per stage. Bit 1 is the clear;
+  // all three in the same stage earn gold. Garage totals include unrelated stars.
+  let cleared=false;
+  for(const [stage,bits] of Object.entries(stages)){
+    if(!/^(?:[0-9]|[1-5][0-9])$/.test(stage))continue;
+    if(bits===7)return 'gold';
+    if(bits===1||bits===3||bits===5)cleared=true;
+  }
+  return rank(cleared);
+}
 export function readMedals(storage){
   const read=key=>{try{const value=storage.getItem(key);return typeof value==='string'&&value.length<500000?JSON.parse(value):null}catch{return null}};
   const moves=table(read('yuujing_campaign_v3')?.levels).filter(v=>v?.completed===true);
@@ -28,6 +42,7 @@ export function readMedals(storage){
   const moon=read('moonlight_mix_save_v1'),marble=read('marblekeep_campaign-v1');
   const parking=table(read('hk_parking_diary_v1')?.medals);
   return {
+    'soda-bay-racers':sodaCareerMedal(read('bay16/career')),
     'yokai-movers':rank(moves.length>0,moves.some(v=>['金','S'].includes(v.bestGrade))),
     'scrap-kingdom':rank(classic===true||(Number.isSafeInteger(classic)&&classic>0)||
         Array.isArray(scrap?.completedMissions)&&scrap.completedMissions.some(v=>['mission_scrapyard','mission_harbor','mission_landfill'].includes(v))),
