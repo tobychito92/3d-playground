@@ -1,5 +1,6 @@
 import {settings,wall,suspension,buzz,pilot,clamp} from "./handling.js";
-import {buildDistrict,advanceDistrict} from "./districts.js";
+import {raceClearance,safeLookWeight} from "./visibility.js";
+import {buildDistrict,advanceDistrict} from "./districts.js?rev=visibility-1";
 import {pilotInput,replayState,captureFinish} from './pit.js';
 import {suit,quality,labels,horizon,wetRoad} from './scene.js';
 import {install,begin,updateRace,tickRace,finishLap,stepClient} from "./tour.js";
@@ -2112,6 +2113,7 @@ var init_renderer3d = __esm({
         this.hemiLight.intensity = p.hemiIntensity;
         this.sunLight.color.set(p.sunColor);
         this.sunLight.intensity = p.sunIntensity;
+        this.roadClearance=raceClearance(this.track);
         this.buildEnvironment();
         this.buildTrackMeshes();
         for(const d of this.track.links)this.buildDockCut(d);
@@ -2119,7 +2121,8 @@ var init_renderer3d = __esm({
         this.buildBoostStrips();
         this.buildSteamVents();
         this.buildTurnSigns();
-        this.district=buildDistrict(this.track,this.worldGroup);
+        this.cameraHazards=[];
+        this.district=buildDistrict(this.track,this.worldGroup,this.roadClearance,this.cameraHazards);
         this.quality=0;this.detailProps=[];this.buildScenery();
       }
       toonMat(color) {
@@ -2151,7 +2154,7 @@ var init_renderer3d = __esm({
             new THREE.CylinderGeometry(isl.rTop, isl.rBot, isl.h, 28),
             this.toonMat(isl.color)
           );
-          mesh.position.set(isl.x, isl.y, isl.z);
+          mesh.position.set(isl.x, this.roadClearance.islandCenterY(isl), isl.z);
           mesh.receiveShadow = true;
           this.worldGroup.add(mesh);
         }
@@ -2686,10 +2689,34 @@ var init_renderer3d = __esm({
       }
       buildScenery() {
         for (const prop of this.track.scenery) {
-          const mesh = this.createSceneryMesh(prop);this.detailProps.push(mesh);
+          const mesh = this.createSceneryMesh(prop);
           mesh.position.set(prop.pos.x, prop.pos.y, prop.pos.z);
           mesh.rotation.y = prop.yaw;
           mesh.scale.setScalar(prop.scale);
+          mesh.userData.sceneryKind=prop.kind;
+          if(prop.kind==="dock_portal")mesh.scale.y*=1.47;
+          const spanning=["gantry","dock_portal","neon_arch","cave_arch","quarry_arch","drain_arch","steam_pipe","sky_pylon"];
+          if(spanning.includes(prop.kind)){
+            // Widen the existing structure rather than moving its entrance.
+            // The deck fork can pass under the edge of the main road arch.
+            const supports=mesh.children.filter(part=>part.position.y>1&&part.position.y<6.5&&Math.abs(part.position.x)>1);
+            const bounds=new THREE.Box3();
+            for(let extra=0;supports.length&&extra<8;extra++){
+              mesh.updateMatrixWorld(true);
+              if(!supports.some(part=>this.roadClearance.intersects(bounds.setFromObject(part))))break;
+              mesh.scale.x+=.14*prop.scale;
+            }
+          }else{
+            mesh.updateMatrixWorld(true);
+            const shift=this.roadClearance.relocate(new THREE.Box3().setFromObject(mesh));
+            if(!shift){
+              this.animatedScenery=this.animatedScenery.filter(x=>!mesh.getObjectById(x.part.id));
+              this.disposeMeshes(mesh);
+              continue;
+            }
+            mesh.position.x+=shift.x;mesh.position.z+=shift.z;
+          }
+          this.detailProps.push(mesh);
           this.worldGroup.add(mesh);
         }
       }
@@ -2730,11 +2757,14 @@ var init_renderer3d = __esm({
           g.add(cap);
         } else if (prop.kind === "dock_portal") {
           const teal = this.toonMat(prop.color);
+          // Local +X is negative track lateral. Anchor on the outer
+          // shortcut shoulder instead of between the fork and main road.
+          const outside=this.track.dockCut?.lane<0?1:-1;
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.43, 4.95, 0.46), teal);
-          post.position.set(-4.82, 2.45, 0);
+          post.position.set(outside*4.82, 2.45, 0);
           g.add(post);
           const topBrace = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.23, 0.25), teal);
-          topBrace.position.set(-0.9, 5.23, 0);
+          topBrace.position.set(outside*.9, 5.23, 0);
           g.add(topBrace);
           const header = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.02, 0.56), darkMat);
           header.position.y = 4.69;
@@ -4073,14 +4103,14 @@ var init_renderer3d = __esm({
         const driftCamOffset = player.driftDir * player.driftSlip * 0.55;
         const velLatLead = Math.max(-0.55, Math.min(0.55, -player.lateralVel * 0.075));
         const lateralCamOffset = driftCamOffset + velLatLead;
-        const desiredPos = new THREE.Vector3(
-          px - sp.tangent.x * backDist + sp.right.x * lateralCamOffset,
-          py + height - sp.tangent.y * 1.4,
-          pz - sp.tangent.z * backDist + sp.right.z * lateralCamOffset
-        );
         const lane = player.onDockCut ? this.track.linkAt(interpS)?.lane ?? 0 : 0;
-        const ahead = racingWorld(this.track, interpS + clamp(12+player.speed*.32-Math.abs(sp.curvature)*105,14,28), lane + (interpLat - lane) * 0.52, 1.35, player.onDockCut);
-        const desiredLook = new THREE.Vector3(ahead.x, ahead.y, ahead.z);
+        const rearS = interpS - backDist;
+        const rearLane = player.onDockCut ? this.track.linkAt(rearS)?.lane ?? lane : 0;
+        const rear = racingWorld(this.track,rearS,rearLane+(interpLat-lane)*.48+lateralCamOffset,0,player.onDockCut);
+        const desiredPos = new THREE.Vector3(rear.x,Math.max(py+height-sp.tangent.y*1.4,rear.y+height*.94),rear.z);
+        const ahead = racingWorld(this.track,interpS+clamp(12+player.speed*.32-Math.abs(sp.curvature)*105,14,28),lane+(interpLat-lane)*.52,1.35,player.onDockCut);
+        const focus = new THREE.Vector3(px,py+1.2,pz);
+        const desiredLook = focus.clone().lerp(ahead,safeLookWeight(this.camera.aspect,sp.curvature,player.onDockCut));
         const snap = !this.camInitialized || this.camPos.distanceTo(desiredPos) > 28;
         const posBlend = snap ? 1 : 1 - Math.exp(-12 * dt);
         const lookBlend = snap ? 1 : 1 - Math.exp(-11 * dt);
@@ -4096,6 +4126,32 @@ var init_renderer3d = __esm({
         }
         this.camera.position.set(this.camPos.x + shakeX, this.camPos.y + shakeY, this.camPos.z);
         this.camera.lookAt(this.camLook);
+        this.camera.updateMatrixWorld();
+        const screen=focus.clone().project(this.camera);
+        const overflow=Math.max(Math.abs(screen.x)/.67,Math.abs(screen.y)/.64);
+        const aim=screen.z<0?.75:clamp((overflow-.85)*.72,0,.84);
+        if(aim>0)this.camera.lookAt(this.camLook.clone().lerp(focus,aim));
+        this.uncoverRaceHazards(focus,dt);
+      }
+      uncoverRaceHazards(focus,dt) {
+        if(!this.cameraHazards.length)return;
+        const eye=this.camera.position;
+        const line=focus.clone().sub(eye),len=line.length();
+        const ray=new THREE.Ray(eye,line.normalize()),box=new THREE.Box3(),hit=new THREE.Vector3();
+        for(const hazard of this.cameraHazards){
+          const mat=hazard.material;
+          const near=hazard.visible&&Math.abs(hazard.position.x-eye.x)<len+5&&Math.abs(hazard.position.z-eye.z)<len+5;
+          let blocks=false;
+          if(near){
+            hazard.updateWorldMatrix(true,false);
+            box.copy(hazard.geometry.boundingBox).applyMatrix4(hazard.matrixWorld).expandByScalar(.70);
+            blocks=box.containsPoint(eye)||(ray.intersectBox(box,hit)!==null&&eye.distanceToSquared(hit)<len*len);
+          }
+          // Obstacles still move and collide normally. Only the one between
+          // the player and lens becomes translucent, then fades back in.
+          const opacity=blocks?.20:Math.min(1,mat.opacity+Math.max(0,dt)*4.8);
+          mat.opacity=opacity;mat.transparent=opacity<1;mat.depthWrite=opacity===1;
+        }
       }
       dispose() {
         for(const m of this.recycled||[])m.material.dispose();

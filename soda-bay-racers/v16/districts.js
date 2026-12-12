@@ -10,15 +10,37 @@ const themes=[
  ["#ff9837","#fff1b2","#614956"],["#f96354","#fff4ce","#368fab"]
 ];
 // Batch distant architecture by primitive. All instances use local vertex colours.
-export function buildDistrict(t,world){
+export function buildDistrict(t,world,clearance,cameraHazards){
  const i=t.meta.index-1,[a,b,c]=themes[i], batches={}, moving=[];
  const geo={block:new T.BoxGeometry(),tube:new T.CylinderGeometry(1,1,1,12),
   tip:new T.ConeGeometry(1,1,8),orb:new T.SphereGeometry(1,10,7),
   ring:new T.TorusGeometry(1,.065,6,36)};
+ const bounds=new T.Box3();
+ let assembly=null;
+ const register=(type,matrix,color)=>(batches[type]??=[]).push([matrix,color]);
+ function group(build){
+   assembly=[];
+   build();
+   const entries=assembly;assembly=null;
+   if(!entries.length)return;
+   const box=entries[0].bounds.clone();
+   for(const item of entries)box.union(item.bounds);
+   const shift=clearance?clearance.relocate(box):{x:0,z:0};
+   if(!shift)return;
+   for(const {type,matrix,color} of entries){
+     matrix.elements[12]+=shift.x;matrix.elements[14]+=shift.z;
+     register(type,matrix,color);
+   }
+ }
  const add=(type,color,p,x,y,z,rx=0,ry=0,rz=0)=>{
    const obj=new T.Object3D();
    obj.position.copy(p);obj.scale.set(x,y,z);obj.rotation.set(rx,ry,rz,"YXZ");obj.updateMatrix();
-   (batches[type]??=[]).push([obj.matrix,new T.Color(color)]);
+   const shape=geo[type];
+   if(!shape.boundingBox)shape.computeBoundingBox();
+   bounds.copy(shape.boundingBox).applyMatrix4(obj.matrix);
+   if(assembly){assembly.push({type,matrix:obj.matrix,color:new T.Color(color),bounds:bounds.clone()});return}
+   if(clearance&&clearance.intersects(bounds))return;
+   register(type,obj.matrix,new T.Color(color));
  };
  const white="#fffbee", dark="#213253";
  const at=(s,l,h)=>t.at(s,l,h);
@@ -50,7 +72,7 @@ export function buildDistrict(t,world){
   moving.push(time=>rotor.rotation.z=time*(wind?.85:.14));
  }
  // Shopfronts, distant silhouettes and shoreline.
- for(let j=0;j<48;j++){
+ for(let j=0;j<48;j++)group(()=>{
    const s=j*t.length/48, side=j%2?1:-1, l=side*(33+9*Math.sin(j*4.9));
    const h=6+Math.sin(j*7)*3;
    if(i===0||i===1||i===7){
@@ -75,7 +97,7 @@ export function buildDistrict(t,world){
     add("orb",c,at(s,l,6),5,4,5);
     for(let k=0;k<4;k++)add("orb",k%2?a:b,at(s+k*2-3,l-side*4,5+Math.sin(k)*2),.86,.86,.86);
    }
- }
+ });
  // Course-specific landmarks.
  if(i===0){
   wheel(t.length*.165,25,13);
@@ -133,6 +155,9 @@ export function buildDistrict(t,world){
    const geom=round?new T.DodecahedronGeometry(1.34):new T.BoxGeometry(ob.width?ob.width*2-1.25:2.7,sheet?.065:ob.kind==="lift"?.32:ob.kind==="flag"?.66:2.3,sheet?6:ob.kind==="flag"?.1:2.5);
    const m=new T.Mesh(geom,new T.MeshStandardMaterial({color:col,transparent:sheet,opacity:sheet?.76:1,roughness:sheet?.11:.57}));
    world.add(m);m.rotation.y=yaw(ob.s);
+   if(cameraHazards&&!sheet&&ob.kind!=="flag"){
+    geom.computeBoundingBox();cameraHazards.push(m);
+   }
    if(ob.kind==="piston"){block(ob.s,0,9,25,1,3,dark);block(ob.s,ob.lane(0),8,1.8,3,1.8,a)}
    if(ob.kind==="cart"||ob.kind==="box")for(const d of [-1,1])block(ob.s+d*.8,0,.115,17,.05,.18,dark);
    if(ob.kind==="crack")for(let j=0;j<5;j++)block(ob.s+j-2,-2+j,.15,.11,.06,1.28,white);

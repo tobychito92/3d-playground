@@ -10,7 +10,7 @@ test('the portfolio links to the canonical arcade v16 game', () => {
   const html = read('soda-bay-racers/index.html');
   assert.match(html, /<title>汽水灣飛車 · Soda Bay Racers<\/title>/);
   assert.equal(JSON.parse(html.match(/<script type="importmap">([^<]+)<\/script>/)[1]).imports.three, '../vendor/three/build/three.module.js');
-  assert.match(html, /src="v16\/runtime\.js"/);
+  assert.match(html, /src="v16\/runtime\.js(?:\?rev=[\w-]+)?"/);
   assert.doesNotMatch(html, /cdn\.jsdelivr|www\.gstatic\.com/);
   assert.doesNotMatch(html, /noindex/);
   const runtime = read('soda-bay-racers/v16/runtime.js');
