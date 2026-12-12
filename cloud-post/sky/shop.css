@@ -71,3 +71,9 @@
   .shop nav button{font-size:13px}
   .shop .sh-fleet button{font-size:13px;padding:7px;gap:0 4px}
 }
+.shop-office nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+.shop .sh-dispatch{display:grid;gap:3px;padding:11px 2px;border-bottom:1px dashed #193c5336}
+.shop .sh-dispatch small{color:#46677c}
+.shop .sh-destinations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:4px}
+.shop .sh-destinations button{min-width:0;white-space:normal;text-align:center}
+@media(max-width:650px){.shop-office nav{grid-template-columns:repeat(3,minmax(0,1fr))}}

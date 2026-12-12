@@ -219,7 +219,7 @@ export function offers(state) {
   })
 }
 
-export function settlement(state,job,grade) {
+export function settlement(state,job,grade,arrival) {
   const {pay,condition}=job
   const item=goods[job.good]
   const lines=[['基本報酬','Base fare',pay]]
@@ -232,10 +232,11 @@ export function settlement(state,job,grade) {
   state.combo=success ? state.combo+1 : 0
   if(job.risk>=5)line('風雪津貼','Storm pay',pay*.15)
   if(job.manual>=5&&grade>=2)line('手動飛行','Pilot skill',pay*.12)
-  if(job.type?.[1]==='Passenger'&&!job.comfortLost&&grade>0)line('舒適旅程','Smooth ride',pay*.18)
+  if(arrival?.comfort!=null)line(arrival.adjustment<0?'乘客補償':'客運獎勵',arrival.adjustment<0?'Passenger refund':'Passenger bonus',arrival.adjustment)
+  else if(job.type?.[1]==='Passenger'&&!job.comfortLost&&grade>0)line('舒適旅程','Smooth ride',pay*.18)
   if(job.type?.[1]==='Secret post'&&((9+(state.time||0)/60)%24>=19||(9+(state.time||0)/60)%24<5))line('夜航津貼','Night shift',pay*.2)
-  if (intact) line('貨物完好','Pristine cargo',pay*.20)
-  if (condition<65) line('貨損','Damage',-pay*.35)
+  if (intact&&!job.transit) line('貨物完好','Pristine cargo',pay*.20)
+  if (condition<65&&!job.transit) line('貨損','Damage',-pay*.35)
   if (item.limit>0) {
     if(onTime) line('準時送達','On time',pay*.15)
     else line('逾時','Late',-pay*.15)
@@ -247,15 +248,10 @@ export function settlement(state,job,grade) {
   if(!job.story && facilities.includes(6)) line('分類中心','Sorting center',pay*.1)
   line('特殊設備','Instruments',pay*((state.mods?.[state.ship]?.[5]??1)-1)*.04)
   if(state.crew){
-    for(const id of state.staff)state.crew[id]++
-    const merit=state.staff.reduce((n,id)=>n+Math.min(4,Math.floor(state.crew[id]/5)),0)
-    line('團隊經驗','Crew experience',merit*15)
+    if(state.staff.includes(2)&&grade>=2)state.crew[2]++
+    if(state.staff.includes(3)&&job.risk>=5)state.crew[3]++
+    if(state.staff.includes(4)&&item.weight>=2&&!job.transit)state.crew[4]++
   }
-  if(state.staff.includes(0)) {
-    const income=120+state.branches.length*30
-    line('分站代送','Staff routes',income*(facilities.includes(5)?1.2:1))
-  }
-  if(state.staff.includes(1) && onTime) line('速遞員','Express courier',100)
   state.cash+=lines.reduce((sum,row)=>sum+row[2],0)
   state.xp+=10+5*grade+(intact?10:0)+(job.story?25:0)
   state.delivered++

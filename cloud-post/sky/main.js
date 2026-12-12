@@ -6,6 +6,7 @@ import {makeShip} from './fleet.js'
 import {islands,regions,regionFor,missions,ships,goods,offers,settlement,distance} from './career.js'
 import {shop} from './shop.js'
 import {explore} from './explore.js'
+import {office, tickOffice, passengerOffers, passengerTrip, tickTrip, closeTrip, seatCapacity, seatsFor, activeContract, bidContract, contractLeg, settleContract} from './operations.js'
 
 const $=id=>document.getElementById(id)
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
@@ -30,18 +31,27 @@ function valid(d){
     if(!d.collection||!d.records||!Array.isArray(d.cargo)||d.cargo.length>16||d.cargo.filter(j=>j.story).length>1)return false
     const ev=d.collection.event
     if(ev&&(!ids([ev.i],8)||![ev.x,ev.y,ev.z,ev.until].every(Number.isFinite)))return false
-    return d.cargo.every(j=>goods[j.good]&&ids(j.via,36)&&ids([j.from,j.to],36)&&[j.pay,j.condition,j.elapsed,j.stop].every(Number.isFinite)&&(!j.story||missions[d.mission]?.to===j.to))
+    const scenery=stops=>Array.isArray(stops)&&stops.length<=3&&stops.every(p=>p&&[p.x,p.y,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<2000))
+    return d.cargo.every(j=>goods[j.good]&&ids(j.via,36)&&ids([j.from,j.to],36)&&[j.pay,j.condition,j.elapsed,j.stop].every(Number.isFinite)&&(!j.story||missions[d.mission]?.to===j.to)&&
+      (!j.transit||(typeof j.transit.id==='string'&&ids([j.transit.kind],2)&&ids([j.transit.seats],6)&&scenery(j.transit.stops)))&&
+      (!j.trip||(ids([j.trip.kind],2)&&ids([j.trip.seats],6)&&scenery(j.trip.stops)&&[j.trip.comfort,j.trip.elapsed,j.trip.deadline,j.trip.seen].every(n=>Number.isFinite(n)&&n>=0)&&Number.isInteger(j.trip.seen)&&j.trip.seen<=j.trip.stops.length)))
   }catch{return false}
 }
 const stored=read(key(prefs.slot))
 if(stored?.version===2)stored.crew??=fresh().crew
 const s=valid(stored)?stored:fresh()
+office(s)
 if(stored&&!valid(stored))write('sky.recovery.'+prefs.slot,stored)
 let switching=false
 let home=true,landed=true,auto=false,view=0,nav=null,tracking=null,photo=false,panel='',cleanup,back,tipTimer,elapsed=0,ship,signature='',session=null
 const body=$('body')
-const load=()=>s.cargo.reduce((a,j)=>a+item(j).weight,0)
-const capacity=()=>ships[s.ship].load+s.mods[s.ship][3]-1+Number(s.staff.includes(4))+Number(s.facilities.includes(2))
+const specialist=(id)=>s.staff.includes(id)?Math.min(4,Math.floor(s.crew[id]/5)):0
+const load=()=>s.cargo.reduce((a,j)=>a+(j.transit?0:item(j).weight),0)
+const seats=()=>s.cargo.reduce((sum,j)=>sum+seatsFor(j),0)
+const cabins=()=>seatCapacity(ships[s.ship])
+const tourPoint=()=>nav==null&&!stops.length?s.cargo[0]?.trip?.stops[s.cargo[0].trip.seen]:null
+const tourLabel=()=>t('觀景點 ' ,'Lookout ')+((s.cargo[0]?.trip?.seen??0)+1)+' / 3'
+const capacity=()=>ships[s.ship].load+s.mods[s.ship][3]-1+Number(s.staff.includes(4))+Number(specialist(4)>=3)+Number(s.facilities.includes(2))
 const next=j=>j.via[j.stop]??j.to
 let stops=[]
 const target=()=>islands[nav??stops[0]??(s.cargo.length?next(s.cargo[0]):null)]
@@ -51,6 +61,26 @@ const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:true,powerPrefer
 const world=makeWorld(scene,islands)
 const f=new Flight(islands)
 f.spawn(s.port)
+const dispatchModels=new Map()
+function drawDispatch(time,dt){
+  for(const mesh of dispatchModels.values())mesh.visible=false
+  if(home||session)return
+  for(const job of office(s).routes){
+    if(job.progress>=job.eta)continue
+    const a=islands[job.from],b=islands[job.to],p=job.progress/job.eta
+    const x=T.MathUtils.lerp(a.x,b.x,p),z=T.MathUtils.lerp(a.z,b.z,p)
+    if(Math.hypot(x-f.pos.x,z-f.pos.z)>350)continue
+    let model=dispatchModels.get(job.worker)
+    if(!model){
+      model=makeShip(job.worker===0?1:2,[1,1,1,1,1,1],{color:job.worker===0?'#5fd1be':'#ffb354',pattern:1,flag:1,trail:0,charm:0,name:''},[])
+      model.scale.setScalar(.68);scene.add(model);dispatchModels.set(job.worker,model)
+    }
+    model.visible=true
+    model.position.set(x,Math.max(a.y,b.y)+45+Math.sin(Math.PI*p)*22,z)
+    model.rotation.y=Math.atan2(a.x-b.x,a.z-b.z)
+    model.userData.update({time,dt,speed:17,boost:false,load:.25,sling:false,swingX:0,swingZ:0})
+  }
+}
 function save(){
   if(switching)return
   write('sky.settings',prefs)
@@ -58,7 +88,9 @@ function save(){
   $('funds').textContent='$'+s.cash.toLocaleString()
 }
 function toast(msg){$('toast').textContent=msg;$('toast').className='on';clearTimeout(tipTimer);tipTimer=setTimeout(()=>$('toast').className='',2800)}
-const context={s,t,save,toast,close,el:body,track:p=>{stops=[];tracking=p;nav=null;auto=false;fly()}}
+const context={s,t,save,toast,close,el:body,track:p=>{stops=[];tracking=p;nav=null;auto=false;fly()},
+  encounter:(title,subtitle,choices)=>modal('encounter',title,box(esc(subtitle),'main')+
+    row(...choices.map(([id,label])=>btn('event:'+id,esc(label),'sea'))),close,true)}
 const journal=explore(context,scene)
 const bgm=new Audio('../assets/audio/bgm_sky_post.mp3')
 bgm.loop=true;bgm.volume=.24
@@ -127,7 +159,7 @@ function board(){
   let story=missions[s.mission]
   const here=story?.from===s.port
   let content='<div class="tag">'+tr(regions[islands[s.port].region])+'　·　'+clock()+' '+tr(weatherNames[forecast()])+
-   ((s.gear.includes(9)||s.staff.includes(3)||s.facilities.includes(4))?' → '+tr(weatherNames[forecast(75)]):'')+'</div>'
+   ((s.gear.includes(9)||s.staff.includes(3)||s.facilities.includes(4))?' → '+tr(weatherNames[forecast(75+specialist(3)*12)]):'')+'</div>'
   content+=row(btn('map',t('航線圖','Map'),'line'),btn('garage',t('工場','Hangar'),'line'),btn('office',t('郵局 Lv.','Office Lv.')+s.level,'line'),btn('journal',t('圖鑑','Journal'),'line'))
   content+='<h3>'+t('貨艙','Hold')+'　'+load()+' / '+capacity()+'　<span class="muted">'+tr(ships[s.ship].name)+'</span></h3>'
   content+=cargoList()
@@ -138,6 +170,18 @@ function board(){
     }else content+=box(t('最後一封信已送達。爺爺嘅郵路再次連接六大群島。星航者已解鎖！','The final letter arrived. All six regions are connected. Star Voyager unlocked!'),'main')
   }
   if(s.mission===0&&!s.delivered)content+=box(t('先接主線郵件，按「起飛」。可用自動領航試飛，或按 W 前進、A / D 轉向、E / Q 升降、Shift 加速、空白鍵制動。飛近黃色光柱，對準圓形泊位慢慢降落。','Take the story letter, then launch. Use Pilot or steer with WASD, E/Q altitude, Shift boost and Space brake. Descend slowly on the marked pad.' ))
+  const trips=passengerOffers(s)
+  if(s.mission>=2)content+='<h3>'+t('客運','Passenger service')+'　'+seats()+'/'+cabins()+'　'+t('座','seats')+'</h3><div class="grid2">'+trips.map((j,i)=>box(card(j,'trip-'+i))).join('')+'</div>'
+  if(s.level>=5){
+    const contract=activeContract(s), leg=contractLeg(s)
+    if(contract){
+      const pickup=contract.route[contract.next]
+      content+=box('<h3>'+t('分站合約','Branch contract')+'　'+contract.next+'/3</h3><p>⏱ '+Math.ceil(contract.until-s.time)+'s · '+contract.route.map(name).join(' → ')+'</p>'+
+        (leg?card(leg,'contract'):row(btn('goto-contract',t('飛去取件','Fly to pickup')+' · '+name(pickup),'line'))),'main')
+    }else if([0,...s.branches].includes(s.port)&&office(s).finishedDay!==s.day){
+      content+=box('<h3>'+t('分站專屬合約','Branch logistics contract')+'</h3>'+t('三程配送，完成有額外獎金。','Complete three legs for a contract bonus.')+row(btn('bid-contract',t('簽約','Sign contract'),'sea')))
+    }
+  }
   const friend=sideOffer(s),pro=certified(s)
   if(friend)content+=box('<div class="tag">'+tr(friend.npc)+' · '+tr(friend.title)+'</div><p>'+tr(friend.dialog)+'</p>'+card(friend,'friend'))
   if(pro)content+=box(card(pro,'pro'))
@@ -146,18 +190,24 @@ function board(){
   modal('board',name(s.port).replaceAll('&#39;',"'"),content,home?close:fly)
 }
 function card(j,id){
-  const g=item(j),full=load()+g.weight>capacity(),taken=s.cargo.some(k=>!k.story&&k.from===j.from&&k.to===j.to&&k.good===j.good)
+  const g=item(j),trip=passengerTrip(j),full=load()+(j.transit?0:g.weight)>capacity()||seats()+(trip?.seats??0)>cabins(),
+    taken=s.cargo.some(k=>!k.story&&(j.transit?k.transit?.id===j.transit.id:!k.transit&&k.from===j.from&&k.to===j.to&&k.good===j.good))
+  if(j.transit)return '<div class="tag">'+tr(j.type)+'　·　'+distance(j)+'m　·　'+money(j.pay)+'</div><h3>'+tr(j.npc)+' → '+name(j.to)+'</h3><div class="muted">'+tr(j.dialog)+' · '+trip.seats+' '+t('座','seats')+'</div>'+
+    row(btn('take:'+id,full?t('座位已滿','Cabin full'):taken?t('已登艇','Boarded'):t('＋ 登艇','＋ Board'),'sea',full||taken))
   return '<div class="tag">'+tr(j.type)+'　·　'+distance(j)+' m　·　'+money(j.pay)+'</div><h3>'+tr(g.name)+' → '+name(j.to)+'</h3><div class="muted">'+tr(g.hint)+(g.limit?' · '+g.limit+'s':'')+' · '+g.weight+t(' 格',' units')+(j.via.length?'<br>'+t('途經 ','Via ')+j.via.map(name).join(' → '):'')+'</div>'+
     row(btn('take:'+id,full?t('貨艙已滿','Hold full'):taken&&id!=='story'?t('已接','Loaded'):t('＋ 接單','＋ Load'),id==='story'?'sea':'line',full||taken&&id!=='story'))
 }
 function cargoList(){
-  return s.cargo.map((j,i)=>box('<span class="tag">'+(i===0?'◆ ':'')+(j.story?t('主線 · ','Story · '):'')+Math.ceil(j.condition)+'%　'+money(j.pay)+'</span>　'+tr(item(j).name)+' → '+name(next(j))+
+  return s.cargo.map((j,i)=>box('<span class="tag">'+(i===0?'◆ ':'')+(j.story?t('主線 · ','Story · '):'')+Math.ceil(j.trip?.comfort??j.condition)+'%　'+money(j.pay)+'</span>　'+tr(j.transit?j.npc:item(j).name)+' → '+name(next(j))+(j.trip?.stops.length?'　'+j.trip.seen+'/'+j.trip.stops.length:'' )+
     row(btn('first:'+i,t('設為下一站','Set next'),'sea'),btn('drop:'+i,t('退單','Cancel'),'line',!!session)))).join('')
 }
 function take(id){
-  const story=id==='story',j=story?missions[s.mission]:id==='friend'?sideOffer(s):id==='pro'?certified(s):offers(s)[+id]
-  if(!j||!landed||j.from!==s.port||load()+item(j).weight>capacity())return
-  s.cargo.push({...j,story,elapsed:0,condition:100,stop:0});nav=null;tracking=null;auto=false;s.mode=s.mode==='endless'?'endless':'story'
+  const story=id==='story', j=story?missions[s.mission]:id==='friend'?sideOffer(s):id==='pro'?certified(s):id==='contract'?contractLeg(s):id.startsWith('trip-')&&s.mission>=2?passengerOffers(s)[+id.slice(5)]:offers(s)[+id]
+  if(!j||!landed||j.from!==s.port||load()+(j.transit?0:item(j).weight)>capacity())return
+  const trip=passengerTrip(j)
+  if(seats()+(trip?.seats??0)>cabins()||s.cargo.length>=16||
+     s.cargo.some(k=>story?k.story:j.transit?k.transit?.id===j.transit.id:!k.story&&!k.transit&&k.good===j.good&&k.from===j.from&&k.to===j.to))return
+  s.cargo.push({...j,story,elapsed:0,condition:100,stop:0,...(trip?{trip}:{})});nav=null;tracking=null;auto=false;s.mode=s.mode==='endless'?'endless':'story'
   sound('pickup');save();board()
 }
 function quality(){return prefs.quality===3?(innerWidth<800?0:1):prefs.quality}
@@ -239,11 +289,19 @@ function dock(id,grade){
     if(j.stop<j.via.length){
       j.stop++;receipts+=box(t('中繼蓋章 → ','Stamped → ')+name(next(j)));continue
     }
+    const arrival=closeTrip(j,grade)
+    if(!arrival.ready){receipts+=box(t('觀光未完成。原團友留喺艇上，飛過餘下觀景點再泊位。','Tour not finished. Your guests will stay aboard. Visit the remaining lookouts and dock again.'));continue}
     s.cargo.splice(s.cargo.indexOf(j),1)
     if(session)return finishChallenge(j,grade)
-    const lines=settlement(s,j,grade)
+    const lines=settlement(s,j,grade,arrival)
+    if(j.contract){
+      const contract=settleContract(s,j,grade)
+      if(contract.completed)lines.push([t('合約完成','Contract completion'),t('合約完成','Contract completion'),contract.bonus])
+      else if(contract.stamped)receipts+=box(t('合約已蓋章。到站可取下一程。','Contract stamped. Pick up the next leg here.'))
+      else receipts+=box(t('未達合約要求，返回起點可再接呢段。','This leg did not pass inspection. Return to its origin to retry.'))
+    }
     if(grade===3)s.perfect++
-    receipts+=box('<h3>'+tr(item(j).name)+'　·　'+Math.ceil(j.condition)+'%</h3>'+
+    receipts+=box('<h3>'+tr(j.transit?j.npc:item(j).name)+'　·　'+(j.trip?t('舒適 ','Comfort ')+Math.ceil(arrival.comfort):Math.ceil(j.condition))+'%</h3>'+
       lines.map(([zh,en,n])=>'<div class="muted">'+t(zh,en)+'<b style="float:right">'+money(n)+'</b></div>').join(''))
     const stars=grade===3&&j.condition>=92?3:grade>0&&j.condition>=65?2:1
     receipts+='<p style="color:#966115;text-align:center">'+'★'.repeat(stars)+'☆'.repeat(3-stars)+'</p>'
@@ -261,7 +319,7 @@ function dock(id,grade){
     row(btn('board',t('接單','Jobs'),'line'),btn('launch',s.mode==='endless'?t('下一張單 →','Next job →'):s.cargo.length?t('繼續配送','Continue'):t('自由起飛','Take off'),'gold')),board,true)
 }
 function launch(){
-  if(load()>capacity()){toast(t('超重，請卸貨或換艇','Overloaded. Unload or change ship.'));return}
+  if(load()>capacity()||seats()>cabins()){toast(t('超重或超額，請卸載或換艇','Hold or cabin over capacity. Unload or change ship.'));return}
   if(s.mode==='endless'&&!s.cargo.length){
     const jobs=offers(s),j=jobs[s.delivered%jobs.length];s.cargo.push({...j,condition:100,elapsed:0,story:false,stop:0})
   }
@@ -356,6 +414,12 @@ function action(id){
       if(!landed)return fly()
       s.mode='story';region=islands[s.port].region;board();break
     case 'take':take(n);break
+    case 'bid-contract':
+      if(bidContract(s)){save();board()}break
+    case 'goto-contract':{
+      const c=activeContract(s)
+      if(c){pick(c.route[c.next]);launch()}break
+    }
     case 'board':board();break
     case 'launch':launch();break
     case 'returnStory':pick(missions[s.mission].from);launch();break
@@ -374,6 +438,8 @@ function action(id){
       modal(a,a==='office'?t('天空郵局','Post office'):t('飛艇工場','Hangar'),'',prev)
       cleanup=shop(context,a);break
     }
+    case 'event':
+      if(!session&&!landed)journal.interact(n);break
     case 'journal':{
       if(session)return toast(t('挑戰期間暫停探索','Exploration paused in trials'))
       const prev=panel==='board'?board:close
@@ -462,25 +528,28 @@ function hud(){
   counters()
 }
 function counters(){
-  const a=target(),dest=tracking??(a?point(a):null)
+  const a=target(),tour=tourPoint(),dest=tracking??tour??(a?point(a):null)
   let text=tr(regions[region])+'　'+clock()
   if(dest){
     const x=dest.x-f.pos.x,z=dest.z-f.pos.z,y=dest.y-f.pos.y
     const angle=Math.atan2(x,-z)+f.yaw
-    text='<b style="transform:rotate('+angle+'rad)">↑</b>　'+(tracking?esc(tracking.label):name(a.id))+'　'+Math.round(Math.hypot(x,z))+'m　'+(y>=0?'↑':'↓')+Math.abs(Math.round(y))+'m'
+    text='<b style="transform:rotate('+angle+'rad)">↑</b>　'+(tracking?esc(tracking.label):tour?tourLabel():name(a.id))+'　'+Math.round(Math.hypot(x,z))+'m　'+(y>=0?'↑':'↓')+Math.abs(Math.round(y))+'m'
   }
   setHTML('way',text)
   radar($('radar'),f,dest,journal.points())
-  const near=dest&&!tracking&&Math.hypot(dest.x-f.pos.x,dest.z-f.pos.z)<30
+  const near=dest&&!tracking&&!tour&&Math.hypot(dest.x-f.pos.x,dest.z-f.pos.z)<30
   const windDir=Math.atan2(f.wind.x,-f.wind.z)+f.yaw
   const msg=near?t('下降 ','Descent ')+(-f.vel.y).toFixed(1)+'m/s · '+t('擺幅 ','Swing ')+Math.round(Math.hypot(f.swingX,f.swingZ)*57.3)+'°':
     '<b style="display:inline-block;transform:rotate('+windDir+'rad)">↑</b> '+f.wind.length().toFixed(1)+'m/s '+(75-s.time%75<12&&forecast(13)!==weather?' → '+tr(weatherNames[forecast(13)]):'')
   setHTML('instruments',msg)
 
   setHTML('status',Math.round(f.pos.y)+' m　'+Math.round(f.vel.length())+' m/s　ϟ '+Math.round(f.energy)+'%　'+tr(weatherNames[weather])+' '+clock())
-  setHTML('freight',s.cargo.map(j=>'<span>'+tr(item(j).name)+'　'+Math.ceil(j.condition)+'%'+(item(j).limit?'　'+Math.max(0,Math.ceil(item(j).limit-j.elapsed))+'s':'')+'</span>').join('')+
+  setHTML('freight',s.cargo.map(j=>'<span>'+tr(j.transit?j.npc:item(j).name)+'　'+Math.ceil(j.trip?.comfort??j.condition)+'%'+
+    (j.trip?.extras?j.trip.kind?' · '+j.trip.seen+'/3':' · ⏱ '+Math.max(0,Math.ceil(j.trip.deadline-j.trip.elapsed))+'s':item(j).limit?'　'+Math.max(0,Math.ceil(item(j).limit-j.elapsed))+'s':'')+'</span>').join('')+
    (session?'<span>'+session.id+'　'+(s.cargo[0]?.elapsed||0).toFixed(1)+'s</span>':''))
-  setHTML('guide',landed&&!session?btn('board',t('郵局','Jobs'),'gold'):tracking?btn('route',t('取消追蹤','Untrack')):a&&!session?btn('auto',auto?t('接管','Manual'):t('自動領航','Pilot'),auto?'sea':'gold'):!a?btn('map',t('選目的地','Set course'),'gold'):'')
+  const encounter=!session&&!landed?journal.nearby(f.pos):null
+  const controls=landed&&!session?btn('board',t('郵局','Jobs'),'gold'):tracking?btn('route',t('取消追蹤','Untrack')):tour?'<span class="event-hint">'+tourLabel()+' · '+t('慢飛穿越','Slow fly-by')+'</span>':a&&!session?btn('auto',auto?t('接管','Manual'):t('自動領航','Pilot'),auto?'sea':'gold'):!a?btn('map',t('選目的地','Set course'),'gold'):''
+  setHTML('guide',(encounter?.action?btn('event:'+encounter.action,encounter.label,'gold'):encounter?'<span class="event-hint">'+encounter.label+'</span>':'')+controls)
 }
 function buildShip(){
   const sign=JSON.stringify([s.ship,s.mods[s.ship],s.looks[s.ship],s.gear])
@@ -516,7 +585,7 @@ function update(dt){
   const w=forecast()
   if(w!==weather){weather=w;toast(t('天氣轉變 · ','Weather · ')+tr(weatherNames[w]))}
   input.auto=auto
-  const r=f.step(dt,input,{ship:ships[s.ship],gear:s.gear,levels:s.mods[s.ship],load:load()/capacity(),sling:sling(),time:s.time,assist:prefs.assist,weather,target:tracking?null:target()})
+  const r=f.step(dt,input,{ship:ships[s.ship],gear:s.gear,levels:s.mods[s.ship],load:Math.min(1,(load()+seats()*.22)/capacity()),sling:sling(),time:s.time,assist:prefs.assist,weather,target:tracking||tourPoint()?null:target()})
   if(r.boost&&!prevBoost)sound('boost')
   prevBoost=r.boost
   if(r.ring){sound('pickup');s.rings++;toast(t('氣流連鎖 × ','Wind chain × ')+r.chain)}
@@ -525,7 +594,11 @@ function update(dt){
     const g=item(j),rule=g.rule
     if(w===4||w===5||w===6)j.risk=(j.risk||0)+dt
     if(!input.auto)j.manual=(j.manual||0)+dt
-    if(j.type?.[1]==='Passenger' && (r.hit||Math.abs(f.roll)>.44))j.comfortLost=true
+    j.trip??=passengerTrip(j)
+    if(j.trip&&tickTrip(j,dt,{roll:f.roll,hit:r.hit,vertical:f.vel.y,speed:f.vel.length(),weather:w,position:f.pos}).checkpoint){
+      sound('pickup');toast(t('觀景點已打卡','Lookout visited')+' · '+j.trip.seen+'/'+j.trip.stops.length);save()
+    }
+    if(j.transit)continue
     const protectedCold=s.gear.includes(0),insulated=s.gear.includes(8)
     let decay=0
     if(rule==='rain'&&[2,6].includes(w)&&!s.gear.includes(1))decay=.65
@@ -537,7 +610,9 @@ function update(dt){
     j.condition=Math.max(0,j.condition-dt*decay-r.hit*(['fragile','precise','special'].includes(rule)?1:.35))
   }
   if(!session){
-    journal.update(dt,f.pos,dayTime(),s.time,weather)
+    tickOffice(s,dt)
+    journal.update(dt,f.pos,dayTime(),s.time,weather,f.vel.length())
+    if(tracking?.encounter){tracking=journal.activePoint();if(tracking)tracking.encounter=true}
     if(tracking&&!journal.points().some(p=>p.x===tracking.x&&p.z===tracking.z)&&f.pos.distanceTo(tracking)<18)tracking=null
     if(s.time-lastSave>6){lastSave=s.time;save()}
   }
@@ -551,13 +626,14 @@ function draw(now){
   elapsed+=dt
   buildShip()
   if(!home&&!panel&&!photo)update(dt)
+  drawDispatch(elapsed,photo?0:dt)
   if(volume){
     volume.gain.value=(!panel&&!home&&!photo&&prefs.sound)?.03:0
     osc.frequency.value=70+s.ship*3+f.vel.length()*2
   }
-  const a=target()
-  beacon.visible=!home&&!photo&&!!(tracking||a)
-  if(beacon.visible){beacon.position.copy(tracking??point(a));arrow.position.y=10+Math.sin(elapsed*3)}
+  const a=target(),tour=tourPoint()
+  beacon.visible=!home&&!photo&&!!(tracking||tour||a)
+  if(beacon.visible){beacon.position.copy(tracking??tour??point(a));arrow.position.y=10+Math.sin(elapsed*3)}
   gates.visible=!home&&!photo
   if(home||session)journal.visible(false)
   const speed=f.vel.length()

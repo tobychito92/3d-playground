@@ -1,3 +1,4 @@
+import {office, routeDestinations, sendWorker, claimRoute, recallRoute} from './operations.js'
 import * as T from 'three'
 import { makeShip } from './fleet.js'
 import { ships, islands } from './career.js'
@@ -81,10 +82,10 @@ export function shop({s,t,save,toast,el},tab) {
   const garage=tab==='garage'
   const tr=pair=>t(...pair)
   const labels=garage?[t('飛艇','Fleet'),t('改裝','Parts'),t('設備','Gear'),t('外觀','Style')]:
-    [t('郵局','HQ'),t('設施','Build'),t('員工','Staff'),t('分店','Branches')]
-  let page=0, id=s.ship, editName=''
+    [t('郵局','HQ'),t('設施','Build'),t('員工','Staff'),t('分店','Branches'),t('派班','Dispatch')]
+  let page=0, id=s.ship, editName='', depot=[0,...s.branches].includes(s.port)?s.port:0
   const box=document.createElement('div')
-  box.className='shop'
+  box.className=garage?'shop':'shop shop-office'
   box.innerHTML=`
     <div class="sh-wallet"></div>
     <div class="sh-layout">
@@ -129,9 +130,9 @@ export function shop({s,t,save,toast,el},tab) {
     [t('紀念品商店','Souvenir shop'),t('小費 +5%','Tips +5%'),2300]
   ]
   const people=[
-    [t('小樂 · 見習郵差','Lok · Courier'),t('每次交件另賺 $120','Earns $120 per drop'),2200],
-    [t('飛仔 · 速遞員','Fei · Sprinter'),t('限時配送獎勵 +$100','Timed deliveries +$100'),1800],
-    [t('阿鐵 · 機械師','Tin · Mechanic'),t('改裝費 −15%','15% off upgrades'),2500],
+    [t('小樂 · 見習郵差','Lok · Courier'),t('負責自動短途郵線','Runs local mail routes'),2200],
+    [t('飛仔 · 速遞員','Fei · Sprinter'),t('巡航快，縮短自動航程','Faster dispatch routes'),1800],
+    [t('阿鐵 · 機械師','Tin · Mechanic'),t('改裝折扣隨等級增加','Upgrade discount improves with rank'),2500],
     [t('阿雪 · 氣象員','Suet · Forecaster'),t('預報天氣','Weather forecast'),1200],
     [t('浩哥 · 倉務員','Ho · Loader'),t('載重 +1','Capacity +1'),1900],
     [t('阿嵐 · 探險家','Lan · Explorer'),t('追蹤附近寶物','Find nearby treasure'),2400]
@@ -176,7 +177,7 @@ export function shop({s,t,save,toast,el},tab) {
       ()=>{id=k;draw()},id===k?'sh-sel':'' )).join('')+'</div>'
     if(!owned())return note(t('先購買飛艇，或返回飛艇頁選擇已擁有嘅型號。','Purchase this model or choose one you own.'))
     if(page===1){
-      const factor=1-(s.facilities.includes(1)?.2:0)-(s.staff.includes(2)?.15:0)
+      const factor=1-(s.facilities.includes(1)?.2:0)-(s.staff.includes(2)?.15+Math.min(4,Math.floor(s.crew[2]/5))*.02:0)
       return note(t('每級提升 · 改裝只套用到目前預覽嘅飛艇','Per-level gains for this model only'))+parts.map(([name,hint],i)=>{
         const lev=s.mods[id][i]
         return row(name+' · Lv.'+lev,hint,lev>=5?check('MAX'):buy(Math.round([0,330,700,1300,2200][lev]*factor),()=>s.mods[id][i]++))
@@ -204,24 +205,44 @@ export function shop({s,t,save,toast,el},tab) {
       '<div class="sh-swatch">'+[0,1,2,3].map(k=>button(k||'–',()=>update(key,k),looks[key]===k?'sh-sel':'')).join('')+'</div>')).join('')
   }
   function officeInfo(){
-    const ownership=[[s.facilities.length,t('已建設施','Facilities')],[s.staff.length,t('員工','Team')],[s.branches.length,t('分店','Branches')]]
+    const ownership=[[s.facilities.length,t('已建設施','Facilities')],[s.staff.length,t('員工','Team')],[s.branches.length,t('分店','Branches'),t('派班','Dispatch')]]
     return `<div class="sh-hq"><strong>✉</strong><small>Lv. ${s.level}</small><b>${offices[s.level-1]}</b></div>
       <div class="sh-totals">${ownership.map(([n,title])=>`<div><b>${n}</b><small>${title}</small></div>`).join('')}</div>`
   }
   function officeList(){
     if(!page) {
-      const benefits=[t('一般委託','Standard orders'),t('興建設施','Construction'),t('招聘員工','Recruitment'),t('額外設備槽','Extra gear slot'),t('開設分店','Branches')]
+      const benefits=[t('一般委託','Standard orders'),t('興建設施','Construction'),t('招聘員工','Recruitment'),t('自動郵線及額外設備槽','Postal dispatch and extra gear slot'),t('開設分店','Branches')]
       return offices.map((name,i)=>row('Lv.'+(i+1)+' · '+name,benefits[i],s.level>i?check(t('已開放','Open')):s.level===i?buy([0,1200,2900,5800,9600][i],()=>s.level++,t('升級','Upgrade')):'—')).join('')
     }
+    if(page===4){
+      const d=office(s)
+      if(s.level<4)return note(t('郵局達 Lv.4 解鎖派班。','Upgrade to HQ Lv.4 to dispatch staff.'))
+      const posts=[0,...s.branches]
+      const chooser=posts.length>1?'<div class="row">'+posts.map(i=>button(tr(islands[i].name),()=>{depot=i;draw()},i===depot?'sh-pay':'')).join('')+'</div>':''
+      const summary=note(t('已完成 ','Completed ')+d.done+' · '+t('淨郵費 ','Net revenue ')+money(d.earned)+' · '+t('後備件 ','Spare kits ')+d.kits)
+      return summary+chooser+[0,1].map(worker=>{
+        const r=d.routes.find(v=>v.worker===worker)
+        if(!s.staff.includes(worker)&&!r)return row(people[worker][0],t('先聘請員工','Hire this worker first'),'—')
+        if(r){
+          const ready=r.progress>=r.eta,net=r.pay-r.wage
+          return row(people[worker][0],
+            tr(islands[r.from].name)+' → '+tr(islands[r.to].name)+' · '+(ready?t('結算 ','Ready ')+money(net):Math.ceil(r.eta-r.progress)+'s · '+t('人工 ','Wage ')+money(r.wage)),
+            ready?button(t('收取 ','Claim ')+money(net),()=>{claimRoute(s,worker);save();draw()},'sh-pay'):
+                  button(t('召回','Recall'),()=>{recallRoute(s,worker);save();draw()}))
+        }
+        return '<div class="sh-dispatch"><b>'+people[worker][0]+'</b><small>'+t('由 ','From ')+tr(islands[depot].name)+'</small><div class="sh-destinations">'+routeDestinations(s,depot).map(to=>
+          button(tr(islands[to].name),()=>{if(sendWorker(s,worker,depot,to)){save();draw();toast(t('已派班','Dispatched'))}})).join('')+'</div></div>'
+      }).join('')+note(t('飛行期間推進員工航程。只代送普通郵件，完成後扣除人工再領取。','Staff progress while you fly. They carry ordinary mail only. Claim the net fare after completion.'))
+    }
     if(page===3) {
-      const headsUp=note(t('每間分店為見習郵差每次送貨增加 $30。到訪其他島嶼後可喺當地開設分店。','Each branch adds $30 to courier income. Establish a branch at the island you are visiting.'))
+      const headsUp=note(t('分店可以做派班起點，並接通附近其他分店。到訪其他島嶼可喺當地開設。','Branches serve as dispatch hubs and link nearby branches. Build one at the island you are visiting.'))
       const build=s.level<5?note(t('郵局達 Lv.5 解鎖','Requires HQ Lv.5')):
         s.port===0?note(t('此處為總部','This is your headquarters')):
         s.branches.includes(s.port)?'':row(tr(islands[s.port].name),t('目前停泊地','Current port'),buy(3100,()=>s.branches.push(s.port),t('開設','Build')))
       return headsUp+build+s.branches.map(i=>row(tr(islands[i].name),'',check(t('營業中','Open')))).join('')
     }
     const isStaff=page===2, collection=isStaff?s.staff:s.facilities, locked=s.level<page+1
-    return (isStaff?note(t('每送達 5 件升一級，最高 Lv.5。每次升級為每單帶來額外 $15。','Level up every five deliveries to Lv.5. Each level adds $15 per job.')):'')+(locked?note(t('需要郵局','Requires HQ')+' Lv.'+(page+1)):'')+(isStaff?people:buildings).map(([name,desc,price],i)=>
+    return (isStaff?note(t('每累積 5 次本職工作升一級，最高 Lv.5。郵差升級後出貨更快。','Level up every five role-specific jobs, up to Lv.5. Experienced couriers fly faster.')):'')+(locked?note(t('需要郵局','Requires HQ')+' Lv.'+(page+1)):'')+(isStaff?people:buildings).map(([name,desc,price],i)=>
       row(name+(isStaff&&collection.includes(i)?' · Lv.'+(1+Math.min(4,Math.floor(s.crew[i]/5))):''),desc,collection.includes(i)?check(isStaff?t('已聘請','Hired'):t('已建成','Built')):locked?tag(money(price)):buy(price,()=>collection.push(i)))).join('')
   }
   function draw(){

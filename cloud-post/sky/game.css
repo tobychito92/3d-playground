@@ -56,3 +56,5 @@ h2{font-size:1.3rem;margin:0;flex:1}h3,p{margin:6px 0 10px}p{font-weight:500;lin
 @media(max-width:850px){#freight span:nth-child(n+4){display:none}}
 .english h1{font-size:min(6.8vw,10vh);letter-spacing:-.02em}
 @media(orientation:portrait){.english h1{font-size:13vw}}
+.event-hint{display:inline-block;max-width:min(66vw,28rem);border-radius:100px;padding:.42rem .8rem;background:#193c53e8;color:#fff9ed;font-family:system-ui,sans-serif;font-size:clamp(.72rem,2.5vw,.9rem)}
+#guide button+button,#guide .event-hint+button{margin-left:.35rem}

@@ -19,6 +19,7 @@ def js(f):
         bank={p.stem[4:]:asset(p) for p in (here.parent/'assets/audio').glob('sfx_*.wav')}
         s=s.replace("'../assets/audio/sfx_'+k+'.wav'",'('+json.dumps(bank)+')[k]')
         s=s.replace('../assets/audio/bgm_sky_post.mp3',asset('../assets/audio/bgm_sky_post.mp3'))
+        s=s.replace('href="../"','href="https://tobychito92.github.io/3d-playground/cloud-post/"')
     return data(s.encode(),'text/javascript')
 def inline(match):
     css=(here/match[1]).read_text()

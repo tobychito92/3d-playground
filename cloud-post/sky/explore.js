@@ -1,3 +1,4 @@
+import {events, makeEvent, hydrateEvent, eventPoint, tickEvent, useEvent, office} from './operations.js'
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {islands} from './career.js';
@@ -47,16 +48,17 @@ const lore = [
   ['原來飛得再遠，都會有人記得你。','No matter how far you fly, someone remembers.'],
   ['最後一封信得兩個字，返嚟。','The last letter says just two words. Come home.'],
 ];
-const events = [
-  ['故障郵船','Stranded courier','送上後備零件','Bring spare parts'],
-  ['流動商船','Travelling merchant','領取試用貨款','Collect a merchant grant'],
-  ['雲海巨鯨','Sky leviathan','靠近觀察','Log a sighting'],
-  ['彩虹之門','Rainbow arch','穿過彩虹','Cross the rainbow'],
-  ['流星雨','Meteor shower','收集星塵','Gather stardust'],
-  ['散落郵件','Scattered letters','救回郵袋','Rescue the mailbag'],
-  ['漂浮寶箱','Drifting chest','靠近開箱','Open the chest'],
-  ['浮空遺跡','Drifting ruins','調查石環','Inspect the ruins'],
-];
+const brief = [
+  ['靠近故障郵船，接通無線電。','Hail the stranded courier at close range.'],
+  ['靠近商船，開啟限時交易。','Approach the trader to browse its stock.'],
+  ['慢飛伴航 6 秒，唔好撞到佢。','Escort the whale slowly for six seconds.'],
+  ['穿過三道彩虹門。','Fly through three rainbow gates.'],
+  ['追蹤夜空三塊流星碎片。','Track three falling fragments.'],
+  ['跟風撿回三袋郵件。','Recover three mailbags drifting on the wind.'],
+  ['貼近而唔好撞。慢飛 2 秒，再打撈。','Match its drift for two seconds, then recover it.'],
+  ['靠近石環，按次序喚醒三枚符印。','Approach the ruin and awaken three runes in order.'],
+]
+const runes=[['雲','Cloud'],['星','Star'],['月','Moon']]
 const tau=Math.PI*2;
 
 // Build each silhouette once. Vertex colours keep each family to a single draw.
@@ -199,16 +201,12 @@ export function explore(ctx,scene){
     }
     for(const k of ['clock','next','turn','claims','cleared'])if(!Number.isFinite(c[k])||c[k]<0)delete c[k];
     for(const k of ['turn','claims','cleared'])if(!Number.isSafeInteger(c[k]))delete c[k];
-    if(c.event){
-      const e=c.event;
-      if(!Number.isInteger(e.i)||!events[e.i]||![e.x,e.y,e.z,e.until].every(Number.isFinite))delete c.event;
-      else {e.event=true;e.variant=e.i+7;}
-    }
+    if(c.event)c.event=hydrateEvent(c.event);
     pending=all.filter(p=>!found(p));
   }
   sync();
   const label=p=>{
-    if(p.event)return t(...events[p.i].slice(0,2));
+    if(p.event)return t(...events[p.i].name);
     if(p.cat===5)return t(fauna[0][p.i],fauna[1][p.i]);
     return t(...categories[p.cat].slice(2,4))+' '+String(p.i+1).padStart(2,'0');
   };
@@ -237,49 +235,108 @@ export function explore(ctx,scene){
     if(swim||p.variant===2)m.setColorAt(k,new T.Color().setHSL((p.i*.14+.41)%1,.73,.8));
   }
   const radar=()=>s.gear.includes(3)||s.staff.includes(5);
+  const reach=()=>s.staff.includes(5)?Math.min(4,Math.floor((s.crew?.[5]??0)/5))*14:0;
   const count=()=>{sync();return all.length-pending.length;};
   function points(){
     sync();
-    const list=pending.filter(p=>current.distanceToSquared(p)<(radar()?310:105)**2);
-    if(c.event)list.unshift(c.event);
-    return list.map(marker);
+    const list=pending.filter(p=>current.distanceToSquared(p)<(radar()?310+reach():105)**2);
+    const p=activePoint()
+    return [...(p?[p]:[]),...list.map(marker)]
+  }
+  function activePoint(){
+    sync()
+    return c.event?{...eventPoint(c.event,c.clock||0),label:label(c.event),encounter:true}:null
+  }
+  function objective(e){
+    const meter=(n,max)=>' · '+n+'/'+max
+    if(e.i===0&&e.step===1)return t('去光標撿後備件','Recover a spare kit at the beacon')
+    if(e.i===0&&e.step===2)return t('返回郵船維修','Return to repair the courier')
+    if(e.i===2)return t(...brief[e.i])+meter(Math.floor(e.hold),6)
+    if(e.i>=3&&e.i<=5)return t(...brief[e.i])+meter(e.step,3)
+    if(e.i===6)return t(...brief[e.i])+meter(Math.floor(e.hold),2)
+    if(e.i===7)return t('符印 ','Runes ')+e.sequence.map(i=>t(...runes[i])).join(' → ')+meter(e.step,3)
+    return t(...brief[e.i])
   }
   function reward(p){
-    const amount=Math.round((p.event?450:[90,120,55,270,90,150,350][p.cat])*(s.facilities.includes(7)?1.25:1));
-    s.cash+=amount; s.xp+=p.event?40:10;
-    if(p.event){
-      c.event=null;
-      c.cleared=(c.cleared||0)+1;
-    }else{
-      record(p).push(p.i);pending=pending.filter(item=>item!==p);
+    const amount=Math.round(([90,120,55,270,90,150,350][p.cat])*(s.facilities.includes(7)?1.25:1));
+    s.cash+=amount;s.xp+=10;
+    if(s.staff.includes(5))s.crew[5]++;
+    record(p).push(p.i);pending=pending.filter(item=>item!==p);
+    toast('✓ '+label(p)+'  +$'+amount);save();
+  }
+  function finish(e,details={}){
+    const amount=Math.round(events[e.i].pay*(s.facilities.includes(7)?1.25:1));
+    s.cash+=amount;s.xp+=40;
+    if(details.item==='kit'&&e.i!==1){const d=office(s);d.kits=Math.min(20,d.kits+1)}
+    c.event=null;c.cleared=(c.cleared||0)+1;
+    toast('✓ '+label(e)+(amount?'  +$'+amount:''));save();
+  }
+  const flightPos=new T.Vector3()
+  let velocity=0
+  function interactionChoices(e){
+    if(e.i===1){
+      const id=[3,4,5,8,9].find(id=>!s.equipment.includes(id))
+      const gear=[['寶藏雷達','Treasure radar'],['抗風陀螺儀','Gust gyro'],['後備電池','Boost battery'],['恆溫艙','Insulated bay'],['天氣雷達','Weather radar']]
+      return [['trade-kit',t('後備件 $145','Spare kit $145')],
+        ...(id==null?[]:[['trade-gear',t(...gear[[3,4,5,8,9].indexOf(id)])+' $'+(480+id*35)]])]
     }
-    toast('✓ '+label(p)+'  +$'+amount);
-    save();
+    return e.i===7?runes.map((r,i)=>['rune-'+i,t(...r)]):[]
+  }
+  function nearby(pos){
+    sync()
+    const e=c.event,p=activePoint()
+    if(!e||!p||pos.distanceTo(p)>22)return null
+    const interactRange=pos.distanceTo(p)<=19
+    const action=!interactRange?null:e.i===0?(e.step===0?'hail':e.step===2?'repair':null):[1,7].includes(e.i)?'open':e.i===6&&e.hold>=2?'recover':null
+    const names={hail:t('接通郵船','Hail courier'),repair:t('修理郵船','Repair courier'),recover:t('打撈寶箱','Recover chest'),open:e.i===1?t('交易','Trade'):t('啟動符印','Align runes')}
+    return {action,label:action?names[action]:objective(e)}
+  }
+  function interact(which){
+    sync()
+    const e=c.event
+    if(!e||!nearby(flightPos))return
+    if(which==='open'){
+      if(![1,7].includes(e.i)||flightPos.distanceTo(activePoint())>19)return
+      ctx.encounter(label(e),objective(e),interactionChoices(e));return
+    }
+    const result=useEvent(e,which,{position:flightPos,clock:c.clock,speed:velocity},s)
+    if(result.status==='complete'){
+      finish(e,result)
+      if(e.i===1||e.i===7)ctx.close()
+    } else if(result.status==='advance'||result.status==='wrong'){
+      if(e.i===7)ctx.encounter(label(e),objective(e),interactionChoices(e))
+      toast(result.status==='wrong'?t('次序錯誤，再睇一次提示','Wrong order; read the clue again'):objective(e))
+      save()
+    } else if(result.status==='funds')toast(t('郵費不足或後備件已滿','Not enough funds or kit bay full'))
   }
   let displayTime=1;
-  function update(dt,pos,hour,time,weather){
-    sync();
+  function update(dt,pos,hour,time,weather,speed=0){
+    sync();flightPos.copy(pos);velocity=speed;
     current.copy(pos);current.y+=3;
     c.clock=(c.clock||0)+dt;
-    if(c.event && c.clock>c.event.until)c.event=null;
+    if(c.event){
+      const next=tickEvent(c.event,{position:pos,clock:c.clock,dt,speed,weather})
+      if(next==='complete')finish(c.event)
+      else if(next==='expired'){c.event=null;toast(t('世界事件已結束','The encounter has ended'));save()}
+      else if(next==='advance'){toast(objective(c.event));save()}
+    }
     if(!c.event&&c.clock>=(c.next??42)){
-      // Cycle through every event before reshuffling the approach direction.
-      const turn=c.turn||0, a=turn*2.4+hour*.7+weather*.3;
-      const i=(turn*5)%events.length;
-      const x=T.MathUtils.clamp(pos.x+Math.cos(a)*82,-730,730);
-      const z=T.MathUtils.clamp(pos.z+Math.sin(a)*82,-680,1070);
-      const y=Math.max(24,...islands.filter(b=>Math.hypot(x-b.x,z-b.z)<b.r+18).map(b=>b.y+45),Math.min(96,pos.y+10));
-      c.event={event:true,i,variant:i+7,x,y,z,until:c.clock+65};
-      c.next=c.clock+100;c.turn=turn+1;
+      let turn=c.turn||0, i=(turn*5)%events.length
+      if(i===4&&hour>=5&&hour<20)i=5
+      const a=turn*2.4+hour*.7+weather*.3
+      const x=T.MathUtils.clamp(pos.x+Math.cos(a)*82,-705,705);
+      const z=T.MathUtils.clamp(pos.z+Math.sin(a)*82,-650,1040);
+      const y=Math.max(29,...islands.filter(b=>Math.hypot(x-b.x,z-b.z)<b.r+18).map(b=>b.y+41),Math.min(91,pos.y+8));
+      c.event=makeEvent(i,{x,y,z},c.clock,turn)
+      c.next=c.event.until+21;c.turn=turn+1;
       toast('✦ '+label(c.event)+' · '+t('圖鑑可追蹤','Track in journal'));
       save();
     }
-    if(c.event&&current.distanceToSquared(c.event)<12**2)reward(c.event);
     displayTime+=dt;
     if(displayTime<.045)return;
     displayTime=0;
     for(const b of batches.values()) b.count=0;
-    if(c.event)place(c.event,time);
+    if(c.event)place({...c.event,...eventPoint(c.event,c.clock)},time);
     for(const p of pending){
       const d=current.distanceToSquared(p);
       if(d<(s.gear.includes(6)?15:9)**2)reward(p);
@@ -308,7 +365,7 @@ export function explore(ctx,scene){
           ✦ ${t('事件','Events')} ${c.cleared||0}</span>
         <button class="j-redeem" ${unclaimed?'':'disabled'}>${unclaimed?t('領取','Claim')+' $'+unclaimed*500:t('每 10 件 +$500','Every 10 earns $500')}</button>
       </div>
-      ${e?`<button class="j-event">✦ ${label(e)} · ${t(...events[e.i].slice(2))} · ${Math.ceil(e.until-c.clock)}s　${t('追蹤','Track')} ↗</button>`:''}
+      ${e?`<button class="j-event">✦ ${label(e)} · ${objective(e)} · ${Math.ceil(e.until-c.clock)}s　${t('追蹤','Track')} ↗</button>`:''}
       <div class="j-tabs">${categories.map(([k,n,z,h,sym],id)=>`<button data-tab="${id}" aria-pressed="${id===cat}">${sym} ${t(z,h)}<small>${c[k].length} / ${n}</small></button>`).join('')}</div>
       <p><b>${t(zh,en)} · ${c[key].length}/${total}</b>　${t(hint,hintEN)}</p>
       <p>${t('距離由近至遠。飛至標記 9 米內自動收集。','Nearest first. Fly within 9 m to collect.')}</p>
@@ -326,7 +383,7 @@ export function explore(ctx,scene){
       save();toast('+$'+unclaimed*500);journal(el);
     };
     const track=p=>{ctx.close();ctx.track(marker(p));};
-    if(e)root.querySelector('.j-event').onclick=()=>track(e);
+    if(e)root.querySelector('.j-event').onclick=()=>{ctx.close();ctx.track(activePoint())};
     root.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>{cat=Number(button.dataset.tab);journal(el);});
     root.querySelectorAll('[data-point]').forEach(button=>button.onclick=()=>track(list[Number(button.dataset.point)]));
   }
@@ -337,5 +394,5 @@ export function explore(ctx,scene){
     for(const b of batches.values()){scene.remove(b);b.geometry.dispose();b.dispose();}
     material.dispose();batches.clear();
   }
-  return {update,journal,points,count,dispose,visible};
+  return {update,journal,points,count,dispose,visible,activePoint,nearby,interact};
 }
