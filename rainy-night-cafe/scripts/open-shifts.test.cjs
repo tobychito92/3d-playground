@@ -27,10 +27,15 @@ test('Eight complete shift schedules, all start on a fresh save and finish in st
   assert.equal(signatures.size, 8);
   const invalid = fresh(); invalid.startShift(99); assert.equal(invalid.screen, 'title');
 });
-test('Eighteen unique bilingual recipes actually cook at named stations and appear in playable orders', () => {
-  assert.equal(RECIPE_LIST.length, 18);
-  assert.equal(new Set(RECIPE_LIST.map(x => x.id)).size, 18);
+test('64 unique bilingual recipes actually cook at named stations and appear in playable orders', () => {
+  assert.equal(RECIPE_LIST.length, 64);
+  assert.equal(new Set(RECIPE_LIST.map(x => x.id)).size, 64);
   const orderPool = new Set(NIGHT_CONFIGS.flatMap(n => n.arrivals.flatMap(a => a.groupItems || [a.recipe])));
+  const stream = marketStream(421);
+  for(let i=0;i<1500;i++){
+    const {entry} = stream(80);
+    for(const id of entry.groupItems || [entry.recipe])orderPool.add(id);
+  }
   for (const recipe of RECIPE_LIST) {
     assert.notEqual(getRecipeName(recipe.id, 'zh-HK'), getRecipeName(recipe.id, 'en'));
     assert.ok(orderPool.has(recipe.id), recipe.id + ' never ordered');
@@ -51,13 +56,13 @@ test('Eighteen unique bilingual recipes actually cook at named stations and appe
     assert.equal(table.customer.status, 'eating');
   }
 });
-test('Endless is directly available without erasing best and can order all 18 items', () => {
+test('Endless is directly available without erasing best and can order all 64 items', () => {
   const sim = fresh(); sim.marketBest = 37; sim.startNightMarket(421);
   assert.equal(sim.endless, true); assert.equal(sim.marketBest, 37);
   const draw = marketStream(421); const seen = new Set();
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 1500; i++) {
     const {entry} = draw(80);
     for (const id of entry.groupItems || [entry.recipe]) seen.add(id);
   }
-  assert.equal(seen.size, 18);
+  assert.equal(seen.size, 64);
 });

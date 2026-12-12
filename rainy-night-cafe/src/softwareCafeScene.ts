@@ -1,3 +1,4 @@
+import { frameCafe } from './view';
 import { foodParts } from './foodArt';
 import * as THREE from 'three';
 import {
@@ -150,7 +151,7 @@ export class SoftwareCafeScene implements CafeRenderer {
 
     this.camera.aspect = w / h;
     if (this.camera.aspect < 1.15) {
-      this.camera.fov = Math.min(50, CAMERA_CONFIG.fov + (1.15 - this.camera.aspect) * 30);
+      this.camera.fov = Math.min(60, CAMERA_CONFIG.fov + (1.15 - this.camera.aspect) * 34);
     } else {
       this.camera.fov = CAMERA_CONFIG.fov;
     }
@@ -159,6 +160,7 @@ export class SoftwareCafeScene implements CafeRenderer {
   }
 
   public render(dt: number): void {
+    frameCafe(this.camera,this.sim.player,Number(document.body.dataset.yaw)||0,Number(document.body.dataset.zoom)||1);
     this.elapsed += dt;
     this.updateWeather(dt);
 

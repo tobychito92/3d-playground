@@ -1,3 +1,5 @@
+import { cooking } from './cooking';
+import { recipeOptions } from './recipes';
 import { readCafeSetting, writeCafeSetting } from './playgama';
 import { AudioManager } from './audio';
 import {
@@ -150,6 +152,9 @@ const PLAYER_SPEED = 7.0;
 const CUSTOMER_WALK_SPEED = 4.8;
 
 export class GameSimulation {
+  public careerConfig?: NightConfig;
+  public staff: {x:number,z:number,role:string}[] = [];
+  public pace = 1;
   public screen: GameScreen = 'title';
   public singleShift = false;
   public night = 1;
@@ -202,13 +207,12 @@ export class GameSimulation {
   private clerkWait = 0;
 
   public static drinkOptions(recipe: RecipeId): DrinkOption[] {
-    if (recipe === 'iced_milk_tea' || recipe === 'iced_lemon_tea' || recipe === 'lemon_cola' || recipe === 'red_bean_ice') return ['noIce', 'lessSweet'];
-    if (recipe === 'hot_milk_tea' || recipe === 'yuenyeung') return ['lessSweet', 'teaSilk'];
-    return [];
+    return recipeOptions(recipe);
   }
   private orderOption(recipe: RecipeId): DrinkOption | undefined {
     if (this.night < 2 && !this.endless) return undefined;
-    const options = GameSimulation.drinkOptions(recipe);
+    const all = GameSimulation.drinkOptions(recipe);
+    const options = !this.endless && this.night===2 ? all.slice(0,2) : all;
     return options.length ? options[(this.night + this.nextCustomerId) % options.length] : undefined;
   }
   public seasonDrink(): void {
@@ -235,8 +239,7 @@ export class GameSimulation {
   }
   public burnProgress(station: StationState): number | null {
     if (!(this.night >= 2 || this.endless) || station.status !== 'ready' ||
-        !['griddle', 'stove'].includes(station.id) ||
-        !['luncheon_noodles','boiled_noodles','fried_toast','corned_egg','flat_noodles','beef_hor_fun','steamed_rice','pork_rice_base'].includes(station.activeIconKey)) return null;
+        !['griddle', 'stove'].includes(station.id)) return null;
     return Math.min(1,(station.readyAge ?? 0)/15);
   }
   private takeDish(item: HeldItem): boolean {
@@ -509,7 +512,7 @@ export class GameSimulation {
   }
 
   private setupNight(nightNum: number): void {
-    const cfg = NIGHT_CONFIGS[nightNum - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[nightNum - 1];
     this.night = nightNum;
     this.nightTimer = cfg.duration;
     this.nightElapsed = 0;
@@ -757,6 +760,7 @@ export class GameSimulation {
   }
 
   public step(dt: number, moveInput: Vec2): void {
+    cooking.tick(this.screen === 'playing',this.stations,dt);
     this.updatePopups(dt);
 
     if (this.screen !== 'playing') {
@@ -772,6 +776,7 @@ export class GameSimulation {
 
     this.updatePlayer(dt, moveInput);
     this.updateStations(dt);
+    if (!this.endless) dt *= this.pace;
     this.updateNightSchedule(dt);
     this.updateDineInCustomers(dt);
     this.updateGroupOrder(dt);
@@ -781,7 +786,7 @@ export class GameSimulation {
     this.checkNightCompletion();
   }
 
-  private updatePlayer(dt: number, moveInput: Vec2): void {
+  public updatePlayer(dt: number, moveInput: Vec2): void {
     const len = Math.hypot(moveInput.x, moveInput.z);
     if (len > 0.05) {
       const nx = moveInput.x / Math.max(1, len);
@@ -906,7 +911,7 @@ export class GameSimulation {
       this.updateNightMarket(dt);
       return;
     }
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
     if (this.introArrivalPaused && this.nextArrivalIdx > 0) return;
     this.nightElapsed += dt;
 
@@ -984,7 +989,7 @@ export class GameSimulation {
   }
 
   private spawnDineInCustomer(table: TableState, explicitRecipe?: RecipeId): void {
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
     const isTutorial = !this.seenFlows.dine_in;
     this.seenFlows.dine_in = true;
 
@@ -1019,7 +1024,7 @@ export class GameSimulation {
   }
 
   private spawnTakeawayCustomer(explicitRecipe?: RecipeId): void {
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
     const isTutorial = !this.seenFlows.takeaway;
     this.seenFlows.takeaway = true;
 
@@ -1053,7 +1058,7 @@ export class GameSimulation {
   }
 
   private spawnGroupOrder(explicitItems?: [RecipeId, RecipeId]): void {
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
     const isTutorial = !this.seenFlows.group;
     this.seenFlows.group = true;
 
@@ -1107,7 +1112,7 @@ export class GameSimulation {
     startPos: Vec2;
     members: Array<{ shirtColor: number; hairColor: number; offsetX: number }>;
   }): void {
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
     const id = this.nextCustomerId++;
     const bill: CheckoutBillState = {
       id,
@@ -1161,7 +1166,7 @@ export class GameSimulation {
   }
 
   private updateDineInCustomers(dt: number): void {
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
 
     for (const table of this.tables) {
       const cust = table.customer;
@@ -1224,7 +1229,7 @@ export class GameSimulation {
   private updateGroupOrder(dt: number): void {
     const grp = this.groupTable.group;
     if (!grp) return;
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
 
     if (grp.status === 'entering') {
       const arrived = this.moveEntityToward(grp, grp.targetPos, dt, CUSTOMER_WALK_SPEED);
@@ -1320,7 +1325,7 @@ export class GameSimulation {
   }
 
   private updateTakeawayCustomers(dt: number): void {
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
 
     for (let i = this.takeawayCustomers.length - 1; i >= 0; i--) {
       const tw = this.takeawayCustomers[i];
@@ -1398,7 +1403,7 @@ export class GameSimulation {
       return;
     }
     if (!this.clearing) return;
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
     if (this.nextArrivalIdx < cfg.arrivals.length || this.pendingQueue.length > 0) return;
 
     const anyDineIn = this.tables.some((t) => t.customer !== null);
@@ -1671,7 +1676,7 @@ export class GameSimulation {
     }
   }
 
-  private interactTable(tableId: number): void {
+  public interactTable(tableId: number): void {
     const table = this.tables.find((t) => t.id === tableId);
     if (!table) return;
 
@@ -1687,7 +1692,7 @@ export class GameSimulation {
     }
 
     if (!cust) return;
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
 
     if (cust.status === 'waiting_order') {
       cust.status = 'ordered';
@@ -1726,7 +1731,7 @@ export class GameSimulation {
 
       if (held.recipe === cust.recipe) {
         const basePrice = RECIPES[cust.recipe].price;
-        const quickBonus = this.tipFor(cust.patience / cust.maxPatience >= 0.38, 5, cust.option && held.option === cust.option ? 4 : 0);
+        const quickBonus = cooking.tip(held) + this.tipFor(cust.patience / cust.maxPatience >= 0.38, 5, cust.option && held.option === cust.option ? 4 : 0);
         const totalPay = basePrice + quickBonus;
 
         // Calculate tip at service, defer payment to Exit Cash Register!
@@ -1762,10 +1767,10 @@ export class GameSimulation {
     }
   }
 
-  private interactGroupTable(): void {
+  public interactGroupTable(): void {
     const grp = this.groupTable.group;
     if (!grp) return;
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
 
     if (grp.status === 'waiting_order') {
       grp.status = 'ordered';
@@ -1819,6 +1824,7 @@ export class GameSimulation {
       }
 
       grp.delivered[matchIdx] = true;
+      grp.customTips = (grp.customTips ?? 0) + cooking.tip(held);
       if (grp.options?.[matchIdx] && held.option === grp.options[matchIdx]) grp.customTips = (grp.customTips ?? 0) + 4;
       this.consumeTrayItem();
 
@@ -1896,7 +1902,7 @@ export class GameSimulation {
     const waiting = this.takeawayCustomers.find((tw) => tw.status === 'waiting_order');
     if (!waiting) return;
 
-    const cfg = NIGHT_CONFIGS[this.night - 1];
+    const cfg = this.careerConfig ?? NIGHT_CONFIGS[this.night - 1];
     const orderNum = this.nextOrderNumber++;
     waiting.orderNumber = orderNum;
     waiting.status = 'walking_pickup';
@@ -1945,6 +1951,7 @@ export class GameSimulation {
     }
 
     this.player.heldItem = {
+      ...held,
       kind: 'bag',
       recipe: held.recipe,
       orderNumber: match.orderNumber,
@@ -1989,7 +1996,7 @@ export class GameSimulation {
 
     // Takeaway pays immediately on pickup handoff and leaves directly (NO second register visit!)
     const basePrice = RECIPES[target.recipe].price + TAKEAWAY_PACK_BONUS;
-    const quickBonus = this.tipFor(target.patience / target.maxPatience >= 0.38, 5, target.option && held.option === target.option ? 4 : 0);
+    const quickBonus = cooking.tip(held) + this.tipFor(target.patience / target.maxPatience >= 0.38, 5, target.option && held.option === target.option ? 4 : 0);
     const totalPay = basePrice + quickBonus;
 
     this.consumeTrayItem();
@@ -2077,6 +2084,7 @@ export class GameSimulation {
       return;
     }
 
+    const ingredient = this.player.heldItem;
     this.player.heldItem = null; // consume the selected ingredient for this step
     st.status = 'cooking';
     st.progress = 0;
@@ -2085,6 +2093,7 @@ export class GameSimulation {
     st.activeLabel = opt.label;
     st.activeIconKey = opt.iconKey;
     this.audio.playSfx('cook_start');
+    cooking.start(st,ingredient,this.audio);
     this.onStateChange?.(this);
   }
 

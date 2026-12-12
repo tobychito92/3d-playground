@@ -1,3 +1,6 @@
+import { loadControls, setupControls } from './controls';
+import { createCoop } from './coop';
+import { openCareer, careerTick } from './career';
 import { initPlaygama, isGameBlocked, onPlatformState, platformSilent, playgamaLanguage, readCafeSetting, signalGameReady } from './playgama';
 import * as THREE from 'three';
 import { AudioManager } from './audio';
@@ -72,6 +75,7 @@ function bootstrap(): void {
   let syncUI = () => {};
   let syncTouch = () => {};
 
+  loadControls();
   const sim = new GameSimulation(audio, (s) => {
     syncTouch();
     syncWindowGameState();
@@ -81,6 +85,9 @@ function bootstrap(): void {
   sim.loadNightMarket();
   const { canvas, renderer: cafeRenderer } = createCafeRenderer(initialCanvas, sim);
   ui = new GameUI(sim, audio);
+  const controls = setupControls(sim,cafeRenderer,canvas,audio);
+  const coop = createCoop(sim,cafeRenderer,()=>syncTouch());
+  window.addEventListener('cafe-career',()=>openCareer(sim,night=>sim.startShift(night)));
 
   const getViewportSize = () => {
     const parent = canvas.parentElement;
@@ -109,6 +116,7 @@ function bootstrap(): void {
   let queuedOptionIndex: number | undefined = undefined;
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (document.querySelector('dialog[open]') || (e.target as Element)?.closest?.('input,textarea,select,[contenteditable=true]')) return;
     const code = e.code;
     const key = e.key.toLowerCase();
     if (sim.screen === 'playing' && !((code==='Space' || code==='Tab') && (e.target as HTMLElement | null)?.closest?.('button, a, input')) && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
@@ -192,16 +200,16 @@ function bootstrap(): void {
   }
 
   const readMoveInput = (): { x: number; z: number } => {
-    let sx = 0;
-    let sy = 0;
+    let sx = controls.stick.x;
+    let sy = controls.stick.y;
     const heldTouch = new Set(touchKeys.values());
-    if (heldTouch.has('KeyW') || keys.has('KeyW') || keys.has('ArrowUp')) sy += 1;
-    if (heldTouch.has('KeyS') || keys.has('KeyS') || keys.has('ArrowDown')) sy -= 1;
-    if (heldTouch.has('KeyA') || keys.has('KeyA') || keys.has('ArrowLeft')) sx -= 1;
-    if (heldTouch.has('KeyD') || keys.has('KeyD') || keys.has('ArrowRight')) sx += 1;
+    if (heldTouch.has('KeyW') || keys.has('KeyW') || !coop.local && keys.has('ArrowUp')) sy += 1;
+    if (heldTouch.has('KeyS') || keys.has('KeyS') || !coop.local && keys.has('ArrowDown')) sy -= 1;
+    if (heldTouch.has('KeyA') || keys.has('KeyA') || !coop.local && keys.has('ArrowLeft')) sx -= 1;
+    if (heldTouch.has('KeyD') || keys.has('KeyD') || !coop.local && keys.has('ArrowRight')) sx += 1;
 
     try {
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pads = !coop.local && navigator.getGamepads ? navigator.getGamepads() : [];
       for (const pad of pads) {
         if (!pad) continue;
         if (Math.abs(pad.axes[0] ?? 0) > 0.2) sx += pad.axes[0];
@@ -315,6 +323,7 @@ function bootstrap(): void {
         const steps = Math.max(1, Math.round(seconds / fixedDt));
         for (let i = 0; i < steps; i++) {
           sim.step(fixedDt, { x: 0, z: 0 });
+          careerTick(sim,fixedDt);
         }
         syncWindowGameState();
         syncUI();
@@ -356,7 +365,10 @@ function bootstrap(): void {
   }).finally(()=>{window.clearTimeout(readyTimer); signalGameReady();});
 
   const timer = new THREE.Timer();
+  let lastFrame = -Infinity;
   const loop = (now: number) => {
+    if (now - lastFrame < 1000/controls.prefs.fps - 1) { requestAnimationFrame(loop); return; }
+    lastFrame = now;
     timer.update(now);
     const dt = Math.min(0.05, timer.getDelta());
     if (isGameBlocked()) { requestAnimationFrame(loop); return; }
@@ -365,11 +377,12 @@ function bootstrap(): void {
       interactQueued = false;
       const optIdx = queuedOptionIndex;
       queuedOptionIndex = undefined;
-      sim.interact(optIdx);
+      coop.interact(optIdx);
     }
 
-    const move = readMoveInput();
-    sim.step(dt, move);
+    const move = controls.move(readMoveInput(),dt);
+    coop.step(dt, move, () => sim.step(dt, move));
+    careerTick(sim,dt);
     cafeRenderer.render(dt);
     syncUI();
     syncWindowGameState();

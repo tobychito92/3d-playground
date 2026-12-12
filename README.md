@@ -18,7 +18,7 @@ Eleven playable 3D browser games: 汽水灣飛車、妖怪搬屋公司、垃圾�
 - 怪獸洗衣房: four new shifts.
 - 泡泡特攻隊: four new arenas with different objectives.
 
-- 港式茶記: run a Hong Kong café for three nights, prepare ten menu items, pack takeaway orders, and collect dine-in bills at the till.
+- [港式茶記 · 街坊歲月](./rainy-night-cafe/): 64 recipes, eight shifts, three-night tour, endless market, a multi-day café career and 2–4 player co-op. [Build and play](./rainy-night-cafe/README.md).
 
 The shared browser renderer is Three.js 0.186.1, with its MIT license under `vendor/three/`.
 

@@ -1,0 +1,169 @@
+/* The shop sign and the printed shift roster share a palette with the order pads. */
+#overlay-layer:has(.shift-card){background:linear-gradient(120deg,#061f25aa,#111e263d 50%,#0913178c)}
+.shift-card{
+  --jade:#104d46; --rule:#bda782; --tomato:#a92f28;
+  max-width:min(94vw,676px);
+  background:#fff6df;
+  border:2px solid #322218;
+  border-radius:18px;
+  box-shadow:0 5px 0 #b99a68,0 8px 0 #231811,0 20px 50px #05131170;
+  padding:0 18px 17px;
+  scrollbar-width:thin;
+}
+.cafe-sign{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background-color:var(--jade);
+  background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);
+  background-size:20px 20px;
+  text-align:left;color:#fff5d3;
+  border-bottom:5px double #f4c86c;
+  margin:0 -18px 15px;padding:16px 20px;
+}
+.cafe-sign h1{font-size:clamp(1.5rem,4vw,2.4rem);font-weight:900;letter-spacing:.09em;line-height:1.25;margin:0 0 2px;text-shadow:0 3px #912d28}
+.cafe-sign h1+span{font-size:11px;font-weight:900;letter-spacing:.15em;color:#ffdf91}
+.sign-actions,.cafe-features{display:flex;align-items:stretch;gap:10px}
+.sign-actions .icon-btn{font:800 14px var(--cartoon-font);min-height:36px;width:auto;padding:0 10px;border:1px solid #f7da95;border-radius:8px;background:#103832;color:#fff7dc;box-shadow:0 2px 0 #052923}
+.sign-actions .icon-btn:hover{background:#245e54}
+.sign-actions .lang-pill-inactive{color:#fff4cd;opacity:1}
+.cafe-features button{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  text-align:left;cursor:pointer;flex:1;min-width:0;
+  border-radius:11px;border:1px solid #77271b;
+  background:#b93c2d;color:#fffbed;box-shadow:0 3px #792b20;
+  padding:11px 15px;font:900 21px/1.25 var(--cartoon-font);
+}
+.cafe-features button+button{background:#ffe4a0;color:#523018;border-color:#a46c2b;box-shadow:0 3px #986629}
+.cafe-features button:hover,.shift-card .shift-ticket:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.cafe-features button .ico-sm{width:36px;height:36px}
+.cafe-features button span{flex:1}
+.cafe-features small{display:block;font-size:12px;font-weight:600;margin-top:3px}
+.shift-card .shift-head{margin:19px 0 8px;gap:12px;color:var(--jade)}
+.shift-card .shift-head:before{content:'';flex:1;border-top:1px dashed var(--rule)}
+.shift-card .shift-head h2{order:-1}
+.shift-card .shift-ticket{
+  box-shadow:0 2px #e2ceac;border:1px solid var(--rule);border-radius:7px;
+  background:#fffdf2;gap:10px;min-height:56px;
+}
+.shift-card .shift-ticket b{color:#173f38;margin-bottom:4px}
+.shift-card .shift-ticket sup{padding:7px 4px 7px 11px;font-size:13px;border-left:1px dashed var(--rule);font-weight:900;color:var(--tomato)}
+.shift-card .shift-icon{background:#efe4c5;line-height:33px}
+.shift-card .shift-icon svg{width:23px;height:23px}
+.shift-card .cta-row{border-top:1px dashed var(--rule);padding-top:12px;margin-top:17px;gap:8px}
+.shift-card .cta-row button{min-height:38px;height:auto;border-radius:9px;border:1px solid var(--jade);padding:6px 12px;box-shadow:0 2px #285449;color:var(--jade);font:900 14px var(--cartoon-font)}
+.shift-card .cta-row button.mint{background:var(--jade);color:#fff6e1}
+.shift-card .cta-row button:hover{background:#c9efdf;color:var(--jade)}
+.shift-card button:focus-visible,.order-ledger button:focus-visible{outline:3px solid #2671e1;outline-offset:2px}
+.shift-report{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;text-align:left;font-size:14px;width:100%;padding:10px;border-block:1px dashed #aa9268;margin:6px 0 10px}
+.shift-report strong{text-align:right;color:#0d493e}
+.sticker-card.menu-card{display:flex;flex-direction:column;max-width:min(95vw,780px);padding:15px;gap:8px}
+.menu-card .modal-head-row{margin:0}
+.menu-filters{display:flex;gap:6px;flex-wrap:wrap}
+.menu-filters button,#menu-search{font:800 14px var(--cartoon-font);padding:6px 11px;border:1px solid #836c4b;background:#fffefa;border-radius:10px;color:#173e38}
+.menu-filters button{cursor:pointer}
+.menu-filters button[aria-pressed=true]{background:#104d46;color:white}
+#menu-search{width:100%;user-select:text;-webkit-user-select:text;font-size:16px}
+.menu-card .menu-grid{overflow-y:auto;min-height:60px;padding:1px 5px 5px 0;margin:0;touch-action:pan-y;overscroll-behavior:contain}
+.menu-card .menu-row{border:1px solid #aa9268;box-shadow:0 2px #cfb98e}
+.menu-card .menu-steps{font-size:12px}
+.menu-card .menu-row .ico-sm{width:32px;height:32px}
+.menu-card .menu-row[hidden],.order-ledger [hidden]{display:none}
+.menu-card #btn-close-menu{font-size:15px;padding:7px}
+.order-ledger{position:absolute;top:72px;left:16px;width:184px;font:800 12px var(--cartoon-font);color:#3c271d}
+.order-ledger button{pointer-events:auto;font:inherit;color:inherit;background:#fff6de;border:0;cursor:pointer}
+.ledger-tools{display:flex;gap:4px;align-items:center}
+.ledger-tools button{display:flex;gap:3px;align-items:center;padding:5px 6px;border-radius:7px;box-shadow:0 2px 0 #281e16;min-height:32px}
+.ledger-tools button[aria-pressed=true]{background:#c7f8df}
+.ledger-list{margin-top:7px;max-height:39dvh;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;pointer-events:auto;scrollbar-width:thin}
+.ledger-list:empty{display:none}
+.ledger-list button{display:block;position:relative;text-align:left;width:100%;margin-bottom:6px;padding:6px 8px 10px;border-radius:3px;border-left:4px solid #80b7a3;line-height:1.4}
+.ledger-list button[aria-pressed=true]{background:#ffedb0;border-left-color:#e47f09}
+.ledger-list button[aria-pressed=true] strong:before{content:'▶ '}
+.ledger-list button b{float:right;color:#874429}
+.ledger-list button span{display:block;border-top:1px dashed #bc9d71;margin-top:3px;padding-top:3px}
+.ledger-list button i{position:absolute;bottom:0;left:0;height:4px}
+.ledger-list .urgent strong:after{content:'！';color:#922322}
+.ledger-list button.urgent{border-left-color:#c52525}
+.sticker-tag.route-target,.tray-mini.route-target{background:#ffda62;z-index:2;outline:2px solid #fff5c1}
+.sticker-tag.route-target:before{content:'▼';position:absolute;left:50%;bottom:100%;transform:translateX(-50%);color:#ffda62;font-size:18px;-webkit-text-stroke:1px #4b2e11}
+.station-choices{background:#132925dc;max-height:min(29dvh,112px);padding:7px 6px;border-radius:14px;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin}
+.station-choices .choice-pill{white-space:normal;min-height:38px}
+@media(max-width:900px),(max-height:540px){
+  .hud-top,.hud-group{gap:4px}
+  .hud-pill,.hud-pill.queue-pill,.hud-pill.checkout-pill{border:2px solid;padding:4px 6px;font-size:12px;gap:3px;box-shadow:0 2px var(--ink)}
+  .hud-pill .ico{width:15px;height:15px}
+  .hud-top .icon-btn{min-width:32px;width:auto;height:32px;padding:0 5px;border-width:2px;font-size:13px}
+  .order-ledger{top:58px;left:9px;width:146px;font-size:11px}
+  .ledger-tools{gap:2px}.ledger-tools button{padding:4px 3px}
+  .sticker-tag{font-size:11px;padding:3px 6px;border-width:2px;box-shadow:0 2px #221a14}
+  .hud-bottom-row{gap:5px}
+  .next-step-pill,.tray-pill,.cue-chip{white-space:normal;padding:4px 8px;font-size:12px;border-width:2px}
+}
+@media(max-width:660px){
+  #overlay-layer{padding:7px}
+  #hud-layer{padding:7px}
+  .hud-center-cues{align-items:flex-end;margin-left:148px}
+  .hud-top{flex-direction:column}
+  .hud-group:last-child{align-self:flex-end}
+  .order-ledger{top:45px;left:7px}
+  .ledger-list{max-height:20dvh}
+  .ledger-list button{padding:4px 5px 8px}
+  .shift-card{padding:0 9px 12px;max-width:96vw}
+  .cafe-sign{padding:10px 11px;margin:0 -10px 10px}
+  .cafe-sign h1+span{font-size:9px;letter-spacing:.06em}
+  .sign-actions{gap:4px}.sign-actions .icon-btn{font-size:12px;padding:0 6px}
+  .cafe-features{gap:6px}
+  .cafe-features button{font-size:16px;gap:5px;padding:9px 6px}
+  .cafe-features small{font-size:10px}
+  .cafe-features button .ico-sm{width:25px;height:25px}
+  .shift-card .shift-head{gap:6px}
+  .shift-card .shift-head span{font-size:11px}
+  .shift-card .shift-ticket{gap:5px;min-height:60px}
+  .shift-card .shift-icon{line-height:23px}
+  .shift-card .shift-icon svg{width:18px;height:18px}
+  .shift-card .shift-grid{gap:6px}
+  .shift-ticket small{font-size:.65rem}
+  .shift-card .cta-row{gap:5px}
+  .shift-card .cta-row button{font-size:12px;padding:5px 8px}
+  .menu-filters button{padding:6px;font-size:12px}
+  .menu-card .modal-title{font-size:18px}
+  .sticker-tag{padding:2px 4px;max-width:42vw;white-space:normal;font-size:10px}
+  .sticker-tag:not(.route-target):is(.counter-pickup,.counter-packing,.counter-cashier,.counter-exit,.discard) span{display:none}
+}
+@media (any-pointer:coarse){
+  .hud-bottom-center{max-width:calc(100vw - 252px);margin-left:66px}
+}
+@media (any-pointer:coarse) and (max-width:620px){
+  .hud-bottom-center{margin:0 0 105px;max-width:95vw}
+}
+@media(max-height:510px) and (min-width:660px){
+  .shift-card{max-width:min(96vw,780px);padding-bottom:9px}
+  .cafe-sign{padding:6px 20px;margin-bottom:6px}
+  .cafe-sign h1{font-size:22px;display:inline;margin-right:12px}
+  .cafe-features button{font-size:16px;padding:4px 8px}
+  .cafe-features small{display:inline;margin-left:10px}
+  .shift-card .shift-head{margin:8px 0 4px}
+  .shift-card .shift-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:6px}
+  .shift-card .shift-ticket{min-height:44px;grid-template-columns:25px 1fr;padding:5px}
+  .shift-card .shift-ticket sup{display:none}
+  .shift-card .shift-ticket b{font-size:13px}
+  .shift-card .cta-row{margin-top:6px;padding-top:6px}
+  .ledger-list{max-height:26dvh}
+}
+@media(max-width:660px){
+  .cafe-sign{margin-inline:-9px}
+  .shift-card .cta-row .btn-help-circle{width:36px}
+  .hud-top .icon-btn.menu-btn span{display:none}
+  .hud-top .icon-btn.lang-btn{font-size:11px}
+  .hud-top .icon-btn{min-width:29px}
+}
+@media(max-width:364px){
+  .order-ledger{top:82px}
+  .cafe-sign h1+span{letter-spacing:0}
+  .shift-card .shift-ticket{min-height:54px}
+  .shift-card .shift-head span{font-size:10px}
+}
+@media(max-width:470px) and (any-pointer:coarse){
+  .order-ledger{top:80px;left:6px}
+  .ledger-list{max-height:17dvh}
+  .ledger-tools button{font-size:11px}
+}

@@ -1,3 +1,5 @@
+import { frameCafe } from './view';
+import { streetscape, tableSetting } from './streetscape';
 import { foodParts } from './foodArt';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -26,6 +28,7 @@ interface CustomerVisual {
   legL?: THREE.Object3D;
   legR?: THREE.Object3D;
   head?: THREE.Object3D;
+  mouth?: THREE.Object3D;
   servedDish?: THREE.Group;
 }
 
@@ -74,6 +77,13 @@ export class CafeScene implements CafeRenderer {
   private neonSignTex!: THREE.CanvasTexture;
 
   private elapsed = 0;
+  private lastWindowDraw = -1;
+  private low = false;
+  private updateStreet!: (time:number)=>void;
+  private stationModels = new Map<KitchenStationId,THREE.Group>();
+  private items = new Map<string,THREE.Group>();
+  private cameraYaw = 0;
+  private cameraZoom = 1;
 
   constructor(canvas: HTMLCanvasElement, sim: GameSimulation) {
     this.canvas = canvas;
@@ -139,6 +149,8 @@ export class CafeScene implements CafeRenderer {
     this.buildServiceFurniture();
     this.buildExtraKitchenStations();
     this.buildRainAndNeonExterior();
+    this.updateStreet = streetscape(this.scene,this.sim);
+    this.installCameraControls();
     this.resize();
   }
 
@@ -168,6 +180,17 @@ export class CafeScene implements CafeRenderer {
   }
 
   private createItemMesh(itemKey: string): THREE.Group {
+    // Immutable geometries and materials are shared across servings and stations.
+    let model=this.items.get(itemKey);
+    if(!model){
+      model=this.makeDish(itemKey);
+      model.scale.multiplyScalar(1.24);
+      this.items.set(itemKey,model);
+    }
+    return model.clone();
+  }
+
+  private makeDish(itemKey: string): THREE.Group {
     if (itemKey === 'bag') return this.createTakeawayBagMesh();
     if ((itemKey === 'pineapple_butter' || itemKey === 'pineapple_bun') && this.templates.dish_bun) {
       const m = this.templates.dish_bun.clone();
@@ -487,6 +510,7 @@ export class CafeScene implements CafeRenderer {
     if (playerModel) {
       this.playerModel = playerModel;
       this.playerGroup.add(this.playerModel);
+      this.dressCharacter(this.playerModel,-1);
       this.playerArmL = this.playerModel.getObjectByName('ArmL');
       this.playerArmR = this.playerModel.getObjectByName('ArmR');
       this.playerLegL = this.playerModel.getObjectByName('LegL');
@@ -499,6 +523,7 @@ export class CafeScene implements CafeRenderer {
         const tg = boothModel.clone();
         tg.position.set(table.pos.x, 0, table.pos.z);
         tg.visible = table.unlocked;
+        tableSetting(tg);
         this.scene.add(tg);
         this.tableGroups.set(table.id, tg);
 
@@ -515,6 +540,7 @@ export class CafeScene implements CafeRenderer {
       bunStationModel.position.set(bp.pos.x, 0, bp.pos.z);
       bunStationModel.rotation.y = bp.facingYaw;
       bunStationModel.scale.set(0.95, 1.0, 0.95);
+      this.stationModels.set('bakery',bunStationModel);
       this.scene.add(bunStationModel);
     }
 
@@ -523,6 +549,7 @@ export class CafeScene implements CafeRenderer {
       teaStationModel.position.set(bp.pos.x, 0, bp.pos.z);
       teaStationModel.rotation.y = bp.facingYaw;
       teaStationModel.scale.set(0.92, 1.0, 0.92);
+      this.stationModels.set('kettle',teaStationModel);
       this.scene.add(teaStationModel);
     }
 
@@ -579,6 +606,7 @@ export class CafeScene implements CafeRenderer {
     const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 11.2), kitchenMat);
     kitchenFloor.rotation.x = -Math.PI / 2;
     kitchenFloor.position.set(5.0, 0.008, -1.8);
+    kitchenFloor.name = 'KitchenFloor';
     kitchenFloor.receiveShadow = true;
     this.scene.add(kitchenFloor);
 
@@ -746,6 +774,7 @@ export class CafeScene implements CafeRenderer {
 
   private buildServiceFurniture(): void {
     const redVinyl = new THREE.MeshStandardMaterial({ color: 0xc22124, roughness: 0.48 });
+    redVinyl.name='RedVinylMat';
     const creamTrim = new THREE.MeshStandardMaterial({ color: 0xebd9b8, roughness: 0.5 });
     const darkWood = new THREE.MeshStandardMaterial({ color: 0x422619, roughness: 0.6 });
     const marble = new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.3 });
@@ -945,6 +974,7 @@ export class CafeScene implements CafeRenderer {
       const bp = STATION_BLUEPRINTS[sid];
       const g = new THREE.Group();
       g.position.set(bp.pos.x, 0, bp.pos.z);
+      this.stationModels.set(sid,g);
       const w = bp.halfSize.x * 1.92;
       const d = bp.halfSize.z * 1.92;
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, 0.86, d), cabinet);
@@ -1184,6 +1214,32 @@ export class CafeScene implements CafeRenderer {
     };
   }
 
+  private installCameraControls() {
+    const set=(yaw:number,zoom:number)=>{
+      const d=document.body.dataset;
+      d.yaw=String(Math.max(-25,Math.min(25,yaw)));
+      d.zoom=String(Math.max(.8,Math.min(1.45,zoom)));
+    };
+    window.addEventListener('keydown',(e)=>{
+      if(e.ctrlKey||e.altKey||e.metaKey||e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return;
+      if(e.code==='BracketLeft')set(this.cameraYaw-5,this.cameraZoom);
+      if(e.code==='BracketRight')set(this.cameraYaw+5,this.cameraZoom);
+      if(e.code==='Digit0')set(0,1);
+      if(e.code==='Minus'||e.code==='Equal')set(this.cameraYaw,this.cameraZoom+(e.code==='Minus'?-.05:.05));
+    });
+    this.canvas.addEventListener('wheel',e=>{
+      if(!e.ctrlKey)set(this.cameraYaw,this.cameraZoom-Math.sign(e.deltaY)*.05);
+    });
+  }
+
+  private updateCamera() {
+    const d=document.body.dataset;
+    const yaw=Number(d.yaw)||0, zoom=Number(d.zoom)||1;
+    this.cameraYaw=yaw;
+    this.cameraZoom=zoom;
+    frameCafe(this.camera,this.sim.player,yaw,zoom);
+  }
+
   public resize(): void {
     const parent = this.canvas.parentElement;
     const w = parent ? parent.clientWidth : window.innerWidth;
@@ -1192,7 +1248,7 @@ export class CafeScene implements CafeRenderer {
 
     this.camera.aspect = w / h;
     if (this.camera.aspect < 1.15) {
-      this.camera.fov = Math.min(50, CAMERA_CONFIG.fov + (1.15 - this.camera.aspect) * 30);
+      this.camera.fov = Math.min(60, CAMERA_CONFIG.fov + (1.15 - this.camera.aspect) * 34);
     } else {
       this.camera.fov = CAMERA_CONFIG.fov;
     }
@@ -1211,9 +1267,18 @@ export class CafeScene implements CafeRenderer {
 
   public render(dt: number): void {
     this.elapsed += dt;
+    const low=document.body.dataset.low==='1';
+    if(this.low!==low){
+      this.low=low;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,low?1:2));
+      this.renderer.shadowMap.enabled=!low;
+      this.resize();
+    }
+    this.updateCamera();
+    this.updateStreet(this.elapsed);
     this.updateWeatherAndNeon(dt);
     this.syncSimulationVisuals();
-    if (this.composer) {
+    if (this.composer && !this.low) {
       try {
         this.composer.render();
       } catch {
@@ -1226,6 +1291,10 @@ export class CafeScene implements CafeRenderer {
   }
 
   private updateWeatherAndNeon(dt: number): void {
+    const weather=document.body.dataset.weather;
+    this.rainLines.visible=weather!=='clear';
+    this.rainLines.geometry.setDrawRange(0,this.low?80:weather==='storm'?480:310);
+    if(weather==='storm')dt*=1.4;
     const pos = this.rainPositions;
     for (let i = 0; i < pos.length; i += 6) {
       pos[i] -= 0.7 * dt;
@@ -1245,6 +1314,10 @@ export class CafeScene implements CafeRenderer {
     }
     this.rainLines.geometry.attributes.position.needsUpdate = true;
 
+    // Decouple the canvas texture upload from the simulation framerate.
+    if(this.elapsed-this.lastWindowDraw<(this.low ? .18 : .055))return;
+    dt=this.elapsed-this.lastWindowDraw;
+    this.lastWindowDraw=this.elapsed;
     const ctx = this.windowCtx;
     ctx.clearRect(0, 0, 512, 256);
     const grad = ctx.createLinearGradient(0, 0, 512, 256);
@@ -1265,7 +1338,7 @@ export class CafeScene implements CafeRenderer {
 
     ctx.strokeStyle = 'rgba(210, 245, 255, 0.58)';
     ctx.lineWidth = 2;
-    for (const drop of this.raindrops) {
+    if(weather!=='clear')for (const drop of this.raindrops) {
       drop.y += drop.speed * dt;
       drop.x += 12 * dt;
       if (drop.y > 265) {
@@ -1288,6 +1361,49 @@ export class CafeScene implements CafeRenderer {
     }
   }
 
+  private faceBox = new THREE.BoxGeometry();
+  private glassesRing = new THREE.TorusGeometry(.049,.008,5,14);
+  private smile = new THREE.TorusGeometry(.042,.009,5,10,Math.PI);
+  private hat = new THREE.CylinderGeometry(.245,.22,.14,16);
+
+  // Reuse the same silhouettes for a customer's table and checkout appearances.
+  private dressCharacter(group:THREE.Group,style:number) {
+    const head=group.getObjectByName('Head');
+    if(!head)return;
+    const dark=new THREE.MeshStandardMaterial({color:0x40222a});
+    const mouth=new THREE.Mesh(this.smile,dark);
+    mouth.name='Smile';
+    mouth.position.set(0,.112,.202);
+    mouth.rotation.z=Math.PI;
+    mouth.scale.y=.52;
+    head.add(mouth);
+    if(style<0){
+      const cap=new THREE.Mesh(this.hat,new THREE.MeshStandardMaterial({color:style===-1?0xfff7de:0x167567}));
+      cap.position.set(0,.414,-.014);
+      head.add(cap);
+      const brim=new THREE.Mesh(this.faceBox,new THREE.MeshStandardMaterial({color:style===-1?0xc93834:0xf9d08f}));
+      brim.position.set(0,.354,.158);
+      brim.scale.set(.41,.04,.22);
+      head.add(brim);
+    } else if(style%3===0){
+      for(const side of [-1,1]){
+        const lens=new THREE.Mesh(this.glassesRing,dark);
+        lens.position.set(side*.069,.178,.211);
+        head.add(lens);
+      }
+      const bridge=new THREE.Mesh(this.faceBox,dark);
+      bridge.scale.set(.05,.018,.019);
+      bridge.position.set(0,.18,.211);
+      head.add(bridge);
+    } else if(style%3===1){
+      const bow=new THREE.Mesh(this.faceBox,new THREE.MeshStandardMaterial({color:0xfc7768}));
+      bow.position.set(.14,.344,.107);
+      bow.rotation.z=.35;
+      bow.scale.set(.17,.077,.088);
+      head.add(bow);
+    }
+  }
+
   private getOrCreateCustomerVisual(key: string, shirtColor: number, hairColor: number): CustomerVisual | null {
     let vis = this.customerVisuals.get(key);
     if (!vis && this.templates.customer) {
@@ -1301,6 +1417,7 @@ export class CafeScene implements CafeRenderer {
           m.material = mat;
         }
       });
+      this.dressCharacter(grp,key.startsWith('staff_')?-2:shirtColor);
       this.scene.add(grp);
       vis = {
         group: grp,
@@ -1309,6 +1426,7 @@ export class CafeScene implements CafeRenderer {
         legL: grp.getObjectByName('LegL'),
         legR: grp.getObjectByName('LegR'),
         head: grp.getObjectByName('Head'),
+        mouth: grp.getObjectByName('Smile'),
       };
       this.customerVisuals.set(key, vis);
     }
@@ -1326,6 +1444,11 @@ export class CafeScene implements CafeRenderer {
   ): void {
     vis.group.position.set(x, isSeated ? -0.18 : 0, z);
     vis.group.rotation.y = yaw;
+    if(vis.head) {
+      vis.head.rotation.y=0;
+      vis.head.rotation.x=waving?-.19:.07*Math.sin(this.elapsed*2.8+x);
+      vis.head.rotation.z=waving ? .1*Math.sin(this.elapsed*5):0;
+    }
     if (isSeated) {
       if (vis.legL) vis.legL.rotation.x = -Math.PI / 2;
       if (vis.legR) vis.legR.rotation.x = -Math.PI / 2;
@@ -1384,9 +1507,15 @@ export class CafeScene implements CafeRenderer {
     // Tables unlock & dirty dishes
     for (const table of this.sim.tables) {
       const tg = this.tableGroups.get(table.id);
-      if (tg) tg.visible = table.unlocked;
+      if (tg) {
+        tg.visible = table.unlocked;
+        tg.position.set(table.pos.x,0,table.pos.z);
+      }
       const dirty = this.tableDirtyVisuals.get(table.id);
-      if (dirty) dirty.visible = table.unlocked && table.dirty;
+      if (dirty) {
+        dirty.visible = table.unlocked && table.dirty;
+        dirty.position.set(table.pos.x,0,table.pos.z);
+      }
     }
 
     // Group table delivered dishes (2 dynamic items)
@@ -1415,6 +1544,7 @@ export class CafeScene implements CafeRenderer {
     // Station ready dish previews
     for (const sid of STATION_IDS) {
       const st = this.sim.stations[sid];
+      this.stationModels.get(sid)?.position.set(st.pos.x,0,st.pos.z);
       const wantKey = st.status === 'ready' ? this.heldVisualKey(st.outputItem) : '';
       const existing = this.stationReadyMeshes[sid];
       if (!wantKey) {
@@ -1444,6 +1574,17 @@ export class CafeScene implements CafeRenderer {
 
     const activeKeys = new Set<string>();
 
+    const workers=this.sim.staff;
+    workers.forEach((worker,i)=>{
+      const key='staff_'+worker.role+'_'+i;
+      activeKeys.add(key);
+      const vis=this.getOrCreateCustomerVisual(key,[0x207e6d,0xd3622d,0x347eb7][i%3],0x3b251d);
+      if(!vis)return;
+      const dx=worker.x-vis.group.position.x,dz=worker.z-vis.group.position.z;
+      const moving=Math.hypot(dx,dz)>.001;
+      this.poseCustomer(vis,worker.x,worker.z,moving?Math.atan2(dx,dz):vis.group.rotation.y,false,false,moving?this.elapsed*9:0);
+    });
+
     // Dine-in customers
     for (const table of this.sim.tables) {
       const c = table.customer;
@@ -1454,6 +1595,17 @@ export class CafeScene implements CafeRenderer {
       if (vis) {
         const isSeated = c.status === 'waiting_order' || c.status === 'ordered' || c.status === 'eating';
         this.poseCustomer(vis, c.pos.x, c.pos.z, c.yaw, isSeated, c.status === 'waiting_order', c.walkPhase);
+
+        if(vis.mouth)vis.mouth.rotation.z=Math.PI;
+        if(c.status==='eating'){
+          const bite=Math.max(0,Math.sin(this.elapsed*3));
+          if(vis.armR)vis.armR.rotation.x=-.55-bite*.95;
+          if(vis.head)vis.head.rotation.x=.3*bite;
+        }else if(c.status==='ordered' && c.patience<c.maxPatience*.24){
+          if(vis.mouth)vis.mouth.rotation.z=0;
+          if(vis.head)vis.head.rotation.y=.48*Math.sin(this.elapsed*7);
+          if(vis.armR)vis.armR.rotation.x=-1+.3*Math.sin(this.elapsed*11);
+        }
 
         if (c.status === 'eating' && !vis.servedDish) {
           const dishObj = this.createItemMesh(c.recipe);

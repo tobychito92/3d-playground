@@ -6,8 +6,8 @@ import {
   getStationOptionVerb,
   t,
 } from './i18n';
-import { dishKey, EXTRA_IDS, EXTRA_MENU, extraActions } from './extraMenu';
-import { HeldItem, IntermediateId, KitchenStationId, RecipeId, StationOptionId } from './types';
+import { dishKey, SPECIALS, EXTRA_IDS, EXTRA_MENU, recipeSteps, stationSteps } from './extraMenu';
+import type { DrinkOption, HeldItem, IntermediateId, KitchenStationId, RecipeId, StationOptionId } from './types';
 
 export interface RecipeStepHint {
   station: KitchenStationId;
@@ -423,8 +423,8 @@ function getBaseStationOptions(stationId: KitchenStationId, held: HeldItem | nul
 export function getStationOptions(station: KitchenStationId, item: HeldItem | null): StationActionOption[] {
   const options = getBaseStationOptions(station, item);
   const key = dishKey(item);
-  for (const action of extraActions) {
-    if (action.station !== station || action.input !== key) continue;
+  for (const action of stationSteps.get(station) ?? []) {
+    if (action.input !== key) continue;
     const existing = options.find(opt => opt.id === action.id);
     if (existing) {
       existing.targetRecipes.push(action.recipe);
@@ -450,7 +450,7 @@ export function getNextStepForRecipe(
     return { stationLabel: t('next.pickupCounter'), verb: t('next.handoff'), iconKey: 'bag' };
   }
 
-  const added = extraActions.filter(action=>action.recipe===recipeId);
+  const added = recipeSteps.get(recipeId as typeof EXTRA_IDS[number]) ?? [];
   if (added.length) {
     const step = added.find(action=>action.input === dishKey(held)) ?? added[0];
     return {stationLabel:getStationLabel(step.station), verb:getRecipeStepVerb(recipeId, step.index), iconKey:recipeId};
@@ -519,3 +519,37 @@ export function getHeldLabel(held: HeldItem | null): string {
 
 // Re-export type convenience if needed
 export type { IntermediateId };
+
+export function getMenuSection(id:RecipeId): 'rice' | 'noodles' | 'snacks' | 'bakery' | 'drink' {
+  const def = RECIPES[id];
+  if (def.category !== 'hot') return def.category;
+  const form = SPECIALS[id as keyof typeof SPECIALS]?.[2];
+  if (id==='tomato_pork_rice' || form==='rice') return 'rice';
+  if (id==='luncheon_noodles' || id==='beef_hor_fun' || form==='noodles') return 'noodles';
+  if (id==='french_toast' || id==='club_sandwich' || id==='corned_beef_egg') return 'bakery';
+  return 'snacks';
+}
+
+export function recipeOptions(id:RecipeId): DrinkOption[] {
+  switch(getMenuSection(id)) {
+    case 'drink':
+      if (RECIPES[id].variant==='iced') return ['noIce','lessSweet','plain','later','lightIced'];
+      if (id==='hot_milk_tea' || id==='yuenyeung') return ['lessSweet','teaSilk','later'];
+      return ['lessSweet','later'];
+    case 'bakery':
+      if (id==='club_sandwich' || id==='corned_beef_egg') return ['noCrust','toast','addEgg','toastTrim'];
+      if (id==='egg_tart' || id==='giant_toast' || id==='french_toast') return ['separate'];
+      return ['toast','separate'];
+    case 'rice': case 'noodles': return ['swap','extra','noGreen','lightOil','addEgg','separate','eggLarge','lean'];
+    case 'snacks': return ['lightOil','separate'];
+  }
+}
+
+// Re-use the kitchen's actual first step so prepped portions follow exactly
+// the same remaining station path as an order made from scratch.
+export function prepFor(id:RecipeId): HeldItem | null {
+  const {steps} = RECIPES[id];
+  if (steps.length < 2) return null;
+  const start = getStationOptions(steps[0].station,null).find(o=>o.targetRecipes.includes(id));
+  return start ? {...start.output} : null;
+}

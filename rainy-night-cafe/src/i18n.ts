@@ -1,7 +1,7 @@
-import { extraActions, extraDish, local } from './extraMenu';
+import { extraActions, extraDish, local, stepLabels } from './extraMenu';
 import type { BaseRecipeId, BaseIntermediateId, BaseStationOptionId } from './types';
 import { loadSetting, saveSetting } from './platform';
-import {
+import type {
   CounterSpotId,
   HeldItem,
   IntermediateId,
@@ -805,6 +805,11 @@ export function getIntermediateShort(id: IntermediateId, lang: Language = curren
 }
 
 export function getIntermediateNextHint(id: IntermediateId, lang: Language = currentLanguage): string {
+  const branches = extraActions.filter(step=>step.input===id);
+  if (branches.length>1) {
+    const counters = [...new Set(branches.map(step=>getStationLabel(step.station,lang)))];
+    return counters.join(' / ');
+  }
   const added = extraActions.find(step=>step.next===id && step.item);
   return added?.item ? local(extraDish(added.recipe)!.steps[added.index+1][3],lang) : INTERMEDIATE_STRINGS[lang][id as BaseIntermediateId].nextHint;
 }
@@ -827,12 +832,12 @@ export function getGroupTableLabel(lang: Language = currentLanguage): string {
 
 export function getStationOptionLabel(id: StationOptionId, lang: Language = currentLanguage): string {
   const base = STATION_OPTION_STRINGS[lang][id as BaseStationOptionId];
-  return base?.label ?? local(extraActions.find(step=>step.id===id)!.words,lang);
+  return base?.label ?? local(stepLabels.get(id)!,lang);
 }
 
 export function getStationOptionVerb(id: StationOptionId, lang: Language = currentLanguage): string {
   const base = STATION_OPTION_STRINGS[lang][id as BaseStationOptionId];
-  return base?.verb ?? local(extraActions.find(step=>step.id===id)!.words,lang);
+  return base?.verb ?? local(stepLabels.get(id)!,lang);
 }
 
 export function getHeldItemLabel(held: HeldItem | null, lang: Language = currentLanguage): string {
@@ -917,4 +922,17 @@ export function drawNeonSignCanvas(canvas: HTMLCanvasElement, lang: Language = c
       ? 'bold 26px "VarelaRound", sans-serif'
       : 'bold 34px "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
   ctx.fillText(t('sign.neonSub', undefined, lang), w / 2, 194);
+}
+
+const optionNames: Record<import('./types').DrinkOption, readonly [string,string]> = {
+  lightIced:['少甜 · 走冰','Less sweet · No ice'], eggLarge:['加底 · 加蛋','Large · Egg'],
+  toastTrim:['烘底 · 飛邊','Toasted · No crust'], lean:['走青 · 少油','No scallions · Less oil'],
+  noIce:['走冰','No ice'], lessSweet:['少甜','Less sweet'], teaSilk:['茶走','Condensed milk'],
+  plain:['走甜','Unsweetened'], extra:['加底','Extra portion'], swap:['轉底','Swap base'],
+  noCrust:['飛邊','No crust'], toast:['烘底','Toasted'], noGreen:['走青','No scallions'],
+  lightOil:['少油','Less oil'], addEgg:['加蛋','Add egg'], separate:['分開上','Separate'],
+  later:['飲品後上','Serve later'],
+};
+export function getOptionName(option: import('./types').DrinkOption, lang:Language = currentLanguage):string {
+  return local(optionNames[option],lang);
 }

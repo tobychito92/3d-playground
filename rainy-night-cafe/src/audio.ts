@@ -1,4 +1,5 @@
 import { readCafeSetting, writeCafeSetting } from './playgama';
+import type { KitchenStationId } from './types';
 export type SfxName =
   | 'bell'
   | 'order'
@@ -37,6 +38,95 @@ export class AudioManager {
   private unlocked = false;
   private muted = readCafeSetting('hk_cafe_audio_v1') === 'muted';
   private platformMuted = false;
+  private effects: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private speaking = false;
+  private lastLine = -Infinity;
+  private voiceOn = readCafeSetting('hk_cafe_voice') === 'on';
+
+  get voice() { return this.voiceOn; }
+  set voice(value: boolean) {
+    this.voiceOn = value;
+    writeCafeSetting('hk_cafe_voice',value ? 'on' : 'off');
+    if (value) this.say('開檔喇！', true);
+    else this.hush();
+  }
+
+  private hush() {
+    if (this.speaking) window.speechSynthesis?.cancel();
+    this.speaking = false;
+  }
+
+  public say(line: string, force = false) {
+    if (!this.voiceOn || this.muted || this.platformMuted || this.paused || typeof window === 'undefined') return;
+    const synth = window.speechSynthesis;
+    if (!synth || synth.speaking || (!force && performance.now() - this.lastLine < 4500)) return;
+    // Only use an installed Cantonese voice. Never fall back to a Mandarin or English reading.
+    const voice = synth.getVoices().find(v => /^(yue|zh[-_]HK)/i.test(v.lang) && v.localService);
+    if (!voice) return;
+    const request = new SpeechSynthesisUtterance(line);
+    request.lang = voice.lang;
+    request.voice = voice;
+    request.volume = .74;
+    request.rate = 1.06;
+    request.onend = request.onerror = () => { this.speaking = false; };
+    this.speaking = true;
+    this.lastLine = performance.now();
+    synth.speak(request);
+  }
+
+  // Short, filtered bursts layered on the existing samples, shared by all stations.
+  private burst(frequency: number, volume: number, duration: number, delay = 0, noisy = false) {
+    const c = this.ctx;
+    if (!c || !this.effects || this.paused || this.muted || this.platformMuted) return;
+    const start = c.currentTime + delay;
+    const gain = c.createGain();
+    gain.connect(this.effects);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + .009);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    if (noisy) {
+      if (!this.noise) {
+        this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+        const samples = this.noise.getChannelData(0);
+        for (let i=0; i<samples.length; i++) samples[i] = 2*Math.random()-1;
+      }
+      const source = c.createBufferSource();
+      source.buffer = this.noise;
+      source.loop = true;
+      const filter = c.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = frequency;
+      source.connect(filter).connect(gain);
+      source.start(start);
+      source.stop(start+duration);
+    } else {
+      const tone = c.createOscillator();
+      tone.frequency.value = frequency;
+      tone.connect(gain);
+      tone.start(start);
+      tone.stop(start+duration);
+    }
+  }
+
+  public kitchen(id: KitchenStationId, seconds: number) {
+    if (!this.ctx || this.platformMuted || this.muted) return;
+    if (id === 'griddle') {
+      this.burst(5100,.23,seconds,0,true);
+      for (let i=0; i<10; i++) this.burst(3400+Math.random()*2700,.12,.07,i*seconds/11,true);
+    } else if (id === 'prep' || id === 'bakery') {
+      for (const t of [0,.14,.31]) {
+        this.burst(245,.09,.09,t);
+        this.burst(1750,.13,.06,t,true);
+      }
+    } else if (id === 'ice') {
+      for (const t of [0,.08,.19,.32]) this.burst(1520+Math.random()*880,.036,.22,t);
+    } else {
+      this.burst(id === 'espresso' ? 3800 : 1050,.15,seconds,0,true);
+      const freq = id === 'stove' || id === 'curry' ? 220 : 480;
+      for (let i=0; i<7; i++) this.burst(freq*(1+i*.09+Math.random()*.35),.025,.085,i*seconds/9);
+    }
+  }
 
   public setPlatformSilent(silent: boolean) {
     this.platformMuted = silent;
@@ -55,6 +145,9 @@ export class AudioManager {
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (AudioCtx && !this.ctx) {
           this.ctx = new AudioCtx();
+          this.effects = this.ctx.createGain();
+          this.effects.connect(this.ctx.destination);
+          window.speechSynthesis?.getVoices();
         }
         if (!this.platformMuted && this.ctx && this.ctx.state === 'suspended') {
           void this.ctx.resume().catch(() => {});
@@ -130,6 +223,8 @@ export class AudioManager {
   }
 
   private syncVolumes(): void {
+    if (this.muted || this.platformMuted || this.paused) this.hush();
+    if (this.effects) this.effects.gain.value = this.muted || this.platformMuted ? 0 : this.paused ? .25 : 1;
     if (this.bgmEl) {
       this.bgmEl.muted = this.muted || this.platformMuted;
       this.bgmEl.playbackRate = this.rush ? 1.18 : 1;
@@ -150,6 +245,15 @@ export class AudioManager {
   public playSfx(name: SfxName): void {
     if (this.muted || this.platformMuted || !this.unlocked || !this.ctx) return;
     try {
+      if (name === 'order') { this.burst(2600,.10,.28,0,true); this.say('老細，唔該落單！'); }
+      if (name === 'bell') this.say('有位，入嚟坐！');
+      if (name === 'serve_good' || name === 'serve_tip') {
+        this.burst(1150,.035,.18);
+        this.burst(1770,.03,.25,.08);
+        this.say(name === 'serve_tip' ? '好味呀，多謝晒！' : '唔該晒！');
+      }
+      if (name === 'angry_leave') this.say('趕時間，下次先啦！');
+      if (name === 'night_end') this.say('收工喇，聽日見！');
       const buf = this.buffers.get(name);
       if (!buf) return;
       const src = this.ctx.createBufferSource();
@@ -157,7 +261,7 @@ export class AudioManager {
       gain.gain.value = SFX_FILES[name].volume;
       src.buffer = buf;
       src.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.effects ?? this.ctx.destination);
       src.start(0);
     } catch {
       // Ignore playback errors

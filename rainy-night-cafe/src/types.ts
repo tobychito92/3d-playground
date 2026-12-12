@@ -90,7 +90,7 @@ export type OrderKind = 'dine_in' | 'takeaway' | 'group';
 
 export type GameScreen = 'title' | 'playing' | 'paused' | 'night_summary' | 'gameover';
 
-export type DrinkOption = 'noIce' | 'lessSweet' | 'teaSilk';
+export type DrinkOption = 'lightIced' | 'eggLarge' | 'toastTrim' | 'lean' | 'noIce' | 'lessSweet' | 'teaSilk' | 'plain' | 'extra' | 'swap' | 'noCrust' | 'toast' | 'noGreen' | 'lightOil' | 'addEgg' | 'separate' | 'later';
 
 export type HeldItem =
   | { kind: 'dish'; recipe: RecipeId; option?: DrinkOption }
