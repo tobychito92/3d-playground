@@ -35,6 +35,10 @@ export function readMedals(storage){
   const read=key=>{try{const value=storage.getItem(key);return typeof value==='string'&&value.length<500000?JSON.parse(value):null}catch{return null}};
   const moves=table(read('yuujing_campaign_v3')?.levels).filter(v=>v?.completed===true);
   const scrap=read('scrap_kingdom_open_world_v3'),classic=read('scrap_kingdom_classic_clear_v1');
+  const scrap6=read('scrap_kingdom_open_world_v6_playground')??read('scrap_kingdom_open_world_v6_playground_recovery');
+  const scrap6Objectives=Array.isArray(scrap6?.completedObjectives) ? scrap6.completedObjectives : [];
+  const scrap6Boss=scrap6Objectives.includes('obj_fortress_boss');
+
   const sky=read('sky.medal');
   const cloud=read('cloud_post_save_v1'),wash=table(read('monster_wash_save_v1')?.records);
   const bubble=read('bubble_squad_records_v1'),cafe=read('hk_cafe_market_v1');
@@ -46,7 +50,9 @@ export function readMedals(storage){
     'soda-bay-racers':sodaCareerMedal(read('bay16/career')),
     'yokai-movers':rank(moves.length>0,moves.some(v=>['金','S'].includes(v.bestGrade))),
     'scrap-kingdom':rank(classic===true||(Number.isSafeInteger(classic)&&classic>0)||
-        Array.isArray(scrap?.completedMissions)&&scrap.completedMissions.some(v=>['mission_scrapyard','mission_harbor','mission_landfill'].includes(v))),
+        Array.isArray(scrap?.completedMissions)&&scrap.completedMissions.some(v=>['mission_scrapyard','mission_harbor','mission_landfill'].includes(v)) ||
+        scrap6Objectives.some(v=>['obj_v4_relay_1','obj_v4_relay_2','obj_v4_relay_3','obj_fortress_boss'].includes(v)),
+        scrap6Boss&&scrap6?.kingdom?.tier===6),
     'cloud-post':rank(sky===1||sky===3||Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0,
         sky===3||Number.isInteger(cloud?.runsCompleted)&&cloud.runsCompleted>0&&cloud.bestStars===3),
     'monster-wash':rank(wash.some(v=>['bronze','silver','gold'].includes(v?.medal)),wash.some(v=>v?.medal==='gold')),
