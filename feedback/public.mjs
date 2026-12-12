@@ -1,5 +1,5 @@
 import {config} from './config.mjs';
-import {games} from './catalog.mjs?v=3';
+import {games} from './catalog.mjs?v=4';
 import {connect,rpc,el,stamp} from './client.mjs';
 const q=id=>document.getElementById(id);
 const id=new URLSearchParams(location.search).get('game');
