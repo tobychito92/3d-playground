@@ -913,6 +913,55 @@
       opacity: 0.82;
       letter-spacing: 0.6px;
     }
+
+    .title-bottom { gap: 13px; align-items: stretch; }
+    .corner-btn, .corner-back {
+      min-height: 44px; padding: 4px 14px; background: var(--turquoise, #79e2d2);
+      border-radius: 22px; font-weight: 900; color: var(--navy); font-size: 18px;
+    }
+    .corner-btn small,.corner-back small { display: block; font-size: 10px; letter-spacing: .08em; }
+    .corner-picker { width: min(560px,94vw); padding: 15px 17px 18px; }
+    .corner-grid { width: 100%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+    .corner-card {
+      display: grid; justify-items: center; gap: 3px; padding: 7px 2px 9px;
+      min-width: 0; border-radius: 19px; background: var(--corner-accent); color: var(--navy);
+    }
+    .corner-card svg { background: rgba(255,255,255,.72); border-radius: 50%; padding: 7px; }
+    .corner-card b { font-size: clamp(12px,3vw,20px); white-space: nowrap; }
+    .corner-card small { font-size: clamp(9px,1.9vw,12px); font-weight: 800; }
+    .corner-pb {
+      font: 700 11px system-ui; background: var(--navy); color: white; border-radius: 20px;
+      min-height: 21px; padding: 3px 7px; min-width: 50px;
+    }
+    .corner-back { font-size: 14px; background: #fff8db; align-self: center; display: flex; align-items:center; gap: 5px; }
+    .corner-hud {
+      padding: 5px 9px; min-width: 145px; max-width: min(260px,40vw);
+      border-radius: 14px; background: #14284bf0; color: #fff8e8; border: 2px solid #c4f5eb;
+      box-shadow: 0 3px 0 #14284b; text-align: center; font-size: 12px;
+    }
+    .corner-hud-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    #corner-delta { font: 750 12px system-ui; white-space: nowrap; color:#ffd592; }
+    #corner-delta[data-ahead="true"] { color:#85ffe4; }
+    .corner-hud small { display: block; margin-top: 3px; }
+    .corner-meter { height: 5px; position: relative; margin: 4px 0 2px; background:#516586; border-radius: 9px; }
+    #corner-fill { position:absolute; inset:0; background:#68ead2; border-radius:9px; transform-origin:left; }
+    #corner-notch { position:absolute; top:-2px; height:9px; width:3px; background:#ffd592; border-radius:2px; }
+    .is-corner [aria-label="圈數"], .is-corner [aria-label="名次"],
+    .is-corner #hud-item-slot, .is-corner #touch-item, .is-corner #key-hints .keycap:last-child {
+      display: none;
+    }
+    @media(max-width:530px) {
+      .title-bottom .primary-btn { padding-inline:14px; min-width:125px; }
+      .title-bottom { gap:10px; }
+      .corner-btn { font-size:15px; padding-inline:9px; }
+      .corner-picker { padding: 12px 10px 15px; }
+      .corner-grid { gap:6px; }
+      .is-corner .hud-driver-pill { display:none; }
+      .is-corner .hud-top { gap:4px; }
+      .is-corner .hud-right { gap:3px; }
+      .is-corner .hud-speed-pill { display:none; }
+      .corner-hud { min-width:120px; }
+    }
   </style>
   <link rel="stylesheet" href="./mobile-touch.css">
   <script defer src="./mobile-touch.js"></script>
@@ -923,6 +972,6 @@
     <canvas id="fallback-canvas" style="display: none;"></canvas>
     <div id="ui-root"></div>
   </div>
-  <script type="module" src="dist/bundle.v5.js"></script>
+  <script type="module" src="dist/bundle.v6-1.js"></script>
 </body>
 </html>
