@@ -1,3 +1,4 @@
+import {wheelSensitivity,wheelReturn,virtualWheelTarget,virtualWheelRecenter} from "./wheel-assist.mjs?v=1";
 // src/main.ts
 import * as THREE3 from "three";
 import {extraParkingStages} from "./parking-stages.mjs?v=fleet24-1";
@@ -813,6 +814,8 @@ var InputManager = class {
     clutch: 0
   };
   scriptOverride = null;
+  wheelRecent = false;
+  wheelReturn = "normal";
   actions;
   getTransmission;
   isPlaying;
@@ -832,6 +835,8 @@ var InputManager = class {
   }
   handleBlur = () => {
     this.keys.clear();
+    this.touchState.wheelTarget = null;
+    this.wheelRecent = false;
   };
   handleKeyDown = (e) => {
     this.actions.onFirstGesture();
@@ -912,9 +917,11 @@ var InputManager = class {
     const brake = Math.max(kbBrake, this.touchState.brake, gpBrake);
     const clutch = Math.max(kbClutch, this.touchState.clutch, gpClutch);
     const wheelTarget = this.touchState.wheelTarget;
+    if(wheelTarget===null&&Math.abs(steerInput)>.01)this.wheelRecent=false;
     const merged = {
       steerInput,
       wheelTarget,
+      wheelReturnScale:virtualWheelRecenter(this.wheelReturn,this.wheelRecent),
       throttle,
       brake,
       clutch
@@ -923,6 +930,7 @@ var InputManager = class {
       return {
         steerInput: this.scriptOverride.steerInput ?? merged.steerInput,
         wheelTarget: this.scriptOverride.wheelTarget !== void 0 ? this.scriptOverride.wheelTarget : merged.wheelTarget,
+        wheelReturnScale: this.scriptOverride.steerInput!==void 0 || this.scriptOverride.wheelTarget!==void 0 ? 1 : merged.wheelReturnScale,
         throttle: this.scriptOverride.throttle ?? merged.throttle,
         brake: this.scriptOverride.brake ?? merged.brake,
         clutch: this.scriptOverride.clutch ?? merged.clutch
@@ -1368,7 +1376,7 @@ var VehiclePhysics = class {
     } else {
       const rollingFactor = Math.min(1, Math.abs(s.speed) / 2.2);
       if (rollingFactor > 0.02) {
-        const recenter = 1.9 * rollingFactor * dt;
+        const recenter = 1.9 * rollingFactor * dt * (input.wheelReturnScale ?? 1);
         if (Math.abs(s.steerAngle) <= recenter) s.steerAngle = 0;
         else s.steerAngle -= Math.sign(s.steerAngle) * recenter;
       }
@@ -1601,6 +1609,8 @@ var DEFAULT_SAVE = {
   lang: "zh",
   transmission: "auto",
   forgivingClutch: true,
+  wheelSensitivity: "normal",
+  wheelReturn: "normal",
   muted: false,
   parkingAssists: true, masterPasses: {}, oneTakePasses: {},
   medals: {},
@@ -1641,6 +1651,8 @@ async function loadSave() {
       lang: obj.lang === "en" ? "en" : "zh",
       transmission: obj.transmission === "manual" ? "manual" : "auto",
       forgivingClutch: typeof obj.forgivingClutch === "boolean" ? obj.forgivingClutch : true,
+      wheelSensitivity:wheelSensitivity(obj.wheelSensitivity),
+      wheelReturn:wheelReturn(obj.wheelReturn),
       muted: Boolean(obj.muted),
       parkingAssists: obj.parkingAssists!==false,
       masterPasses: obj.masterPasses&&typeof obj.masterPasses==="object"?{...obj.masterPasses}:{},
@@ -2437,6 +2449,7 @@ var UIController = class {
   wheelCenter = { x: 0, y: 0 };
   wheelStartAngle = 0;
   wheelAccum = 0;
+  wheelSensitivity = "normal";
   lastLang = "zh";
   lastTrans = "auto";
   lastGear = "D";
@@ -2629,6 +2642,17 @@ var UIController = class {
             <button class="hk-btn" id="hm-close">\u2715</button>
           </div>
           <div class="hk-modal-body">
+            <fieldset id="parking-wheel-prefs">
+              <legend id="parking-wheel-prefs-title"></legend>
+              <label for="parking-wheel-sensitivity"></label>
+              <select id="parking-wheel-sensitivity">
+                <option value="fine"></option><option value="normal"></option><option value="quick"></option>
+              </select>
+              <label for="parking-wheel-return"></label>
+              <select id="parking-wheel-return">
+                <option value="slow"></option><option value="normal"></option><option value="fast"></option>
+              </select>
+            </fieldset>
             <div id="hm-body" style="white-space:pre-line; line-height:1.65; font-size:14px;"></div>
             <div style="display:flex; justify-content:flex-end;">
               <button class="hk-btn primary" id="hm-ok">OK</button>
@@ -2748,6 +2772,12 @@ var UIController = class {
     tap("#h-lang-btn", () => this.cb.onToggleLang());
     tap("#h-help-btn", () => this.helpModal.classList.remove("hidden"));
     tap("#h-keyguide-pill", () => this.helpModal.classList.remove("hidden"));
+    for(const [id,key] of [["#parking-wheel-sensitivity","wheelSensitivity"],["#parking-wheel-return","wheelReturn"]]){
+      const select=this.root.querySelector(id);
+      select.addEventListener("change",()=>this.cb.onWheelPreference(key,select.value));
+      // Arrow keys adjust the select instead of simultaneously steering the car.
+      for(const event of ["keydown","keyup"])select.addEventListener(event,e=>e.stopPropagation());
+    }
     tap(
       "#h-trans-btn",
       () => this.cb.onSetTransmission(this.lastTrans === "auto" ? "manual" : "auto")
@@ -2789,11 +2819,9 @@ var UIController = class {
     wheelPad.addEventListener("pointermove", (e) => {
       if (e.pointerId !== this.wheelPointerId) return;
       const cur = Math.atan2(e.clientY - this.wheelCenter.y, e.clientX - this.wheelCenter.x);
-      let delta = cur - this.wheelStartAngle;
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
+      this.wheelAccum = virtualWheelTarget(this.wheelAccum,this.wheelStartAngle,cur,this.wheelSensitivity);
       this.wheelStartAngle = cur;
-      this.wheelAccum = Math.max(-1, Math.min(1, this.wheelAccum - delta / 2.2));
+      this.input.wheelRecent = true;
       this.input.touchState.wheelTarget = this.wheelAccum;
     });
     const endWheel = (e) => {
@@ -2803,6 +2831,8 @@ var UIController = class {
     };
     wheelPad.addEventListener("pointerup", endWheel);
     wheelPad.addEventListener("pointercancel", endWheel);
+    wheelPad.addEventListener("lostpointercapture", endWheel);
+    window.addEventListener("blur",()=>{this.wheelPointerId=null;});
   }
   bindHoldPedal(el, setter) {
     let activeId = null;
@@ -2951,6 +2981,18 @@ var UIController = class {
     this.clutchPedal.style.display = trans === "manual" ? "flex" : "none";
     this.root.querySelector("#hm-title").textContent = t("keysDetailTitle", lang);
     this.root.querySelector("#hm-body").textContent = t("keysDetailBody", lang);
+    const zh=lang==="zh";
+    this.root.querySelector("#parking-wheel-prefs-title").textContent=zh?"觸控軚盤":"Touch wheel";
+    this.wheelSensitivity=wheelSensitivity(save.wheelSensitivity);
+    for(const [id,label,choices,value] of [
+      ["parking-wheel-sensitivity",zh?"軚盤靈敏度":"Wheel sensitivity",zh?["精細","標準","靈敏"]:["Fine","Standard","Quick"],this.wheelSensitivity],
+      ["parking-wheel-return",zh?"回正速度":"Self-centering",zh?["慢","標準","快"]:["Slow","Standard","Fast"],wheelReturn(save.wheelReturn)]
+    ]){
+      const select=this.root.querySelector("#"+id);
+      this.root.querySelector('label[for="'+id+'"]').textContent=label;
+      [...select.options].forEach((option,i)=>option.textContent=choices[i]);
+      select.value=value;
+    }
     if (!this.pickerModal.classList.contains("hidden")) {
       this.renderPickerContent(lang, challenge, vehicle, save);
     }
@@ -3195,6 +3237,13 @@ var HKParkingGame = class {
     );
     this.ui = new UIController(this.uiRoot, this.input, {
       onStart: (practice,master) => this.startGame(practice,master),
+      onWheelPreference: (key,value) => {
+        if(key==="wheelSensitivity")this.save.wheelSensitivity=wheelSensitivity(value);
+        else if(key==="wheelReturn")this.save.wheelReturn=wheelReturn(value);
+        else return;
+        persistSave(this.save);
+        this.syncUI();
+      },
       onToggleAids: () => {
         if(this.master)this.startGame(false,false);
         else {this.save.parkingAssists=!this.save.parkingAssists;persistSave(this.save);this.syncExamControls();}
@@ -3353,6 +3402,7 @@ var HKParkingGame = class {
     this.syncUI();
   }
   syncUI() {
+    this.input.wheelReturn=wheelReturn(this.save.wheelReturn);
     this.ui.syncStaticText(
       this.save.lang,
       this.currentChallenge,
