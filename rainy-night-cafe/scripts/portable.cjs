@@ -1,7 +1,7 @@
 // Bundle the shipped game, including local art and licenses, as a self-contained HTML file.
 const fs=require('node:fs');
 const read=file=>fs.readFileSync(file,'utf8');
-const mime={ttf:'font/ttf',woff:'font/woff',wav:'audio/wav',mp3:'audio/mpeg',glb:'model/gltf-binary',png:'image/png'};
+const mime={ttf:'font/ttf',woff:'font/woff',wav:'audio/wav',mp3:'audio/mpeg',glb:'model/gltf-binary',png:'image/png',webp:'image/webp'};
 const assets=new Map();
 function embed(path){
   if(!assets.has(path)){

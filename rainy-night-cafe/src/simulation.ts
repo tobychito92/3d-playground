@@ -150,6 +150,7 @@ const CUSTOMER_SHIRTS = [0x3b729c, 0xc78934, 0x4f8a68, 0x8d5b8a, 0x566b82, 0xb85
 const CUSTOMER_HAIR = [0x1b1718, 0x2f211a, 0x45352d, 0x16161a];
 const PLAYER_SPEED = 7.0;
 const CUSTOMER_WALK_SPEED = 4.8;
+const WALKING_PICKUP_PATIENCE_RATE = 0.4;
 
 export class GameSimulation {
   public careerConfig?: NightConfig;
@@ -656,8 +657,9 @@ export class GameSimulation {
     label: string;
     recipe: RecipeId;
     urgency: number;
+    remaining: number;
   }> {
-    const list: Array<{ key: string; label: string; recipe: RecipeId; urgency: number }> = [];
+    const list: Array<{ key: string; label: string; recipe: RecipeId; urgency: number; remaining: number }> = [];
     for (const t of this.tables) {
       const c = t.customer;
       if (c && c.status === 'ordered') {
@@ -666,6 +668,7 @@ export class GameSimulation {
           label: getTableLabel(t.id),
           recipe: c.recipe,
           urgency: c.patience / Math.max(0.01, c.maxPatience),
+          remaining: Math.max(0, c.patience),
         });
       }
     }
@@ -678,21 +681,26 @@ export class GameSimulation {
             label: getGroupTableLabel(),
             recipe: g.items[i],
             urgency: g.patience / Math.max(0.01, g.maxPatience),
+            remaining: Math.max(0, g.patience),
           });
         }
       }
     }
     for (const tw of this.takeawayCustomers) {
       if (tw.status === 'walking_pickup' || tw.status === 'waiting_pickup') {
+        const walkSeconds = tw.status === 'walking_pickup'
+          ? Math.hypot(tw.targetPos.x - tw.pos.x, tw.targetPos.z - tw.pos.z) / CUSTOMER_WALK_SPEED
+          : 0;
         list.push({
           key: `tw_${tw.id}`,
           label: `#${String(tw.orderNumber ?? 0).padStart(2, '0')}`,
           recipe: tw.recipe,
           urgency: tw.patience / Math.max(0.01, tw.maxPatience),
+          remaining: walkSeconds + Math.max(0, tw.patience - walkSeconds * WALKING_PICKUP_PATIENCE_RATE),
         });
       }
     }
-    list.sort((a, b) => a.urgency - b.urgency);
+    list.sort((a, b) => a.remaining - b.remaining);
     return list;
   }
 
@@ -1344,7 +1352,7 @@ export class GameSimulation {
           tw.status = 'waiting_pickup';
           tw.yaw = Math.PI;
         }
-        tw.patience -= dt * 0.4;
+        tw.patience -= dt * WALKING_PICKUP_PATIENCE_RATE;
       } else if (tw.status === 'waiting_order' || tw.status === 'waiting_pickup') {
         tw.patience -= dt;
         if (tw.patience <= 0) {
@@ -1758,10 +1766,10 @@ export class GameSimulation {
         (held.recipe === 'hot_milk_tea' && cust.recipe === 'iced_milk_tea') ||
         (held.recipe === 'iced_milk_tea' && cust.recipe === 'hot_milk_tea');
       this.showMessageKey(
-        isHotColdMismatch ? 'toast.wrongTemp' : 'toast.wrongDish',
+        isHotColdMismatch ? 'toast.wrongTableTemp' : 'toast.wrongTableDish',
         'warn',
         2.2,
-        { recipe: { recipe: cust.recipe } }
+        { table: { tableId: table.id }, recipe: { recipe: cust.recipe }, held: { recipe: held.recipe } }
       );
       this.addPopupKey('popup.wrongDish', '#ff8270', table.pos.x, 1.95, table.pos.z);
     }
@@ -1818,7 +1826,14 @@ export class GameSimulation {
             recipe: { recipe: held.recipe },
           });
         } else {
-          this.showMessageKey('toast.wrongGroupDish', 'warn', 2.0);
+          const unfinished = grp.items.filter((_, index) => !grp.delivered[index]);
+          if (unfinished.length > 1) {
+            this.showMessageKey('toast.wrongGroupPair', 'warn', 2.2, {
+              first: { recipe: unfinished[0] }, second: { recipe: unfinished[1] },
+            });
+          } else if (unfinished[0]) {
+            this.showMessageKey('toast.wrongGroupSingle', 'warn', 2.2, { recipe: { recipe: unfinished[0] } });
+          }
         }
         return;
       }

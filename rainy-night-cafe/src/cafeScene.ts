@@ -1,3 +1,4 @@
+import { DishHandoff } from './dishHandoff';
 import { frameCafe } from './view';
 import { streetscape, tableSetting } from './streetscape';
 import { foodParts } from './foodArt';
@@ -76,6 +77,8 @@ export class CafeScene implements CafeRenderer {
   private neonSignCanvas!: HTMLCanvasElement;
   private neonSignTex!: THREE.CanvasTexture;
 
+  private readonly handoff = new DishHandoff();
+  private readonly trayPoint = new THREE.Vector3();
   private elapsed = 0;
   private lastWindowDraw = -1;
   private low = false;
@@ -438,12 +441,12 @@ export class CafeScene implements CafeRenderer {
       dishTeaModel,
       lampModel,
     ] = await Promise.all([
-      safeTex('assets/textures/cafe_floor.png', true, 10, 8),
-      safeTex('assets/textures/cafe_floor_normal.png', false, 10, 8),
-      safeTex('assets/textures/cafe_floor_roughness.png', false, 10, 8),
-      safeTex('assets/textures/mint_tiles.png', true, 10, 2),
-      safeTex('assets/textures/mint_tiles_normal.png', false, 10, 2),
-      safeTex('assets/textures/mint_tiles_roughness.png', false, 10, 2),
+      safeTex('assets/textures/cafe_floor.webp', true, 10, 8),
+      safeTex('assets/textures/cafe_floor_normal.webp', false, 10, 8),
+      safeTex('assets/textures/cafe_floor_roughness.webp', false, 10, 8),
+      safeTex('assets/textures/mint_tiles.webp', true, 10, 2),
+      safeTex('assets/textures/mint_tiles_normal.webp', false, 10, 2),
+      safeTex('assets/textures/mint_tiles_roughness.webp', false, 10, 2),
       safeGltf('assets/models/player.glb'),
       safeGltf('assets/models/customer.glb'),
       safeGltf('assets/models/booth_table.glb'),
@@ -1277,7 +1280,7 @@ export class CafeScene implements CafeRenderer {
     this.updateCamera();
     this.updateStreet(this.elapsed);
     this.updateWeatherAndNeon(dt);
-    this.syncSimulationVisuals();
+    this.syncSimulationVisuals(dt);
     if (this.composer && !this.low) {
       try {
         this.composer.render();
@@ -1472,7 +1475,7 @@ export class CafeScene implements CafeRenderer {
     return held.item;
   }
 
-  private syncSimulationVisuals(): void {
+  private syncSimulationVisuals(dt: number): void {
     // Player transform & pose
     this.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
     this.playerGroup.rotation.y = this.sim.player.yaw;
@@ -1504,6 +1507,10 @@ export class CafeScene implements CafeRenderer {
       }
     }
 
+    const nearest = this.sim.getNearestInteractable();
+    const tray = this.currentHeldMesh?.getWorldPosition(this.trayPoint);
+    this.handoff.frame(this.sim, nearest, dt, tray);
+
     // Tables unlock & dirty dishes
     for (const table of this.sim.tables) {
       const tg = this.tableGroups.get(table.id);
@@ -1530,14 +1537,17 @@ export class CafeScene implements CafeRenderer {
         this.groupDishKeys[i] = wantKey;
         if (wantKey) {
           const m = this.createItemMesh(wantKey);
-          m.position.set(
-            GROUP_TABLE_BLUEPRINT.pos.x + (i === 0 ? -0.35 : 0.35),
-            0.78,
-            GROUP_TABLE_BLUEPRINT.pos.z - 0.05
-          );
           this.scene.add(m);
           this.groupDishVisuals[i] = m;
         }
+      }
+      const plate = this.groupDishVisuals[i];
+      if (grp && plate) {
+        const p = this.handoff.position(grp, i, {
+          x: GROUP_TABLE_BLUEPRINT.pos.x + (i === 0 ? -0.35 : 0.35),
+          y: 0.78, z: GROUP_TABLE_BLUEPRINT.pos.z - 0.05,
+        });
+        plate.position.set(p.x,p.y,p.z);
       }
     }
 
@@ -1562,7 +1572,6 @@ export class CafeScene implements CafeRenderer {
     }
 
     // Nearest interactable highlight ring
-    const nearest = this.sim.getNearestInteractable();
     if (nearest) {
       this.highlightRing.visible = true;
       this.highlightRing.position.set(nearest.worldX, 0.04, nearest.worldZ);
@@ -1609,12 +1618,15 @@ export class CafeScene implements CafeRenderer {
 
         if (c.status === 'eating' && !vis.servedDish) {
           const dishObj = this.createItemMesh(c.recipe);
-          dishObj.position.set(table.pos.x + 0.08, 0.75, table.pos.z - 0.12);
           this.scene.add(dishObj);
           vis.servedDish = dishObj;
         } else if (c.status !== 'eating' && vis.servedDish) {
           this.scene.remove(vis.servedDish);
           vis.servedDish = undefined;
+        }
+        if (vis.servedDish) {
+          const p = this.handoff.position(c, 0, {x:table.pos.x + 0.08, y:0.75, z:table.pos.z - 0.12});
+          vis.servedDish.position.set(p.x,p.y,p.z);
         }
       }
     }

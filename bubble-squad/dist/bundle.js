@@ -1,3 +1,9 @@
+import {bubbleCaptureCue,trapDuration} from "../bubble-capture.mjs?v=1";
+async function loadBubbleMap(loader, name) {
+  const prefix="assets/textures/"+name;
+  try { return await loader.loadAsync(prefix+".webp"); }
+  catch { return loader.loadAsync(prefix+".png"); }
+}
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -3602,7 +3608,7 @@ var WorkshopArena = class {
     this.clear();
     this.currentArenaId = arenaId;
     if (!this.cachedBaseTextures.floor) {
-      const floorTex = await this.texLoader.loadAsync("assets/textures/workshop_floor.png");
+      const floorTex = await loadBubbleMap(this.texLoader, "workshop_floor");
       floorTex.colorSpace = THREE.SRGBColorSpace;
       floorTex.wrapS = THREE.RepeatWrapping;
       floorTex.wrapT = THREE.RepeatWrapping;
@@ -3610,7 +3616,7 @@ var WorkshopArena = class {
       this.cachedBaseTextures.floor = floorTex;
     }
     if (!this.cachedBaseTextures.wall) {
-      const wallTex = await this.texLoader.loadAsync("assets/textures/workshop_wall.png");
+      const wallTex = await loadBubbleMap(this.texLoader, "workshop_wall");
       wallTex.colorSpace = THREE.SRGBColorSpace;
       wallTex.wrapS = THREE.RepeatWrapping;
       wallTex.wrapT = THREE.RepeatWrapping;
@@ -3618,7 +3624,7 @@ var WorkshopArena = class {
       this.cachedBaseTextures.wall = wallTex;
     }
     if (!this.cachedBaseTextures.conveyor) {
-      const convTex = await this.texLoader.loadAsync("assets/textures/conveyor_belt.png");
+      const convTex = await loadBubbleMap(this.texLoader, "conveyor_belt");
       convTex.colorSpace = THREE.SRGBColorSpace;
       convTex.wrapS = THREE.RepeatWrapping;
       convTex.wrapT = THREE.RepeatWrapping;
@@ -4018,13 +4024,24 @@ var WorkshopArena = class {
     col.castShadow = true;
     col.receiveShadow = true;
     spindleGroup.add(col);
+    // Seat the trim in the tapered shaft. A free-standing hoop here reached
+    // inside the camera near plane and masked clear views along the wall.
+    const { radiusBottom, radiusTop, height, radialSegments } = col.geometry.parameters;
+    const trimProfile = [
+      [-0.24, -0.02], [-0.22, 0.035], [-0.18, 0.07], [-0.12, 0.085],
+      [0.12, 0.085], [0.18, 0.07], [0.22, 0.035], [0.24, -0.02]
+    ];
     for (let i = 0; i < 4; i++) {
+      const bandY = 1.6 + i * 2.1;
+      const profile = trimProfile.map(([dy, rise]) => {
+        const radius = THREE.MathUtils.lerp(radiusBottom, radiusTop, (bandY + dy) / height);
+        return new THREE.Vector2(radius + rise, dy);
+      });
       const gearRing = new THREE.Mesh(
-        new THREE.TorusGeometry(2.45, 0.24, 10, 24),
+        new THREE.LatheGeometry(profile, radialSegments),
         i % 2 === 0 ? ringMat1 : ringMat2
       );
-      gearRing.rotation.x = Math.PI / 2;
-      gearRing.position.y = 1.6 + i * 2.1;
+      gearRing.position.y = bandY;
       spindleGroup.add(gearRing);
     }
     this.group.add(spindleGroup);
@@ -6472,13 +6489,19 @@ var HudController = class {
   damageArrow = document.getElementById("damage-arrow");
   streakEl = document.getElementById("hud-streak");
   bubbleProgress = document.getElementById("bubble-progress");
-  showBubbleProgress(value) {
-    const progress = this.bubbleProgress;
-    progress.hidden = value <= 0;
-    if (value > 0) {
-      progress.style.setProperty("--bubble-progress", String(Math.round(value)) + "%");
-      progress.classList.toggle("bubble-ready", value >= 100);
-    }
+  bubbleCountdown = document.getElementById("bubble-countdown");
+  lastBubbleCue = "";
+  showBubbleProgress(cue) {
+    const signature=cue?`${cue.value}/${cue.seconds}/${cue.warning}`:"";
+    if(this.lastBubbleCue===signature)return;
+    this.lastBubbleCue=signature;
+    const progress=this.bubbleProgress,countdown=this.bubbleCountdown;
+    progress.hidden=!cue;countdown.hidden=cue?.seconds==null;
+    countdown.textContent=cue?.seconds==null?"":`${cue.seconds}s`;
+    progress.style.setProperty("--bubble-progress",(cue?.value??0)+"%");
+    progress.classList.toggle("bubble-ready",cue?.seconds!=null);
+    progress.classList.toggle("bubble-escape",Boolean(cue?.warning));
+    countdown.classList.toggle("bubble-escape",Boolean(cue?.warning));
   }
   hitMarker = document.getElementById("hit-marker");
   toastBanner = document.getElementById("toast-banner");
@@ -6872,7 +6895,7 @@ var HudController = class {
     const showHud = screen === "playing" || screen === "perk" || screen === "paused";
     this.uiRoot.classList.toggle("hidden", !showHud);
     this.reticle.style.display = screen === "playing" ? "block" : "none";
-    if (screen !== "playing") this.showBubbleProgress(0);
+    if (screen !== "playing") this.showBubbleProgress(null);
     this.touchControls.classList.toggle("active", screen === "playing");
     if (screen !== "playing") {
       this.toastTimer = 0;
@@ -7511,6 +7534,8 @@ var BubbleSquadGame = class {
     this.pointerLocked = false;
   }
   resetRunState() {
+    this.bubbleFocus = null;
+    this.bubbleFocusUntil = 0;
     this.entities.clearAll();
     this.rng = new SeededRng(hashSeedString(`${this.arenaId}:${this.seedCode}`));
     this.victory = false;
@@ -8092,7 +8117,7 @@ var BubbleSquadGame = class {
       e.trapMeter += trapGain * trapScale;
       if (e.trapMeter >= 100) {
         e.trapMeter = 100;
-        e.trappedTimer = e.kind === "boss" || e.kind === "foundry_boss" ? 2.8 : 4.5;
+        e.trappedTimer = trapDuration(e.kind);
         e.bubbleShell.visible = true;
         this.audio.play("bubble_trap", 0.08);
       } else {
@@ -9270,7 +9295,7 @@ var BubbleSquadGame = class {
   }
   updateHud() {
     const focus = this.bubbleFocus;
-    this.hud.showBubbleProgress(this.screen === "playing" && focus?.alive && (focus.trappedTimer > 0 || this.elapsedSec < this.bubbleFocusUntil) ? focus.trapMeter : 0);
+    this.hud.showBubbleProgress(bubbleCaptureCue(focus,this.screen==="playing",this.elapsedSec,this.bubbleFocusUntil));
     const meta = this.getArenaMeta();
     const def = this.getCurrentEncounterDef();
     let objectiveHtml = "";

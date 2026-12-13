@@ -623,9 +623,12 @@
       filter: drop-shadow(0 0 2px #203344);
     }
     .bubble-progress.bubble-ready {
-      background: #ffe783;
+      background: conic-gradient(#ffe783 var(--bubble-progress),#302d3a95 0);
       transform: scale(1.18);
     }
+    .bubble-progress.bubble-escape{background:conic-gradient(#ff9c80 var(--bubble-progress),#302d3a95 0)}
+    .bubble-countdown{position:absolute;top:100%;left:50%;transform:translate(-50%,5px);border-radius:8px;background:#382c4a;color:#fff5cb;padding:1px 5px;font:800 12px/1.3 system-ui;pointer-events:none}
+    .bubble-countdown.bubble-escape{color:#ffe6de;background:#702522}
 
     .ret-dot {
       position: absolute;
@@ -1260,6 +1263,7 @@
     <div id="reticle">
       <div class="ret-ring" id="ret-ring"></div>
       <div id="bubble-progress" class="bubble-progress" hidden aria-hidden="true"></div>
+      <div id="bubble-countdown" class="bubble-countdown" hidden aria-hidden="true"></div>
       <div class="ret-dot"></div>
     </div>
     <div id="hit-marker">✕</div>
@@ -1607,7 +1611,7 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=20261208-bubble-contract"></script>
+  <script type="module" src="dist/bundle.js?v=20261213-tower-trim"></script>
   <script type="module" src="../shared/game-pause.mjs?v=2"></script>
 </body>
 </html>

@@ -874,6 +874,28 @@
     #hud-par{white-space:nowrap;font-size:10px;font-weight:800}
     #btn-express[aria-pressed=true]{background:var(--honey)}
     @media(max-width:420px){#hud-par{font-size:9px}}
+
+    .touch-sticker-btn.fit-preview { outline:3px solid #baffdf; outline-offset:3px; }
+
+    #end-screen .modal-card { max-height:calc(100dvh - 28px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
+    #end-screen .result-medal { margin:2px 0 3px; font-weight:900; color:var(--plum-ink); }
+    #end-screen .result-note { margin:2px 0 6px; font-size:12px; color:var(--plum-soft); }
+    #end-screen .stat-box small { display:block; font-size:11px; line-height:1.3; }
+    #end-screen .result-total { background:var(--mint-pale); }
+    #end-screen .modal-actions button { min-height:44px; }
+    @media (max-height:480px) {
+      #end-screen .modal-card { padding:9px 13px; }
+      #end-mascot { display:none; }
+      #end-screen .modal-title { font-size:18px; margin-bottom:4px; }
+      #end-screen .grade-seal { width:44px; height:44px; font-size:27px; margin:1px auto 5px; }
+      #end-screen .stat-grid { margin:5px 0 7px; gap:5px; }
+      #end-screen .stat-box { padding:3px 7px; }
+      #end-screen .modal-actions { gap:4px; }
+      #end-screen .modal-actions button { padding:4px 8px; }
+    }
+    @media (max-height:480px) and (min-width:580px) {
+      #end-screen .stat-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    }
   </style>
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script>
   <script type="importmap">
@@ -1008,7 +1030,7 @@
         <div class="help-grid">
           <div class="help-tile"><span class="kbd">WASD</span> 移動</div>
           <div class="help-tile"><span class="kbd">E</span> 拿放 / 開門 / 電梯</div>
-          <div class="help-tile"><span class="kbd">Q</span><span class="kbd">R</span> 轉 15°</div>
+          <div class="help-tile"><span class="kbd">Q</span><span class="kbd">R</span> 轉 15° · 綠框可轉</div>
           <div class="help-tile"><span class="kbd">F</span> 工作台推車</div>
           <div class="help-tile"><span class="kbd">Z</span> 溫和復原單件</div>
           <div class="help-tile" id="help-stack-tile">輕件疊搬 ×2 · 重撞扣雙倍</div>
@@ -1035,30 +1057,31 @@
     </div>
 
     <!-- End / Success Screen -->
-    <div class="modal-backdrop" id="end-screen" aria-label="關卡完成">
+    <div class="modal-backdrop" id="end-screen" role="dialog" aria-modal="true" aria-labelledby="end-title">
       <div class="sticker-card modal-card">
         <div id="end-mascot" style="margin-bottom:4px;"></div>
         <h2 class="modal-title" id="end-title">01 町屋・送達！</h2>
         <div class="grade-seal" id="end-grade">金</div>
-        <div id="end-comment" style="font-size:13px;font-weight:800;color:var(--plum-soft);margin-bottom:8px;">
-          安全送達，屋主好滿意！
-        </div>
+        <div id="end-comment" class="result-note" hidden></div>
+        <p class="result-medal" id="end-medal-reason"></p>
+        <p class="result-note" id="end-medal-note">獎牌只計護貨分，加分只計入總分。</p>
         <div class="stat-grid">
           <div class="stat-box">
-            <div class="stat-box-label">細心評等 (Medal)</div>
-            <div class="stat-box-value" id="end-care">金牌・100/100</div>
+            <div class="stat-box-label">護貨得分</div>
+            <div class="stat-box-value" id="end-care-points">—</div><small id="end-care"></small>
           </div>
           <div class="stat-box">
-            <div class="stat-box-label">用時／目標</div>
-            <div class="stat-box-value" id="end-time">00:45</div><small id="end-par"></small>
+            <div class="stat-box-label">限時加分</div>
+            <div class="stat-box-value" id="end-time-points">—</div>
+            <small id="end-time"></small><small id="end-par"></small>
           </div>
           <div class="stat-box">
-            <div class="stat-box-label">獎勵加分</div>
-            <div class="stat-box-value" id="end-ice">+0</div>
+            <div class="stat-box-label">特殊貨物加分</div>
+            <div class="stat-box-value" id="end-special-points">—</div><small id="end-special-details"></small>
           </div>
-          <div class="stat-box">
+          <div class="stat-box result-total">
             <div class="stat-box-label">總分</div>
-            <div class="stat-box-value" id="end-score">1000</div>
+            <div class="stat-box-value" id="end-score">—</div>
           </div>
         </div>
         <div class="modal-actions">
@@ -1070,7 +1093,7 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=express-shift1"></script>
+  <script type="module" src="dist/bundle.js?v=carry-preview-2"></script>
   <script type="module" src="../shared/game-pause.mjs?v=2"></script>
 </body>
 </html>

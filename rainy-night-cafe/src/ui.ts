@@ -21,6 +21,8 @@ import { getHeldLabel, getMenuSection, getStationOptions, RECIPE_LIST, RECIPES }
 import { GameSimulation, ORDER_GOAL, UPGRADE_COST } from './simulation';
 import { DrinkOption, KitchenStationId, RecipeId } from './types';
 
+const URGENT_ORDER_SECONDS = 12;
+
 function optionLabel(option?: DrinkOption): string {
   return option ? getOptionName(option) : '';
 }
@@ -102,8 +104,11 @@ export class GameUI {
   private choicePanel = document.createElement('div');
   private ledger = document.createElement('aside');
   private ledgerKey = '';
+  private ledgerNext = document.createElement('button');
+  private ledgerNextKey = '';
+  private ledgerChoices = document.createElement('div');
   private sort: 'time' | 'table' | 'station' = 'time';
-  private folded = false;
+  private folded = matchMedia('(any-pointer: coarse)').matches;
   private guidance = true;
   private destination = '';
   private shiftStats?: GameSimulation['nightStats'];
@@ -154,6 +159,10 @@ export class GameUI {
     this.worldLayer.replaceChildren(this.badgeLayer,this.choicePanel);
     this.buildHudDom();
     this.ledger.className = 'order-ledger';
+    this.ledgerNext.type = 'button';
+    this.ledgerNext.hidden = true;
+    this.ledgerNext.className = 'ledger-next';
+    this.ledger.append(this.ledgerNext, this.ledgerChoices);
     this.hudLayer.append(this.ledger);
     this.ledger.addEventListener('click', e => {
       const btn = (e.target as HTMLElement).closest('button');
@@ -264,7 +273,7 @@ export class GameUI {
           </div>
         </div>
         <div class="hud-center-cues">
-          <div class="cue-chip" id="hud-cue" style="display:none;"></div>
+          <div class="cue-chip" id="hud-cue" role="status" style="display:none;"></div>
         </div>
       </div>
       <div class="hud-bottom-center">
@@ -476,7 +485,7 @@ export class GameUI {
       const feedback = this.sim.feedbackMessage;
       if (feedback && this.sim.feedbackTimer > 0) {
         this.hudCueEl.style.display = 'inline-flex';
-        this.hudCueEl.textContent = feedback;
+        if (this.hudCueEl.textContent !== feedback) this.hudCueEl.textContent = feedback;
         this.hudCueEl.className = `cue-chip ${this.sim.feedbackKind}`;
       } else {
         this.hudCueEl.style.display = 'none';
@@ -947,38 +956,60 @@ export class GameUI {
 
   private updateLedger(): void {
     const tickets = this.sim.getActiveOrderedTickets();
-    const focus = this.sim.getFocusedRecipe();
+    const priority = tickets[0];
+    const focusKey = tickets.some(ticket => ticket.key === this.sim.selectedOrderKey)
+      ? this.sim.selectedOrderKey : priority?.key;
     const en = getLanguage()==='en';
+    this.ledgerNext.hidden = !priority;
+    if (priority) {
+      const option = this.ticketOption(priority.key);
+      const nextKey = [en, priority.key, priority.label, priority.recipe, option].join('|');
+      if (nextKey !== this.ledgerNextKey) {
+        this.ledgerNextKey = nextKey;
+        this.ledgerNext.dataset.order = priority.key;
+        const dish = getRecipeName(priority.recipe) + (option ? ` · ${optionLabel(option)}` : '');
+        this.ledgerNext.setAttribute('aria-label', t('ledger.trackPriority', { table: priority.label, dish }));
+        this.ledgerNext.innerHTML = `<span class="ledger-next-icon">${iconFor(priority.recipe)}</span><span class="ledger-next-copy">
+          <strong><span>${t('ledger.priority')} · ${priority.label}</span><b aria-hidden="true">!</b></strong>
+          <span>${getRecipeShort(priority.recipe)}${optionTag(option)}</span></span>`;
+      }
+      const pressed = String(priority.key === focusKey);
+      if (this.ledgerNext.getAttribute('aria-pressed') !== pressed) this.ledgerNext.setAttribute('aria-pressed', pressed);
+      this.ledgerNext.classList.toggle('urgent', priority.remaining <= URGENT_ORDER_SECONDS);
+    }
     const order = this.sort;
     if (order==='table') tickets.sort((a,b)=>a.label.localeCompare(b.label));
     if (order==='station') tickets.sort((a,b)=>RECIPES[a.recipe].steps[0].station.localeCompare(RECIPES[b.recipe].steps[0].station));
-    const key = [en, focus?.key, order, this.folded, this.guidance, ...tickets.map(t=>[t.key,t.recipe,this.ticketOption(t.key)])].join('|');
+    const key = [en, focusKey, order, this.folded, this.guidance, ...tickets.map(t=>[t.key,t.recipe,this.ticketOption(t.key)])].join('|');
     if (key !== this.ledgerKey) {
       this.ledgerKey = key;
       const sortLabel = {time:en?'Urgent':'時間',table:en?'Table':'枱號',station:en?'Prep':'工位'}[order];
-      const scroll = this.ledger.lastElementChild?.scrollTop ?? 0;
-      this.ledger.innerHTML = `<div class="ledger-tools">
-        <button data-action="fold" aria-expanded="${!this.folded}">${SVG.receipt}${tickets.length} ${this.folded?'＋':'−'}</button>
+      const active = document.activeElement;
+      const action = active instanceof HTMLButtonElement && this.ledgerChoices.contains(active) ? active.dataset.action : undefined;
+      const scroll = this.ledgerChoices.lastElementChild?.scrollTop ?? 0;
+      this.ledgerChoices.innerHTML = `<div class="ledger-tools">
+        <button data-action="fold" aria-label="${t(this.folded?'ledger.expand':'ledger.collapse')}" aria-controls="cafe-ledger-list" aria-expanded="${!this.folded}">${SVG.receipt}${tickets.length} ${this.folded?'＋':'−'}</button>
         <button data-action="sort" ${this.folded?'hidden':''}>⇅ ${sortLabel}</button>
         <button data-action="guide" aria-pressed="${this.guidance}" ${this.folded?'hidden':''}>${en?'Guide':'引導'}${this.guidance?'✓':'○'}</button>
       </div>
-      <div class="ledger-list" ${this.folded?'hidden':''}>${tickets.map(t=>`
-        <button data-order="${t.key}" aria-pressed="${t.key===focus?.key}">
+      <div class="ledger-list" id="cafe-ledger-list" ${this.folded?'hidden':''}>${tickets.map(t=>`
+        <button data-order="${t.key}" aria-pressed="${t.key===focusKey}">
           <strong>${t.label}</strong><b>$${RECIPES[t.recipe].price}</b>
           <span>${iconFor(t.recipe)} ${getRecipeName(t.recipe)} ${optionTag(this.ticketOption(t.key))}</span>
           <i></i>
         </button>`).join('')}</div>`;
-      this.ledger.lastElementChild!.scrollTop = scroll;
-      if (!this.folded && focus && this.sim.selectedOrderKey === focus.key) {
-        this.ledger.querySelector<HTMLElement>('[data-order][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+      this.ledgerChoices.lastElementChild!.scrollTop = scroll;
+      if (action) this.ledgerChoices.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.focus({preventScroll:true});
+      if (!this.folded && focusKey && this.sim.selectedOrderKey === focusKey) {
+        this.ledgerChoices.querySelector<HTMLElement>('[data-order][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
       }
     }
-    const rows = this.ledger.lastElementChild!.children;
+    const rows = this.ledgerChoices.lastElementChild!.children;
     tickets.forEach((t,i)=>{
       const bar = rows[i].lastElementChild as HTMLElement;
       bar.style.width = Math.ceil(Math.max(0,t.urgency)*100)+'%';
       bar.style.background = this.patienceColor(t.urgency);
-      rows[i].classList.toggle('urgent', t.urgency<0.28);
+      rows[i].classList.toggle('urgent', t.remaining <= URGENT_ORDER_SECONDS);
     });
   }
 
@@ -1059,6 +1090,16 @@ export class GameUI {
 
   private renderWorldBadges(camera: THREE.Camera, width: number, height: number): void {
     const parts: string[] = [];
+    // Pair the existing result and tip with the food icon at its actual table.
+    // Two separate screen-space labels used to paint over one another here.
+    const served = new Set<number>();
+    const mealBadge = (pos:{x:number,z:number}, pt:{x:number,y:number}, icons:string) => {
+      const pop = this.sim.popups.find(p => p.worldX===pos.x && p.worldZ===pos.z && p.textSpec?.kind==='key'
+        && ['popup.serveTip','popup.serveGood','popup.comboDoneTip','popup.comboDone'].includes(p.textSpec.key));
+      if (pop) served.add(pop.id);
+      const result = pop?.textSpec ? formatLocalized(pop.textSpec) : t('badge.eating');
+      parts.push(`<div class="sticker-tag served-ticket" style="left:${pt.x}px;top:${pt.y}px;background:#8ef2a9"><div class="sticker-row">${icons}<span>${result}</span></div></div>`);
+    };
     const marker = (key:string) => this.destination===key ? ' route-target' : '';
     const close = (pos:{x:number,z:number}) => Math.hypot(this.sim.player.x-pos.x,this.sim.player.z-pos.z)<3.2;
     const nearest = this.sim.getNearestInteractable();
@@ -1155,21 +1196,20 @@ export class GameUI {
       const pt = this.projectToScreen(table.seatPos.x, 1.9, table.seatPos.z, camera, width, height);
       const ratio = Math.max(0, Math.min(1, c.patience / Math.max(0.01, c.maxPatience)));
       const col = this.patienceColor(ratio);
+      const tableNumber = `<span class="ticket-num table-number" aria-label="${getTableLabel(table.id)}">${table.id}</span>`;
 
       if (c.status === 'waiting_order') {
         parts.push(
-          `<div class="sticker-tag ticket-dine${marker('table'+ '_'+table.id)}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${SVG.dine}<span>${t('badge.order')}</span></div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-dine${marker('table'+ '_'+table.id)}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${tableNumber}<span>${t('badge.order')}</span></div>${this.meterHtml(ratio, col)}</div>`
         );
       } else if (c.status === 'ordered') {
         const tipHtml = ratio >= 0.38 ? `<span class="tip-badge">+$5</span>` : '';
         const focusCls = focused?.key === `table_${table.id}` ? ' ticket-focused' : '';
         parts.push(
-          `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}${marker('table_'+table.id)}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${iconFor(c.recipe)}<span>${getRecipeShort(c.recipe)}</span>${optionTag(c.option)}${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
+          `<div class="sticker-tag ticket-dine clickable-ticket${focusCls}${marker('table_'+table.id)}" data-select-order="table_${table.id}" style="left:${pt.x}px;top:${pt.y}px;"><div class="sticker-row">${tableNumber}${iconFor(c.recipe)}<span>${getRecipeShort(c.recipe)}</span>${optionTag(c.option)}${tipHtml}</div>${this.meterHtml(ratio, col)}</div>`
         );
       } else if (c.status === 'eating') {
-        parts.push(
-          `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>${t('badge.eating')}</span></div>`
-        );
+        mealBadge(table.pos,pt,tableNumber + iconFor(c.recipe));
       }
     }
 
@@ -1196,9 +1236,7 @@ export class GameUI {
             `<div class="sticker-tag ticket-group clickable-ticket${focusCls}${marker(focused?.key??'group')}" data-select-order="${g.delivered[0] ? 'group_1' : 'group_0'}" style="left:${pt.x}px;top:${pt.y}px;"><div class="group-checks"><span class="${c0}">${m0}${iconFor(g.items[0])}${getRecipeShort(g.items[0])}${optionTag(g.options?.[0])}</span><span class="${c1}">${m1}${iconFor(g.items[1])}${getRecipeShort(g.items[1])}${optionTag(g.options?.[1])}</span></div>${this.meterHtml(ratio, col)}</div>`
           );
         } else if (g.status === 'eating') {
-          parts.push(
-            `<div class="sticker-tag station-ready" style="left:${pt.x}px;top:${pt.y}px;"><span>${t('badge.eating')}</span></div>`
-          );
+          mealBadge(gt.pos,pt,SVG.group + iconFor(g.items[0]) + iconFor(g.items[1]));
         }
       }
     }
@@ -1287,6 +1325,8 @@ export class GameUI {
 
     // 9. Floating popups
     for (const pop of this.sim.popups) {
+      // The partial group order is already indicated by its exact checkmark.
+      if (served.has(pop.id) || (pop.textSpec?.kind==='group_partial' && this.sim.groupTable.group?.delivered.some(Boolean))) continue;
       const alpha = Math.max(0, 1 - pop.age / pop.duration);
       const ppt = this.projectToScreen(pop.worldX, pop.worldY + 0.55, pop.worldZ, camera, width, height);
       const popText = pop.textSpec ? formatLocalized(pop.textSpec) : pop.text;

@@ -1,3 +1,5 @@
+import { previewCarryApproach } from "../carry-preview.mjs?v=2";
+import { CARE_GOLD, CARE_SILVER, EXTRA_CARGO_POINTS, describeMoverResult } from "../result-card.mjs?v=1";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -6467,6 +6469,8 @@ var DioramaWorld = class {
   turnGuideTimer = 0;
   turnGuideCargo = null;
   turnGuideDir = null;
+  turnGuideMode = null;
+  doorSlide = null;
   // In-world floating guide arrow above player pointing toward objective
   routeArrowGroup = new THREE2.Group();
   routeArrowMat;
@@ -6552,7 +6556,30 @@ var DioramaWorld = class {
     hover.add(marker,outline);
     hover.visible=false;
     this.scene.add(hover);
-    this.turnGuide={hover,marker,outline,markerMat,outlineMat,footprint,footprintMat};
+    // Reuse one pair of outlined chevrons; a slide never lights either turn key.
+    const slide=new THREE2.Group();
+    const chevron=new THREE2.Shape();
+    chevron.moveTo(-.22,-.35);
+    for(const [x,z] of [[-.02,-.35],[.28,0],[-.02,.35],[-.22,.35],[.07,0]]){
+      chevron.lineTo(x,z);
+    }
+    chevron.closePath();
+    const chevronGeo=new THREE2.ShapeGeometry(chevron);
+    chevronGeo.rotateX(-Math.PI/2);
+    for(const dark of [true,false]){
+      const mat=new THREE2.MeshBasicMaterial({color:dark?0x342341:0x71ffe8,
+        transparent:true,depthTest:false,depthWrite:false,side:THREE2.DoubleSide});
+      for(const x of [-.25,.25]){
+        const mesh=new THREE2.Mesh(chevronGeo,mat);
+        mesh.position.x=x;
+        mesh.scale.setScalar(dark?1.35:1);
+        mesh.renderOrder=dark?27:28;
+        slide.add(mesh);
+      }
+    }
+    slide.visible=false;
+    hover.add(slide);
+    this.turnGuide={hover,marker,outline,markerMat,outlineMat,footprint,footprintMat,slide};
     this.routeArrowMat = new THREE2.MeshBasicMaterial({
       color: 16765530,
       transparent: true,
@@ -6853,6 +6880,8 @@ var DioramaWorld = class {
     this.turnGuide.hover.visible = false;
     this.turnGuideTimer = 0;
     this.turnGuideDir = null;
+    this.turnGuideMode = null;
+    this.doorSlide = null;
   }
   getFloorParent(floor = 1) {
     if (floor <= 1) return this.levelGroup;
@@ -7887,12 +7916,22 @@ var DioramaWorld = class {
       sm.needsUpdate = true;
     }
   }
-  showTurnGuide(guide, cargoId, floorY, cargoHeight) {
+  showTurnGuide(guide, cargoId, floorY, cargoHeight, mode = "contact") {
     const {hover,marker,outline,outlineMat,footprint,footprintMat} = this.turnGuide;
     const {corner,turn,halfW,halfD} = guide;
     marker.visible=true;
     marker.position.set(corner.x, floorY + .34 + Math.min(.95,cargoHeight*.54), corner.z);
-    outline.position.set(turn.x, floorY + .09, turn.z);
+    const shift=guide.shift, slide=this.turnGuide.slide;
+    const dx=shift?.x??0, dz=shift?.z??0;
+    slide.visible=Boolean(shift);
+    this.doorSlide=null;
+    if(shift){
+      const length=Math.hypot(dx,dz);
+      this.doorSlide={x:dx,z:dz,endX:turn.x+dx,endZ:turn.z+dz};
+      slide.rotation.y=Math.atan2(-dz,dx);
+      slide.position.set(turn.x+dx/length*1.22,floorY+1.10,turn.z+dz/length*1.22);
+    }
+    outline.position.set(turn.x+dx, floorY + .09, turn.z+dz);
     outline.rotation.y = turn.angle;
     for(let i=0;i<4;i++){
       const edge=outline.children[i];
@@ -7902,11 +7941,12 @@ var DioramaWorld = class {
       edge.rotation.y=alongX?0:Math.PI/2;
       edge.scale.x=alongX?halfW*2:halfD*2;
     }
-    outlineMat.color.setHex(turn.allowed?0xbaffdf:0xffb385);
+    outlineMat.color.setHex(shift?0x71ffe8:turn.allowed?0xbaffdf:0xffb385);
     footprintMat.color.copy(outlineMat.color);
     footprint.scale.set(2*halfW,2*halfD,1);
     hover.visible=true;
-    this.turnGuideTimer=1.35;
+    this.turnGuideTimer=shift ? .87 : mode === "preview" ? .43 : 1.35;
+    this.turnGuideMode=mode;
     this.turnGuideCargo=cargoId;
     this.turnGuideDir=turn.allowed?turn.dir:null;
   }
@@ -8223,7 +8263,21 @@ var DioramaWorld = class {
           }
         }
       }
-      this.routeArrowGroup.visible = showArrow;
+      if(this.doorSlide && carriedCargo){
+        const h=this.doorSlide;
+        const movedX=carriedCargo.x-h.endX, movedZ=carriedCargo.z-h.endZ;
+        const across=h.x?movedX:movedZ, along=h.x?movedZ:movedX;
+        // Stop pointing as soon as the player aligns, overshoots, backs off or veers away.
+        if(Math.abs(across)<.10 || across*(h.x||h.z)>=0 ||
+            Math.abs(across)>Math.hypot(h.x,h.z)+.05 || Math.abs(along)>.35 ||
+            elevatorState?.moving || player.carrying!==this.turnGuideCargo){
+          this.turnGuideTimer=0;
+          this.turnGuide.hover.visible=false;
+          this.turnGuideMode=null;
+          this.doorSlide=null;
+        }
+      }
+      this.routeArrowGroup.visible = showArrow && !this.doorSlide;
       if (showArrow) {
         this.routeArrowGroup.position.set(player.x, py + 0.06, player.z);
         this.routeArrowGroup.rotation.y = Math.atan2(targetX - player.x, targetZ - player.z);
@@ -8281,7 +8335,7 @@ var DioramaWorld = class {
       markerMat.opacity=fade*.91;
       outlineMat.opacity=fade*.62;
       footprintMat.opacity=fade*.2;
-      if (!hover.visible) this.turnGuideDir=null;
+      if (!hover.visible) { this.turnGuideDir=null; this.turnGuideMode=null; this.doorSlide=null; }
     }
     this.updateOcclusionFading(dt, player, cargos);
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -9065,6 +9119,7 @@ var SpiritMoversGame = class {
   stepDustTimer = 0;
   bumpCooldown = 0;
   contactHighlightCooldown = 0;
+  carryPreviewCooldown = 0;
   fragilePenaltyCooldown = 0;
   softPenaltyCooldown = 0;
   iceFrostTimer = 0;
@@ -9200,6 +9255,7 @@ var SpiritMoversGame = class {
     this.currentBatch = 1;
     this.bumpCooldown = 0;
     this.contactHighlightCooldown = 0;
+    this.carryPreviewCooldown = 0;
     this.fragilePenaltyCooldown = 0;
     this.softPenaltyCooldown = 0;
     this.workMatHintShown = false;
@@ -10120,7 +10176,7 @@ var SpiritMoversGame = class {
     c.angle = c.config.elongated ? Math.PI / 2 : 0;
     if (c.config.isBonus) {
       this.bonusLoadedCount += 1;
-      this.iceBonusAwarded += 150;
+      this.iceBonusAwarded += EXTRA_CARGO_POINTS;
       this.audio.play("load_chime", 1.15);
       this.world.triggerGhostMood("happy", 1.8);
       this.showToast(`\u52A0\u78BC\u9001\u9054\uFF01${c.config.label} (+150\u5206)`);
@@ -10160,16 +10216,24 @@ var SpiritMoversGame = class {
     this.screen = "gameover";
     platform.setTouchControls(false);
     this.audio.play("victory");
-    const { grade, medal, medalLabel, totalScore, comment, parBonus } = this.computeGrade();
+    const { grade, medal, medalLabel, totalScore, parBonus } = this.computeGrade();
+    const breakdown = describeMoverResult({
+      careScore: this.careScore, parBonus, specialBonus: this.iceBonusAwarded, bonusLoadedCount: this.bonusLoadedCount
+    });
     document.getElementById("end-title").textContent = `${this.currentLevel.code} ${this.currentLevel.name}\u30FB\u5168\u6578\u9001\u9054\uFF01`;
     const sealEl = document.getElementById("end-grade");
     sealEl.textContent = grade;
     sealEl.style.background = medal === "gold" ? "linear-gradient(180deg, #FFE27A 0%, #FFB948 100%)" : medal === "silver" ? "linear-gradient(180deg, #F0F5FA 0%, #B8C7D9 100%)" : "linear-gradient(180deg, #F0B88C 0%, #C77E4E 100%)";
-    document.getElementById("end-comment").textContent = comment;
-    document.getElementById("end-care").textContent = `${medalLabel}\u30FB${this.careScore}/100`;
-    document.getElementById("end-time").textContent = this.formatTime(this.elapsedTime);
-    document.getElementById("end-ice").textContent = `+${this.iceBonusAwarded + parBonus}`;
-    document.getElementById("end-par").textContent = parBonus ? `達標 +${parBonus}` : `目標 ${this.formatTime(this.currentLevel.targetSpeedSec)}`;
+    document.getElementById("end-comment").hidden = this.currentLevel.id < LEVELS.length;
+    document.getElementById("end-medal-reason").textContent = breakdown.medalReason;
+    document.getElementById("end-medal-note").hidden = false;
+    document.getElementById("end-care").textContent = `${medalLabel}・${this.careScore}/100`;
+    document.getElementById("end-care-points").textContent = `${breakdown.carePoints}`;
+    document.getElementById("end-time").textContent = `${this.formatTime(this.elapsedTime)} / ${this.formatTime(this.currentLevel.targetSpeedSec)}`;
+    document.getElementById("end-time-points").textContent = `+${breakdown.timePoints}`;
+    document.getElementById("end-par").textContent = parBonus > 0 ? "準時" : "未達標";
+    document.getElementById("end-special-points").textContent = `+${breakdown.specialPoints}`;
+    document.getElementById("end-special-details").textContent = `加碼 +${breakdown.extraPoints} · 冷藏 +${breakdown.coldPoints}`;
     document.getElementById("end-score").textContent = `${totalScore}`;
     if (this.currentLevel.id < LEVELS.length) {
       const nextLvl = getLevelConfig(this.currentLevel.id + 1);
@@ -10194,12 +10258,18 @@ var SpiritMoversGame = class {
     document.getElementById("end-title").textContent="⚡ 特急未送達";
     const seal=document.getElementById("end-grade");
     seal.textContent="！";seal.style.background="#ffaf95";
-    document.getElementById("end-comment").textContent=reason;
-    document.getElementById("end-care").textContent=`${this.careScore}/100`;
-    document.getElementById("end-time").textContent=this.formatTime(this.elapsedTime);
-    document.getElementById("end-ice").textContent="—";
-    document.getElementById("end-par").textContent="未達標";
-    document.getElementById("end-score").textContent="—";
+    document.getElementById("end-comment").hidden = false;
+    document.getElementById("end-comment").textContent = reason;
+    document.getElementById("end-medal-reason").textContent = "未完成特急委託，今次冇獎牌";
+    document.getElementById("end-medal-note").hidden = true;
+    document.getElementById("end-care").textContent = `${this.careScore}/100`;
+    document.getElementById("end-care-points").textContent = "—";
+    document.getElementById("end-time").textContent = this.formatTime(this.elapsedTime);
+    document.getElementById("end-time-points").textContent = "—";
+    document.getElementById("end-special-points").textContent = "—";
+    document.getElementById("end-special-details").textContent = "";
+    document.getElementById("end-par").textContent = "未達標";
+    document.getElementById("end-score").textContent = "—";
     this.elBtnNext.style.display="none";
     this.elEnd.classList.add("active");
     this.setHudVisible(false);
@@ -10214,13 +10284,13 @@ var SpiritMoversGame = class {
     let medalLabel = "\u9285\u724C Bronze";
     let careGrade = "\u9285";
     let comment = "\u5168\u90E8\u8CA8\u7269\u9806\u5229\u4E0A\u8ECA\uFF01\u4E0B\u6B21\u8F15\u62FF\u8F15\u653E\u5C31\u80FD\u596A\u91D1\u3002";
-    if (this.careScore >= 90) {
+    if (this.careScore >= CARE_GOLD) {
       medal = "gold";
       grade = "\u91D1";
       medalLabel = "\u91D1\u724C Gold";
       careGrade = "\u91D1";
       comment = "\u5B8C\u597D\u7121\u640D\u5B89\u5168\u9001\u9054\uFF0C\u5C4B\u4E3B\u5927\u8B9A\u6EFF\u5206\uFF01";
-    } else if (this.careScore >= 70) {
+    } else if (this.careScore >= CARE_SILVER) {
       medal = "silver";
       grade = "\u9280";
       medalLabel = "\u9280\u724C Silver";
@@ -10459,6 +10529,7 @@ var SpiritMoversGame = class {
     this.elapsedTime += dt;
     if (this.bumpCooldown > 0) this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
     if (this.contactHighlightCooldown > 0) this.contactHighlightCooldown = Math.max(0, this.contactHighlightCooldown - dt);
+    if (this.carryPreviewCooldown > 0) this.carryPreviewCooldown = Math.max(0, this.carryPreviewCooldown - dt);
     if (this.fragilePenaltyCooldown > 0) this.fragilePenaltyCooldown = Math.max(0, this.fragilePenaltyCooldown - dt);
     if (this.softPenaltyCooldown > 0) this.softPenaltyCooldown = Math.max(0, this.softPenaltyCooldown - dt);
     this.updateElevator(dt);
@@ -10535,6 +10606,25 @@ var SpiritMoversGame = class {
     const subSteps = 3;
     const subDt = dt / subSteps;
     const carrySet = new Set(this.player.carryingIds);
+    if (primaryCarried?.config.elongated && !this.elevatorMoving && !this.elevatorPlayerRiding
+        && Math.hypot(vx,vz) >= .45 && this.carryPreviewCooldown <= 0
+        && (this.world.turnGuideTimer <= 0 || this.world.turnGuideMode === "preview")) {
+      this.carryPreviewCooldown = .12;
+      const otherObbs = this.getOtherCargoObbs(carrySet,this.player.floor);
+      const bounds = this.currentLevel.worldBounds;
+      const cargo = {x:primaryCarried.x,z:primaryCarried.z,angle:primaryCarried.angle,
+        halfW:primaryCarried.halfW,halfD:primaryCarried.halfD};
+      const guide = previewCarryApproach(cargo,this.player,{x:vx,z:vz},STEP_ANGLE,{
+        resolveCargo: box=>resolveObbVsWorld(box,floorWalls,otherObbs,bounds),
+        walls:floorWalls,playerRadius:PLAYER_RADIUS,
+        playerClear: (point,tolerance=.025)=>{
+          const pos = resolveCircleVsWalls(point.x,point.z,PLAYER_RADIUS,floorWalls,otherObbs,bounds);
+          return Math.hypot(pos.x-point.x,pos.z-point.z) <= tolerance;
+        },
+        rotate: (box,angle)=>tryRotateObb(box,angle,floorWalls,otherObbs,bounds,.45),
+      });
+      if (guide) this.world.showTurnGuide(guide,primaryCarried.config.id,this.player.y,primaryCarried.config.height ?? .9,"preview");
+    }
     if (!this.elevatorPlayerRiding) {
       for (let s = 0; s < subSteps; s++) {
         if (primaryCarried) {
@@ -10688,6 +10778,15 @@ var SpiritMoversGame = class {
         this.lastNextIconKey = "truck";
         this.elNextIcon.innerHTML = getUiIconSvg("truck", 20);
       }
+      const slide=this.world.doorSlide;
+      if(slide){
+        const sx=slide.x-slide.z, sy=slide.x+slide.z;
+        const glyph=sy<0?(sx<0?"↖":"↗"):(sx<0?"↙":"↘");
+        this.elNextKicker.textContent=glyph+" 橫移對門";
+        this.elNextArrow.style.transform="rotate("+Math.atan2(sy,sx)+"rad)";
+        this.elNextDist.textContent=Math.hypot(slide.endX-primaryCarried.x,slide.endZ-primaryCarried.z).toFixed(1)+"m";
+        if(/Q\s*\/\s*R/.test(this.elToast.textContent))this.elToast.classList.remove("show");
+      }
     } else if (nav.nextCargo) {
       this.elNextKicker.textContent = (this.currentLevel.floors ?? 1) > 1 ? `${this.player.floor}F \u4E0B\u4E00\u4EF6` : "\u4E0B\u4E00\u4EF6";
       this.elNextName.textContent = nav.nextCargo.config.label;
@@ -10783,11 +10882,15 @@ var SpiritMoversGame = class {
         }
       }
     }
+    const fitTurn = this.player.carrying && this.world.turnGuideTimer > 0 && this.world.turnGuideMode === "preview"
+      ? this.world.turnGuideDir : null;
+    this.elTouchRotL.classList.toggle("fit-preview",fitTurn === 1);
+    this.elTouchRotR.classList.toggle("fit-preview",fitTurn === -1);
     this.elCare.textContent = `${this.careScore}`;
     this.elCareBar.style.width = `${this.careScore}%`;
-    if (this.careScore >= 90) {
+    if (this.careScore >= CARE_GOLD) {
       this.elCareBar.style.background = "#2BA389";
-    } else if (this.careScore >= 70) {
+    } else if (this.careScore >= CARE_SILVER) {
       this.elCareBar.style.background = "#FFB948";
     } else {
       this.elCareBar.style.background = "#F27C63";
@@ -10866,7 +10969,11 @@ var SpiritMoversGame = class {
       iceTimer: cold ? Number(cold.meltRemaining.toFixed(1)) : null,
       grade,
       lastContact: this.lastContact,
+      cargoSlidePreview: this.player.carrying && this.world.doorSlide && this.world.turnGuide.hover.visible ?
+        {x:this.world.doorSlide.x,z:this.world.doorSlide.z} : null,
       cargoRotationGuide: this.world.turnGuideTimer > 0 ? { dir:this.world.turnGuideDir, visible:true } : null,
+      cargoClearancePreview: this.player.carrying && this.world.turnGuideTimer > 0 && this.world.turnGuideMode === "preview"
+        ? { dir:this.world.turnGuideDir, visible:this.world.turnGuide.hover.visible } : null,
       completedLevels: this.getCompletedLevelIds(),
       player: {
         x: Number(this.player.x.toFixed(2)),

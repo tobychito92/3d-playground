@@ -1,3 +1,4 @@
+import { DishHandoff } from './dishHandoff';
 import { frameCafe } from './view';
 import { foodParts } from './foodArt';
 import * as THREE from 'three';
@@ -66,6 +67,8 @@ export class SoftwareCafeScene implements CafeRenderer {
   private viewW = 1280;
   private viewH = 720;
   private dpr = 1;
+  private readonly handoff = new DishHandoff();
+  private readonly trayPoint = new THREE.Vector3();
   private elapsed = 0;
 
   private projViewMatrix = new THREE.Matrix4();
@@ -174,7 +177,7 @@ export class SoftwareCafeScene implements CafeRenderer {
     this.projViewMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
 
     this.drawExteriorScene(ctx);
-    this.drawFloorAndHighlight(ctx);
+    this.drawFloorAndHighlight(ctx, dt);
 
     this.faces.length = 0;
     this.emitArchitectureFaces();
@@ -624,7 +627,7 @@ export class SoftwareCafeScene implements CafeRenderer {
     }
   }
 
-  private drawFloorAndHighlight(ctx: CanvasRenderingContext2D): void {
+  private drawFloorAndHighlight(ctx: CanvasRenderingContext2D, dt:number): void {
     const f0 = this.project(ROOM.minX, 0, ROOM.minZ);
     const f1 = this.project(ROOM.maxX, 0, ROOM.minZ);
     const f2 = this.project(ROOM.maxX, 0, ROOM.maxZ);
@@ -711,6 +714,11 @@ export class SoftwareCafeScene implements CafeRenderer {
 
     // Nearest interactable highlight ring
     const nearest = this.sim.getNearestInteractable();
+    const player = this.sim.player;
+    const tray = player.heldItem ? this.trayPoint.set(
+      player.x + Math.sin(player.yaw)*.38, .98, player.z + Math.cos(player.yaw)*.38
+    ) : undefined;
+    this.handoff.frame(this.sim, nearest, dt, tray);
     if (nearest) {
       const pulse = 1 + Math.sin(this.elapsed * 6.0) * 0.06;
       const rOuter = nearest.ringRadius * 0.92 * pulse;
@@ -907,7 +915,8 @@ export class SoftwareCafeScene implements CafeRenderer {
       }
 
       if (table.customer && table.customer.status === 'eating') {
-        const dm = new THREE.Matrix4().makeTranslation(table.pos.x + 0.08, 0.76, table.pos.z - 0.1);
+        const plate = this.handoff.position(table.customer, 0, {x:table.pos.x + 0.08,y:0.76,z:table.pos.z - 0.1});
+        const dm = new THREE.Matrix4().makeTranslation(plate.x,plate.y,plate.z);
         this.emitItemVisual(table.customer.recipe, dm, -0.03);
       } else if (table.dirty) {
         this.emitCylinder(0.06, 0.77, -0.04, 0.18, 0.18, 0.03, 8, [227, 220, 200], m, { depthBias: -0.03 });
@@ -936,13 +945,11 @@ export class SoftwareCafeScene implements CafeRenderer {
 
       const grp = this.sim.groupTable.group;
       if (grp && (grp.status === 'ordered' || grp.status === 'eating')) {
-        if (grp.delivered[0]) {
-          const dm = new THREE.Matrix4().makeTranslation(gt.pos.x - 0.35, 0.78, gt.pos.z - 0.05);
-          this.emitItemVisual(grp.items[0], dm, -0.03);
-        }
-        if (grp.delivered[1]) {
-          const dm = new THREE.Matrix4().makeTranslation(gt.pos.x + 0.35, 0.78, gt.pos.z - 0.05);
-          this.emitItemVisual(grp.items[1], dm, -0.03);
+        for (let i=0;i<2;i++) {
+          if (!grp.delivered[i]) continue;
+          const plate = this.handoff.position(grp,i,{x:gt.pos.x + (i===0 ? -0.35 : 0.35), y:0.78,z:gt.pos.z - 0.05});
+          const dm = new THREE.Matrix4().makeTranslation(plate.x,plate.y,plate.z);
+          this.emitItemVisual(grp.items[i], dm, -0.03);
         }
       }
     }
