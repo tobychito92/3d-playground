@@ -1,4 +1,6 @@
 // src/main.ts
+import {WORLDS,PATHS,MODES,SKINS,RARITIES,ACHIEVEMENTS,dailySpec,draftReward,starsFor,readProfile,saveProfile,variantWave,bossSpec,stepWorldBall,seedHash} from "./v2-rules.mjs";
+import {toyEnvironment,makeToyFinish,decorateBoss} from "./v2-art.mjs";
 import * as THREE2 from "three";
 import { makeChapters, chapterDrafts, SPECIALISTS } from "./campaign.mjs?v=warfront1";
 import {WAR_ENEMIES, ENEMY_BOOK, warIgnored, warGuard, warHit, warDeath, warStep} from "./campaign-enemies.mjs?v=warfront1";
@@ -83,6 +85,13 @@ var AudioSystem = class {
         }
       })
     );
+  }
+  tone(chain){
+    if(this.muted||!this.ctx||!this.unlocked)return;
+    const osc=this.ctx.createOscillator(),gain=this.ctx.createGain(),t=this.ctx.currentTime;
+    osc.type="triangle";osc.frequency.value=392*2**([0,2,4,7,9,12,14,16][Math.min(7,Math.max(0,chain-2))]/12);
+    gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.075,t+.015);gain.gain.exponentialRampToValueAtTime(.0001,t+.23);
+    osc.connect(gain);gain.connect(this.ctx.destination);osc.start(t);osc.stop(t+.24);
   }
   play(name, volume = 0.55, pitchJitter = 0.06) {
     if (this.muted || !this.ctx || !this.unlocked) return;
@@ -339,6 +348,112 @@ var PinballSim = class {
   completedChapters = new Set();
   chapterBest = {};
   get chapter() { return CHAPTERS[this.chapterIndex]; }
+  mode="campaign";
+  seed=21217;
+  day=null;
+  profile=readProfile(null);
+  runRanks={};
+  draftPick=0;
+  charge=0;
+  bestCombo=0;
+  fieldEffects=[];
+  slowFor=0;
+  kills=0;
+  modeStage=null;
+  aimSafety=false;
+  player2Cooldown=0;
+  get playedWorld(){return this.modeStage?.styleChapter??this.chapterIndex;}
+  get world(){return WORLDS[this.playedWorld];}
+  get activeStage(){return this.modeStage??this.chapter.stages[this.stageIndex];}
+  get waveLimit(){return this.mode==="endless"||this.mode==="sandbox"?Infinity:this.mode==="rush"?8:this.chapter.stages.length;}
+  rank(key){return this.runRanks[key]||0;}
+  award(key){if(this.duelMode||this.aimSafety||this.mode==="sandbox"||this.profile.unlocks.has(key))return;this.profile.unlocks.add(key);this.cb.onProfile?.();this.cb.onHudDirty();}
+  rewardCard(i){return draftReward(this.seed,this.playedWorld,this.stageIndex,this.draftChoices[i],i,this.runRanks);}
+  startMode(mode,chapter=this.chapterIndex,day){
+    if(!Object.hasOwn(MODES,mode)||!CHAPTERS[chapter])return false;
+    this.mode=mode;const d=dailySpec(day);this.day=mode==="daily"?d.day:null;
+    this.seed=mode==="daily"?d.seed:seedHash(mode+"/"+chapter);
+    return this.startNewChapter(mode==="daily"?d.chapter:mode==="rush"?0:chapter);
+  }
+  snapshotCheckpoint(){
+    if(this.duelMode||this.mode==="sandbox"||this.screen!=="playing")return null;
+    return {version:2,mode:this.mode,chapter:this.chapterIndex,wave:this.stageIndex,seed:this.seed,day:this.day,score:this.score,lives:this.lives,ranks:{...this.runRanks},rerolls:this.draftRerolls,
+      devices:this.devices.map(({kind,col,row,rotation,tier})=>({kind,col,row,rotation,tier}))};
+  }
+  restoreCheckpoint(p){
+    if(!p||p.version!==2||!Object.hasOwn(MODES,p.mode)||p.mode==="sandbox"||!Number.isInteger(p.chapter)||!CHAPTERS[p.chapter]||!Number.isInteger(p.wave)||p.wave<0||p.wave>=(p.mode==="endless"?1e9:p.mode==="rush"?8:9))return false;
+    if(p.mode==="daily"&&p.day!==dailySpec().day)return false;
+    this.startMode(p.mode,p.chapter,p.day);
+    this.runRanks={};
+    for(const k of Object.keys(PATHS))if(Number.isInteger(p.ranks?.[k]))this.runRanks[k]=Math.max(0,Math.min(9,p.ranks[k]));
+    this.devices=[];
+    for(const d of Array.isArray(p.devices)?p.devices.slice(0,24):[]){
+      if(!Object.hasOwn(DEVICE_CATALOG,d?.kind)||![d.col,d.row,d.rotation].every(Number.isInteger)||!this.isValidPlacement(d.kind,d.col,d.row,d.rotation))continue;
+      const dev={kind:d.kind,col:d.col,row:d.row,rotation:((d.rotation%4)+4)%4,tier:Math.max(1,Math.min(3,Math.floor(Number(d.tier)||1))),pulse:0,slidePhase:0,id:this.nextDeviceId++};
+      if(d.kind==="portal"){const ex=this.getPortalExit(dev.col,dev.row,dev.rotation);dev.exitCol=ex.col;dev.exitRow=ex.row;}
+      this.devices.push(dev);
+    }
+    this.score=Number.isFinite(p.score)?Math.min(1e10,Math.max(0,Math.floor(p.score))):0;
+    this.lives=Number.isFinite(p.lives)?Math.min(this.maxLives,Math.max(1,Math.floor(p.lives))):this.maxLives;
+    this.draftRerolls=p.rerolls?1:0;
+    this.loadStage(p.wave);this.saveCheckpoint();
+    return true;
+  }
+  saveCheckpoint(){const p=this.snapshotCheckpoint();if(p){this.profile.checkpoint=p;this.cb.onProfile?.();}}
+  recordResult(won){
+    if(this.mode==="sandbox"||this.duelMode)return;
+    if(this.mode==="campaign"&&won){
+      this.profile.stars[this.chapterIndex]=Math.max(this.profile.stars[this.chapterIndex]||0,starsFor(this.lives,this.maxLives));
+      this.award("first");if(this.lives===this.maxLives)this.award("perfect");
+      if(Object.keys(this.profile.stars).length>=20)this.award("all");
+    } else if(this.mode!=="campaign"){
+      const field=this.mode==="daily"?"daily:"+this.day:this.mode;
+      this.profile.records[field]=Math.max(this.profile.records[field]||0,this.mode==="endless"?this.stageIndex+Number(won):this.score);
+      if(this.mode==="endless"&&this.stageIndex>=8)this.award("endless");
+      if(won&&["daily","rush","coop"].includes(this.mode))this.award(this.mode);
+    }
+    this.profile.checkpoint=null;this.cb.onProfile?.();
+  }
+  editSandbox(kind,col,row,rotation=0){
+    if(this.mode!=="sandbox"||this.screen!=="playing"||![col,row,rotation].every(Number.isInteger)||!worldToTile(tileToWorld(col,row).x,tileToWorld(col,row).z))return false;
+    if(kind==="erase"){
+      const i=this.devices.findIndex(d=>d.col===col&&d.row===row||d.exitCol===col&&d.exitRow===row);if(i<0)return false;this.devices.splice(i,1);
+    } else if(kind==="dummy"){
+      if(this.enemies.filter(e=>e.alive).length>=18)return false;
+      const e=this.createEnemy("golem",col,tileToWorld(col,row).z);e.speed=0;this.enemies.push(e);
+    } else {
+      if(!Object.hasOwn(DEVICE_CATALOG,kind)||!this.isValidPlacement(kind,col,row,rotation))return false;
+      const dev={id:this.nextDeviceId++,kind,col,row,rotation,tier:1,pulse:1,slidePhase:0};
+      if(kind==="portal"){const ex=this.getPortalExit(col,row,rotation);dev.exitCol=ex.col;dev.exitRow=ex.row;}
+      this.devices.push(dev);
+    }
+    this.aimCache=null;this.cb.onHudDirty();return true;
+  }
+  sandboxBlueprint(){
+    if(this.mode!=="sandbox")return null;
+    return {chapter:this.chapterIndex,devices:this.devices.map(({kind,col,row,rotation})=>({kind,col,row,rotation}))};
+  }
+  restoreSandbox(p){
+    if(this.mode!=="sandbox"||!p||!Number.isInteger(p.chapter)||!CHAPTERS[p.chapter]||!Array.isArray(p.devices))return false;
+    this.startMode("sandbox",p.chapter);
+    for(const d of p.devices.slice(0,25))if(d&&Object.hasOwn(DEVICE_CATALOG,d.kind))this.editSandbox(d.kind,d.col,d.row,d.rotation);
+    return true;
+  }
+  launchCoop(x,z,power){
+    if(this.mode!=="coop"||this.paused||this.player2Cooldown>0||this.availableMarbles<1||this.screen!=="playing")return false;
+    const prior=this.launchCooldown, ok=this.launchMarble(x,z,power,2);
+    this.launchCooldown=prior;if(ok)this.player2Cooldown=Math.max(.33,this.chapter.interval);
+    return ok;
+  }
+  useUltimate(){
+    if(this.duelMode||this.paused||this.screen!=="playing"||this.charge<100)return false;
+    this.charge=0;this.slowFor=.42;this.screenShake=.66;
+    for(const e of this.enemies.slice())if(e.alive){
+      if(e.armor)e.armor=Math.max(0,e.armor-2);else this.damageEnemy(e,3,0,-1);
+      this.cb.onSpark({x:e.x,y:.48,z:e.z,color:0xffdc87,count:9});
+    }
+    this.cb.onTone?.(7);this.award("ultimate");this.cb.onHudDirty();return true;
+  }
   marbles = [];
   element = "plain";
   elementStock = elementalStock(0);
@@ -362,7 +477,7 @@ var PinballSim = class {
   enemies = [];
   waveTime = 0;
   spawnCursor = 0;
-  get pendingEnemies() { return this.chapter.stages[this.stageIndex].spawns.length - this.spawnCursor; }
+  get pendingEnemies() { return this.activeStage.spawns.length - this.spawnCursor; }
   devices = [];
   draftChoices = [];
   draftRerolls = 1;
@@ -389,7 +504,8 @@ var PinballSim = class {
   duelRules = null;
   get maxMarbles() {
     if (this.duelMode) return this.duelRules?.ammo ?? 3;
-    return Math.min(this.chapter.ammo, getMaxMarblesForStage(this.stageIndex) + (this.chapterIndex>=7 ? 1 : 0));
+    if(this.mode==="sandbox")return 10;
+    return Math.min(this.chapter.ammo+Number(this.mode==="coop"), getMaxMarblesForStage(this.stageIndex) + (this.chapterIndex>=7 ? 1 : 0)+ Number(this.mode==="coop"));
   }
   get activeMarbleCount() {
     return this.marbles.reduce((count,m)=>count+!m.shard,0);
@@ -398,7 +514,7 @@ var PinballSim = class {
     return Math.max(0, this.maxMarbles - this.activeMarbleCount);
   }
   canLaunch() {
-    return this.screen === "playing" && this.launchCooldown <= 0 && this.availableMarbles > 0;
+    return this.screen === "playing" && !this.paused && this.launchCooldown <= 0 && this.availableMarbles > 0;
   }
   createLaunchedMarble(vx, vz) {
     return {
@@ -449,6 +565,10 @@ var PinballSim = class {
   startNewChapter(chapterIndex = this.chapterIndex) {
     if (!Number.isInteger(chapterIndex) || !CHAPTERS[chapterIndex]) return false;
     this.chapterIndex = chapterIndex;
+    this.runRanks=this.mode==="daily"?{[dailySpec(this.day).path]:2}:{};
+    this.maxLives=this.mode==="coop"?6:5;
+    this.charge=0;this.slowFor=0;this.bestCombo=0;this.kills=0;this.player2Cooldown=0;
+    this.fieldEffects=[];
     this.draftRerolls = 1;
     this.fastForward = false;
     this.paused = false;
@@ -463,15 +583,18 @@ var PinballSim = class {
     this.screenShake = 0;
     this.loadStage(0);
     this.setScreen("playing");
+    this.saveCheckpoint();
     return true;
   }
   selectChapter(chapterIndex) {
+    this.mode="campaign";
     if (!Number.isInteger(chapterIndex) || !CHAPTERS[chapterIndex]) return false;
     this.chapterIndex = chapterIndex;
     this.loadStage(0);
     return true;
   }
   openCampaign() {
+    this.mode="campaign";
     this.devices = [];
     this.draftChoices = [];
     this.pendingDeviceKind = null;
@@ -481,11 +604,18 @@ var PinballSim = class {
   }
   loadStage(idx) {
     this.stageIndex = idx;
+    this.modeStage=variantWave(this.mode,this.chapterIndex,idx,CHAPTERS,this.seed);
+    this.fieldEffects=[];
+    this.repairMeter=0;
+    this.bambooHP=[2,2];
     this.element = "plain";
     this.elementStock = elementalStock(idx,this.chapterIndex,this.duelMode);
+    for(const key of ["frost","void","crit"])this.elementStock[key]=this.duelMode?0:Math.max(this.mode==="sandbox"?99:1,Number(this.rank(key)>0)+Number(this.rank(key)>=3));
+    for(const key of ["ember","storm","split"])if(!this.duelMode)this.elementStock[key]=this.mode==="sandbox"?99:(this.elementStock[key]+Math.floor(this.rank(key)/2));
+    if(this.mode==="sandbox")this.elementStock.iron=99;
     this.aimCache = null;
     this.buildBoardWalls();
-    for (const [ax,az,bx,bz] of campaignRails(this.chapterIndex, idx)) this.walls.push({ax,az,bx,bz,restitution:0.94});
+    for (const [ax,az,bx,bz] of campaignRails(this.playedWorld, Math.min(idx,8))) this.walls.push({ax,az,bx,bz,restitution:0.94});
     this.enemies = [];
     this.waveTime = 0;
     this.spawnCursor = 0;
@@ -496,12 +626,19 @@ var PinballSim = class {
   }
   advanceReinforcements(dt) {
     this.waveTime += dt;
-    const queue = this.chapter.stages[this.stageIndex].spawns;
+    const queue = this.activeStage.spawns;
     let changed = false;
     while (this.spawnCursor < queue.length && queue[this.spawnCursor].at <= this.waveTime + .00001) {
       const sp = queue[this.spawnCursor++];
-      const e = this.createEnemy(sp.kind, sp.col, sp.zOffset);
-      e.speed *= this.chapter.speed;
+      const e = this.createEnemy(sp.kind==="black_captain"&&this.playedWorld===19?"boss":sp.kind, sp.col, sp.zOffset);
+      if(e.kind==="boss"&&!this.duelMode){
+        const style=bossSpec(sp.bossWorld??this.playedWorld);
+        Object.assign(e,{bossStyle:style,bossPhase:1,bossClock:2.4,bossTell:.9,hp:style.hp,maxHp:style.hp,armor:style.armor,maxArmor:style.armor,radius:.95,speed:.25+this.playedWorld*.009});
+        this.slowFor=.25;this.cb.onSound("stage_clear",.45);
+        this.cb.onFloatingCue({x:e.x,y:2.7,z:e.z,text:style.names[this.lang==="zh"?0:1],color:"#ffd996",life:1.7});
+      }
+      if(!this.duelMode&&this.mode!=="sandbox")this.profile.seen.add(sp.kind);
+      e.speed *= this.chapter.speed * (this.mode==="endless"?1+Math.min(.7,Math.floor(this.stageIndex/9)*.09):this.mode==="coop"?1.14:1);
       this.enemies.push(e);
       changed = true;
       if (sp.at > 0) this.cb.onSpark({x:e.x,y:.25,z:e.z,color:0xffd293,count:4});
@@ -703,9 +840,9 @@ var PinballSim = class {
     this.cb.onSound("ui", 0.22);
     this.cb.onHudDirty();
   }
-  launchMarble(dirX, dirZ, power01) {
-    if (this.screen !== "playing") return false;
-    if (!this.canLaunch()) {
+  launchMarble(dirX, dirZ, power01, owner=1) {
+    if (this.screen !== "playing"||this.paused||![dirX,dirZ,power01].every(Number.isFinite)) return false;
+    if (owner===1&&!this.canLaunch()) {
       this.notifyBlockedLaunch();
       return false;
     }
@@ -723,8 +860,10 @@ var PinballSim = class {
     const kind = this.loadedElement;
     const speed = (BOARD.MIN_LAUNCH_SPEED + p * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED))*MARBLE_ELEMENTS[kind].speed;
     const marble = this.createLaunchedMarble(nx * speed, nz * speed);
-    marble.element=kind;
-    if(kind!=="plain" && --this.elementStock[kind]===0)this.element="plain";
+    marble.element=kind;marble.owner=owner;
+    if(owner===2)marble.x=marble.anchorX=1.65;
+    if(this.mode==="coop"&&owner===1)marble.x=marble.anchorX=-1.65;
+    if(kind!=="plain" && this.mode!=="sandbox" && --this.elementStock[kind]===0)this.element="plain";
     this.marbles.push(marble);
     this.launchCooldown = this.duelMode ? (this.duelRules?.interval ?? .40) : this.chapter.interval;
     this.launcherFeedbackTimer = 0;
@@ -776,6 +915,7 @@ var PinballSim = class {
     const kind = this.draftChoices[index];
     if (!kind || !Object.hasOwn(DEVICE_CATALOG, kind)) return false;
     this.pendingDeviceKind = kind;
+    this.draftPick=index;
     const defaultPos = this.findFirstValidTile(kind, 0);
     this.previewTile = defaultPos ?? { col: 2, row: 2, rotation: 0 };
     this.setScreen("placing");
@@ -816,8 +956,8 @@ var PinballSim = class {
     return true;
   }
   findFirstValidTile(kind, rotation) {
-    const order = [2, 1, 3, 0, 4];
-    for (const r of [2, 3, 1, 4, 0]) {
+    const order = kind==="lava"?[0,4,1,3,2]:[2,1,3,0,4];
+    for (const r of kind==="lava"?[1,0,2,3,4]:[2,3,1,4,0]) {
       for (const c of order) {
         if (this.isValidPlacement(kind, c, r, rotation)) {
           return { col: c, row: r, rotation };
@@ -872,8 +1012,10 @@ var PinballSim = class {
       sandbox.devices = [...this.devices.map(d => ({ ...d, pulse: 0 })), { ...pending }];
       sandbox.walls.push(...campaignRails(this.chapterIndex, this.stageIndex + 1)
         .map(([ax,az,bx,bz]) => ({ax,az,bx,bz,restitution:.94})));
-      sandbox.chapterIndex = this.chapterIndex;
-      sandbox.stageIndex = this.stageIndex + 1;
+      sandbox.chapterIndex = this.playedWorld;
+      sandbox.stageIndex = Math.min(this.stageIndex + 1,8);
+      sandbox.aimSafety=true;
+      sandbox.bambooHP=[2,2];
       sandbox.nextMarbleId = this.nextMarbleId;
       const speed = BOARD.MIN_LAUNCH_SPEED + power * (BOARD.MAX_LAUNCH_SPEED - BOARD.MIN_LAUNCH_SPEED);
       const m = sandbox.createLaunchedMarble(Math.sin(angle) * speed, -Math.cos(angle) * speed);
@@ -969,7 +1111,10 @@ var PinballSim = class {
       dev.exitCol = ex.col;
       dev.exitRow = ex.row;
     }
-    this.devices.push(dev);
+    const reward=this.rewardCard(this.draftPick);
+    this.runRanks[reward.path]=reward.next;
+    dev.tier=reward.tier;this.devices.push(dev);
+    if(this.devices.length>=4)this.award("device");
     const pos = tileToWorld(col, row);
     this.cb.onSpark({ x: pos.x, y: 0.5, z: pos.z, color: 6157e3, count: 16 });
     this.cb.onSound("stage_clear", 0.45);
@@ -977,7 +1122,11 @@ var PinballSim = class {
     this.previewTile = null;
     this.loadStage(this.stageIndex + 1);
     this.setScreen("playing");
+    this.saveCheckpoint();
     return true;
+  }
+  skipDraft(){
+    if(this.screen!=="draft")return false;this.loadStage(this.stageIndex+1);this.setScreen("playing");this.saveCheckpoint();return true;
   }
   tickCooldownMap(map, dt) {
     for (const [key, val] of map) {
@@ -992,6 +1141,9 @@ var PinballSim = class {
   step(dt) {
     if (this.paused) return;
     this.time += dt;
+    this.player2Cooldown=Math.max(0,this.player2Cooldown-dt);
+    this.slowFor=Math.max(0,this.slowFor-dt);
+    this.fieldEffects=this.fieldEffects.filter(f=>f.until>this.time);
     this.gateFlash = Math.max(0, this.gateFlash - dt * 2.5);
     this.screenShake = Math.max(0, this.screenShake - dt * 3.5);
     if (this.stageBannerTimer > 0) { this.stageBannerTimer=Math.max(0,this.stageBannerTimer-dt);if(this.stageBannerTimer===0)this.cb.onHudDirty(); }
@@ -1078,21 +1230,30 @@ var PinballSim = class {
     this.stepEnemies(dt);
     if (this.lives <= 0) {
       this.lives = 0;
+      this.recordResult(false);
       this.setScreen("gameover");
       return;
     }
     const aliveCount = this.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0);
-    if (!this.duelMode && aliveCount === 0 && this.pendingEnemies === 0) {
+    if (!this.duelMode && this.mode!=="sandbox" && aliveCount === 0 && this.pendingEnemies === 0) {
       this.cb.onSound("stage_clear", 0.65);
       this.score += 150 * (this.stageIndex + 1);
-      if (this.stageIndex >= this.chapter.stages.length - 1) {
-        this.completedChapters.add(this.chapterIndex);
-        this.chapterBest[this.chapterIndex] = Math.max(this.chapterBest[this.chapterIndex]||0,this.score);
-        this.cb.onChapterCleared?.();
+      if (this.stageIndex >= this.waveLimit - 1) {
+        if(this.mode==="campaign"){
+          this.completedChapters.add(this.chapterIndex);
+          this.chapterBest[this.chapterIndex] = Math.max(this.chapterBest[this.chapterIndex]||0,this.score);
+          this.cb.onChapterCleared?.();
+        }
+        this.recordResult(true);
         this.resetMarbles();
         this.setScreen("victory");
       } else {
-        this.draftChoices = chapterDrafts(this.chapterIndex, this.stageIndex, getDraftChoicesForBreak);
+        if(this.mode==="endless"){
+          this.profile.records.endless=Math.max(this.profile.records.endless||0,this.stageIndex+1);
+          if(this.stageIndex>=7)this.award("endless");
+          if(this.devices.length>=12)this.devices.shift();
+        }
+        this.draftChoices = chapterDrafts(this.playedWorld, this.stageIndex%9, getDraftChoicesForBreak);
         this.resetMarbles();
         this.setScreen("draft");
       }
@@ -1100,6 +1261,25 @@ var PinballSim = class {
   }
   stepMarbleSub(m, dt) {
     m.vz += BOARD.SLOPE_GRAVITY * dt;
+    for(const f of this.fieldEffects)if(f.kind==="boss-fire"&&m.hopY<.55&&Math.hypot(m.x-f.x,m.z-f.z)<f.range){
+      m.vx*=1-.5*dt;m.vz*=1-.5*dt;
+    }
+    if(m.thermal>0)m.thermal-=dt;
+    if(!this.duelMode){
+      stepWorldBall(this.world,m,dt,this.waveTime);
+      if(this.world.id==="bamboo"){
+        for(let j=0;j<2;j++)if(this.bambooHP?.[j]>0&&m.hopY<.43){
+          const x=j===0?-2.24:2.24,z=-3.2-j*.72;
+          if(this.collideCircleSegment(m,x-.53,z,x+.53,z,.11,.86,0,0,"bumper")){
+            this.bambooHP[j]--;m.banks=(m.banks||0)+1;
+            if(!this.bambooHP[j]&&!this.aimSafety){
+              const ambush=this.createEnemy("bamboo_ambusher",j===0?1:3,z-.84);this.enemies.push(ambush);
+              this.cb.onSpark({x,z,y:.62,color:0xb4ed73,count:20});
+            }
+          }
+        }
+      }
+    }
     if (m.hopY > 0 || m.vy !== 0) {
       m.hopY += m.vy * dt;
       m.vy -= 26 * dt;
@@ -1123,6 +1303,7 @@ var PinballSim = class {
     m.spinAngle += spd * dt * 2.2;
     for (const w of this.walls) {
       const hit = this.collideCircleSegment(m, w.ax, w.az, w.bx, w.bz, 0.12, w.restitution, 0, 0, "wall");
+      if (hit) m.banks=(m.banks||0)+1;
       if (hit && w.isTopWall) {
         if (Math.abs(m.vx) < 0.75) {
           m.topWallVerticalHits += 1;
@@ -1136,9 +1317,15 @@ var PinballSim = class {
       }
     }
     stepCampaignHazards(this,m,dt);
+    if(!this.duelMode&&this.fieldEffects.length){
+      for(const f of this.fieldEffects)if(f.kind==="void"&&m.hopY<.55&&f.owner!==m.id){
+        const dx=f.x-m.x,dz=f.z-m.z,r=Math.hypot(dx,dz);
+        if(r>.16&&r<f.range){const p=(1-r/f.range)*22*dt/r;m.vx+=dx*p;m.vz+=dz*p;}
+      }
+    }
     const melted = this.collideDevices(m, dt);
     if (melted) return "lava";
-    this.collideEnemies(m);
+    if(!this.aimSafety)this.collideEnemies(m);
     if (m.z > BOARD.DRAIN_Z) {
       return "drain";
     }
@@ -1222,8 +1409,13 @@ var PinballSim = class {
               bx /= bl;
               bz /= bl;
             }
-            const curSpd = Math.hypot(m.vx, m.vz);
-            const nextSpd = Math.min(BOARD.MAX_SPEED, Math.max(16.5, curSpd * 1.25));
+            const curSpd = Math.hypot(m.vx, m.vz), approach=Math.abs((m.vx*nx+m.vz*nz)/Math.max(.01,curSpd));
+            const nextSpd = Math.min(BOARD.MAX_SPEED, Math.max(16.5+(d.tier||1)-1, curSpd * (1.20+.05*(d.tier||1))));
+            m.banks=(m.banks||0)+1;
+            if(!this.duelMode&&curSpd>18&&approach>.79&&!m.perfect){
+              m.perfect=true;this.charge=Math.min(100,this.charge+9);this.cb.onTone?.(3);
+              this.cb.onFloatingCue({x:m.x,y:.8,z:m.z,text:this.lang==="zh"?"完美反彈":"PERFECT BANK",color:"#ffe59c",life:.8});
+            }
             m.vx = bx * nextSpd;
             m.vz = bz * nextSpd;
             m.deviceCooldowns.set(d.id, 0.08);
@@ -1252,7 +1444,7 @@ var PinballSim = class {
           if (hit && cd <= 0) {
             const repeat = this.recordDeviceTrigger(m, d.id);
             d.pulse = 1;
-            m.vx += slideVelX * 0.65;
+            m.vx += slideVelX * (.60+.05*(d.tier||1));
             if (repeat >= 2 && Math.abs(m.vx) < 1.2) {
               const sign = (m.id + d.id + repeat) % 2 === 0 ? 1 : -1;
               m.vx += sign * 2.6;
@@ -1270,10 +1462,11 @@ var PinballSim = class {
           d.pulse = 1;
           if (d.kind === "prism") {
             m.prismCharge = true;
+            if((d.tier||1)>=2)m.resonantUntil=this.time+.65+.38*d.tier;
             this.cb.onSound("portal", 0.48);
           } else {
             const dir = rotationToDir(d.rotation);
-            const speed = Math.min(BOARD.MAX_SPEED - 0.8, Math.max(18, Math.hypot(m.vx,m.vz) * 1.10));
+            const speed = Math.min(BOARD.MAX_SPEED - 0.8, Math.max(18, Math.hypot(m.vx,m.vz) * (1.08+.03*(d.tier||1))));
             const side = ((m.id + d.id) % 2 === 0 ? 1 : -1) * 1.2;
             m.vx = dir.x * speed - dir.z * side;
             m.vz = dir.z * speed + dir.x * side;
@@ -1290,8 +1483,8 @@ var PinballSim = class {
         const perp = Math.abs(-rx * dir.z + rz * dir.x);
         if (along > -0.95 && along < 2.35 && perp < 1.05) {
           m.timeSinceMeaningfulContact = 0;
-          m.vx += dir.x * 36 * dt;
-          m.vz += dir.z * 36 * dt;
+          m.vx += dir.x * (32+4*(d.tier||1)) * dt;
+          m.vz += dir.z * (32+4*(d.tier||1)) * dt;
           if(m.resonanceSource!==d.id||m.resonanceAt<=this.time)this.markBoostLink(m,d);
           if (d.pulse < 0.25) {
             d.pulse = 0.8;
@@ -1305,7 +1498,10 @@ var PinballSim = class {
           m.deviceCooldowns.set(d.id, 1.2);
           d.pulse = 1;
           if(m.shard)return true;
-          this.lives = Math.max(0, this.lives - 1);
+          if((d.hotUntil||0)>this.time)continue;
+          if(m.element==="ember"&&this.rank("ember")>=2){m.resonantUntil=this.time+2.2;continue;}
+          d.hotUntil=this.time+(this.world.id==="forge"?4.3:3.0)-.30*((d.tier||1)-1);
+          this.launchCooldown=Math.max(this.launchCooldown,.42);
           this.screenShake = 0.65;
           this.cb.onSound("lava", 0.7);
           this.cb.onSpark({ x: m.x, y: 0.25, z: m.z, color: 16734754, count: 22 });
@@ -1313,7 +1509,7 @@ var PinballSim = class {
             x: pos.x,
             y: 1,
             z: pos.z,
-            text: UI_TEXT[this.lang].lavaHazard,
+            text: this.lang==="zh"?"熔岩回收 · 過熱":"Melted · Cooling",
             color: "#ff6b35",
             life: 1.1,
             maxLife: 1.1
@@ -1342,7 +1538,7 @@ var PinballSim = class {
           m.vx = dir.x * boostedAlong + perpX * vPerp;
           m.vz = dir.z * boostedAlong + perpZ * vPerp;
           m.hopY = 0.28;
-          m.vy = 11.2;
+          m.vy = 11.2+.45*((d.tier||1)-1);
           if(m.resonanceTarget===d.id&&m.resonanceAt>this.time){
             const burst=Math.min(BOARD.MAX_SPEED, boostedAlong*1.35);
             m.vx=dir.x*burst+perpX*vPerp*.55;
@@ -1375,8 +1571,9 @@ var PinballSim = class {
             m.z = posB.z + dir.z * 0.78;
             m.vx = dir.x * spd + m.vx * 0.2 + perpX * nudge;
             m.vz = dir.z * spd + m.vz * 0.2 + perpZ * nudge;
-            m.deviceCooldowns.set(d.id, 0.55);
+            m.deviceCooldowns.set(d.id, .61-.06*(d.tier||1));
             m.trail = [];
+            if(m.element==="void"&&!this.aimSafety&&!m.echoed){m.echoed=true;this.spawnShards(m,null,1,"void");}
             d.pulse = 1;
             this.cb.onSound("portal", 0.6);
             this.cb.onSpark({ x: pos.x, y: 0.5, z: pos.z, color: 10909183, count: 12 });
@@ -1386,8 +1583,9 @@ var PinballSim = class {
             m.z = pos.z - dir.z * 0.78;
             m.vx = -dir.x * spd + m.vx * 0.2 + perpX * nudge;
             m.vz = -dir.z * spd + m.vz * 0.2 + perpZ * nudge;
-            m.deviceCooldowns.set(d.id, 0.55);
+            m.deviceCooldowns.set(d.id, .61-.06*(d.tier||1));
             m.trail = [];
+            if(m.element==="void"&&!this.aimSafety&&!m.echoed){m.echoed=true;this.spawnShards(m,null,1,"void");}
             d.pulse = 1;
             this.cb.onSound("portal", 0.6);
             this.cb.onSpark({ x: posB.x, y: 0.5, z: posB.z, color: 10909183, count: 12 });
@@ -1409,45 +1607,106 @@ var PinballSim = class {
     if((m.comboAt??0)<this.time)m.hitCount=0;
     m.hitCount=(m.hitCount??0)+1;
     m.comboAt=this.time+1.9;
-    if(m.hitCount>=2){
+    this.bestCombo=Math.max(this.bestCombo,m.hitCount);
+    this.charge=Math.min(100,this.charge+4+Math.min(12,m.hitCount*2));
+    if(m.hitCount>=10)this.award("combo");
+    if(m.hitCount%3===0){this.score+=m.hitCount*30;this.slowFor=m.hitCount>=9?.20:this.slowFor;}
+    if(m.hitCount>=2){this.cb.onTone?.(m.hitCount);
+
       const c=MARBLE_ELEMENTS[m.element??"plain"];
       this.cb.onFloatingCue({x:e.x,y:1.6,z:e.z,text:"×"+m.hitCount,color:"#"+c.color.toString(16).padStart(6,"0"),life:.86});
     }
   }
+  spawnShards(m,e,count,kind,splitDepth=0){
+    const speed=Math.max(13,Math.hypot(m.vx,m.vz))*.84,angle=Math.atan2(m.vz,m.vx);
+    for(let i=0;i<count;i++){
+      if(this.shardQueue.length+this.marbles.filter(x=>x.shard).length>=9)break;
+      const a=angle+(count===1?.5:(i-(count-1)/2)*.62),x=Math.cos(a),z=Math.sin(a);
+      const q=this.createLaunchedMarble(x*speed,z*speed);
+      Object.assign(q,{x:m.x+x*.36,z:m.z+z*.36,anchorX:m.x,anchorZ:m.z,hopY:m.hopY,radius:BOARD.MARBLE_RADIUS*.57,element:kind,shard:true,owner:m.owner,splitDepth});
+      if(e)q.enemyCooldowns.set(e.id,.34);
+      this.shardQueue.push(q);
+    }
+  }
   effectAfterImpact(m,e){
-    if(this.duelMode||m.shard)return;
-    const kind=m.element;
-    if(kind==="ember" && e.alive && e.war?.ability!=="fire" && e.trait!=="forge"){
-      e.elementBurn=2; e.elementClock=.68;
-      this.cb.onSpark({x:e.x,y:.68,z:e.z,color:0xff6233,count:12});
+    if(this.duelMode||this.aimSafety)return;
+    const kind=m.element,r=this.rank(kind);
+    if(m.shard){
+      if(kind==="split"&&m.splitDepth===1&&r>=5&&!m.splitUsed){m.splitUsed=true;this.spawnShards(m,e,2,"split",2);}
+      return;
+    }
+    if(kind==="ember"&&e.war?.ability!=="fire"&&e.trait!=="forge"){
+      if(e.alive){e.elementBurn=r>=3?3:2;e.elementClock=.68;}
+      if(r>=2&&this.fieldEffects.length<10)this.fieldEffects.push({kind,x:e.x,z:e.z,range:1.0+r*.10,until:this.time+2.3});
+      if(!e.alive&&r>=3){
+        const chain=[e], seen=new Set([e.id]);
+        while(chain.length&&seen.size<20){
+          const src=chain.shift();
+          for(const o of this.enemies.slice())if(o.alive&&!seen.has(o.id)&&Math.hypot(o.x-src.x,o.z-src.z)<1.6+r*.10){
+            seen.add(o.id);const ignited=o.elementBurn>0;
+            if(o.armor)o.armor--;else this.damageEnemy(o,1+Number(r>=6),0,0);
+            if(!o.alive&&ignited){chain.push(o);this.cb.onSpark({x:o.x,z:o.z,y:.73,color:0xff723b,count:15});}
+          }
+        }
+      }
+      this.cb.onSpark({x:e.x,y:.68,z:e.z,color:0xff6233,count:r>=3?22:12});
     }
     if(kind==="storm"){
-      for(const [from,to] of chainTargets(this.enemies,e,m.resonantUntil>this.time?2:1)){
+      for(const [from,to] of chainTargets(this.enemies,e,Math.min(4,1+Math.floor(r/2)+Number(m.resonantUntil>this.time)),3.25+r*.08)){
         for(let i=0;i<=8;i++){
           const q=i/8,j=i%2===0?0:.19;
           this.cb.onSpark({x:from.x+(to.x-from.x)*q+j,y:.82+.25*Math.sin(q*Math.PI),z:from.z+(to.z-from.z)*q-j,count:2,color:0xb991ff});
         }
-        if(to.armor>0){to.armor--;to.shieldFlash=1;} else this.damageEnemy(to,1,0,0);
+        if(r>=1)to.stunFor=.24+r*.075;
+        if(to.armor>0){to.armor=Math.max(0,to.armor-(r>=5?2:1));to.shieldFlash=1;}else this.damageEnemy(to,1+Number(r>=6),0,0);
       }
+      if(r>=4&&m.hitCount%3===0)this.charge=Math.min(100,this.charge+12);
+    }
+    if(kind==="frost"&&e.alive){
+      if(!m.lastShattered)e.elementFreeze=.8+.21*r;
+      if(r>=3)for(const o of this.enemies)if(o.alive&&o!==e&&Math.hypot(o.x-e.x,o.z-e.z)<1.5)o.elementChill=.8+.11*r;
+      this.cb.onSpark({x:e.x,y:.58,z:e.z,color:0x91edff,count:16});
+    }
+    if(kind==="void"&&this.fieldEffects.length<10&&this.time>=(m.voidNext||0)){
+      m.voidNext=this.time+.6;
+      this.fieldEffects.push({kind,x:e.x,z:e.z,owner:m.id,range:1.25+.14*r,until:this.time+1.05+.13*r});
+      this.cb.onSpark({x:e.x,y:.65,z:e.z,color:0xe7baff,count:23});
     }
     if(kind==="split"&&!m.splitUsed){
-      m.splitUsed=true;
-      const speed=Math.max(13,Math.hypot(m.vx,m.vz))*.84;
-      const aim=Math.atan2(m.vz,m.vx);
-      for(const tilt of [-.42,.42]){
-        if(this.shardQueue.length+this.marbles.filter(x=>x.shard).length>=6) break;
-        const x=Math.cos(aim+tilt),z=Math.sin(aim+tilt);
-        const shard=this.createLaunchedMarble(x*speed,z*speed);
-        Object.assign(shard,{x:m.x+x*.32,z:m.z+z*.32,anchorX:m.x,anchorZ:m.z,hopY:m.hopY,radius:BOARD.MARBLE_RADIUS*.57,element:"split",shard:true});
-        shard.enemyCooldowns.set(e.id,.32);
-        this.shardQueue.push(shard);
-      }
+      m.splitUsed=true;this.spawnShards(m,e,r>=3?3:2,"split",1);
       this.cb.onSpark({x:m.x,y:m.hopY+.45,z:m.z,color:0xa4ffe9,count:16});
     }
   }
+  stepBoss(e,dt){
+    e.bossTell=Math.max(0,(e.bossTell||0)-dt);e.bossClock-=dt;
+    if(e.bossReborn>0){e.bossReborn=Math.max(0,e.bossReborn-dt);return 0;}
+    if(e.bossClock<=0){
+      e.bossClock=Math.max(2.4,4.8-e.bossPhase*.66);e.surgeTimer=.52;e.bossTell=.62;
+      const style=e.bossStyle, role=style.role;
+      const allies=this.enemies.filter(o=>o.alive&&o!==e&&Math.hypot(o.x-e.x,o.z-e.z)<3.3);
+      if(["ward","root","veil","mirror"].includes(role))e.armor=Math.min(e.maxArmor,e.armor+1);
+      if(role==="heal")for(const o of allies)o.hp=Math.min(o.maxHp,o.hp+1);
+      if(role==="shock"||role==="split"||role==="phoenix"){
+        if(this.enemies.filter(a=>a.alive).length<13){
+          const col=e.id%2?1:3;
+          const minion=this.createEnemy(role==="split"?"bamboo_ambusher":role==="phoenix"?"royal_oath":"scout",col,Math.max(-8,e.z-1.7));
+          this.enemies.push(minion);
+        }
+      }
+      if(role==="tide"||role==="phoenix"||role==="forge"){
+        if(this.fieldEffects.length<10)this.fieldEffects.push({kind:role==="tide"?"void":"boss-fire",x:e.x,z:Math.min(4.6,e.z+2.4),range:2.05,until:this.time+1.8});
+      }
+      this.cb.onSpark({x:e.x,y:1.08,z:e.z,count:18,color:e.bossStyle.color});
+    }
+    if(["ram","phoenix","split","tide"].includes(e.bossStyle.role)){
+      e.x=Math.sin(e.animPhase*(.37+e.bossPhase*.10))*(.46+.40*e.bossPhase);
+    }
+    e.surgeTimer=Math.max(0,e.surgeTimer-dt);
+    return e.speed*(e.surgeTimer>0?1.85+e.bossPhase*.16:1)+(e.bossPhase-1)*.075;
+  }
   collideEnemies(m) {
     for (const e of this.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive||e.bossReborn>0) continue;
       if ((e.trait === "leap" && e.surgeTimer > 0 && m.hopY < 0.65) || warIgnored(e,m)) continue;
       const dx = m.x - e.x;
       const dz = m.z - e.z;
@@ -1474,7 +1733,8 @@ var PinballSim = class {
         m.enemyCooldowns.set(e.id, 0.16);
         m.timeSinceEnemyHit = 0;
         m.timeSinceMeaningfulContact = 0;
-        const piercing = !!m.prismCharge;
+        const piercing = !!m.prismCharge || m.perfect;
+        m.perfect=false;
         m.prismCharge = false;
         const isAirborne = m.hopY > 0.38;
         const guarded = e.kind === "shield" && nz > 0.48 ||
@@ -1501,7 +1761,13 @@ var PinballSim = class {
         }
         this.noteMarbleCombo(m,e);
         if (e.armor > 0) {
+          const prior=e.armor;
           e.armor = Math.max(0, e.armor - (piercing || m.element==="iron" || m.resonantUntil>this.time ? 2 : 1));
+          if(!this.duelMode&&this.world.id==="carpentry"&&e.armor<prior){
+            this.repairMeter=(this.repairMeter||0)+(prior-e.armor);
+            if(this.repairMeter>=3&&this.lives<this.maxLives){this.repairMeter-=3;this.lives++;
+              this.cb.onFloatingCue({x:0,y:1.2,z:BOARD.GATE_Z,text:"+1 ♥",color:"#9ff3bc",life:1});}
+          }
           e.hitFlash = 1;
           e.z = Math.max(BOARD.TOP_Z + 1.4, e.z - 0.35);
           this.score += 80;
@@ -1526,6 +1792,14 @@ var PinballSim = class {
         let dmg = m.shard?1:(isAirborne || spd > 18.5 ? 2 : 1) + (piercing || m.element==="iron" || m.resonantUntil>this.time ? 1 : 0);
         if (!piercing && dmg>1 && e.trait!=="formation" && e.maxHp <= 4 &&
             this.enemies.some(a => a.alive && a.trait==="formation" && Math.hypot(e.x-a.x,e.z-a.z)<2.5)) dmg--;
+        if(!this.duelMode&&m.element==="crit"&&(spd>19-this.rank("crit")*.42||(m.banks||0)>=1||e.bossPhase&&e.armor===0)){
+          dmg+=1+Math.floor(this.rank("crit")/3);m.banks=0;this.slowFor=.12;
+          this.cb.onFloatingCue({x:e.x,y:1.7,z:e.z,text:this.lang==="zh"?"暴擊":"CRITICAL",color:"#ffe397",life:.7});
+          this.cb.onSpark({x:e.x,y:1,z:e.z,color:0xffe190,count:21});
+        }
+        m.lastShattered=e.elementFreeze>.18;
+        if(m.lastShattered){e.elementFreeze=0;dmg+=1+Math.floor(this.rank("frost")/3);
+          this.cb.onSpark({x:e.x,y:.79,z:e.z,color:0x9ffaff,count:22});}
         if (e.trait === "chill") {m.vx*=0.63;m.vz*=0.63;}
         this.damageEnemy(e, warHit(this,e,m,dmg,{nx,nz,spd,piercing}), nx, nz);
         this.effectAfterImpact(m,e);
@@ -1533,6 +1807,7 @@ var PinballSim = class {
     }
   }
   damageEnemy(e, dmg, hitNx, hitNz) {
+    if(!e.alive||e.bossReborn>0||!Number.isFinite(dmg)||dmg<=0)return;
     e.hp -= dmg;
     e.hitFlash = 1;
     const inert = e.war?.ability==="heavy" ? 0 : (e.war?.ability==="rage" && e.hp<=e.maxHp*.5) || e.kind==="golem" || e.kind==="boss" ? .22 : .48;
@@ -1546,8 +1821,20 @@ var PinballSim = class {
       color: 16745547,
       count: 14
     });
+    if(e.hp<=0&&e.bossStyle&&e.bossPhase<e.bossStyle.phases){
+      e.bossPhase++;e.hp=e.maxHp=e.bossStyle.hp+e.bossPhase-1;
+      e.armor=Math.max(1,e.bossStyle.armor-1);e.maxArmor=e.armor;
+      e.bossTell=1;e.bossClock=1.9;e.bossReborn=.75;
+      e.z=Math.max(-7.6,e.z-(e.bossStyle.role==="phoenix"?3.4:1.35));this.slowFor=.38;this.screenShake=.67;
+      const phoenix=e.bossStyle.role==="phoenix";
+      this.cb.onFloatingCue({x:e.x,y:2.8,z:e.z,text:phoenix?(this.lang==="zh"?(e.bossPhase===2?"灰燼重生":"浴火終相"):(e.bossPhase===2?"REBORN":"FINAL FORM")):"Ⅱ",color:"#ffdc88",life:1.4});
+      this.cb.onSpark({x:e.x,y:1.55,z:e.z,color:e.bossStyle.color,count:42});
+      this.cb.onTone?.(6);this.cb.onHudDirty();return;
+    }
     if (e.hp <= 0) {
       e.alive = false;
+      this.kills++;
+      if(e.bossStyle){this.award("boss");if(e.bossStyle.role==="phoenix")this.award("phoenix");this.slowFor=.45;this.screenShake=.8;this.cb.onTone?.(9);}
       warDeath(this,e);
       this.score += e.kind === "boss" ? 500 : 100;
       this.cb.onSound("kill", 0.6);
@@ -1602,7 +1889,8 @@ var PinballSim = class {
           e.x+=(e.burrowGoal-e.x)*Math.min(1,dt*7.5);
         }
       }
-      if (e.kind === "boss") {
+      if(e.bossStyle)moveSpeed=this.stepBoss(e,dt);
+      else if (e.kind === "boss") {
         e.telegraphTimer -= dt;
         if (e.telegraphTimer <= 0) {
           if (e.surgeTimer <= 0) {
@@ -1676,11 +1964,30 @@ var PinballSim = class {
         }
       }
       moveSpeed=warStep(this,e,moveSpeed,dt,tileToWorld);
+      for(const key of ["elementFreeze","elementChill","stunFor"])e[key]=Math.max(0,(e[key]||0)-dt);
+      if(e.elementFreeze>0&&!e.bossStyle)moveSpeed*=.1;
+      else if(e.stunFor>0&&!e.bossStyle)moveSpeed*=.3;
+      else if(e.elementChill>0)moveSpeed*=.65;
+      if(!this.duelMode&&this.world.id==="frost"&&Math.abs(e.x)<1.8&&Math.abs(e.z+2.9)<.75){
+        if(!e.bossStyle&&Number(e.iceReady||0)<=this.time&&Math.sin(this.waveTime*1.7)>.6){e.iceReady=this.time+3.4;e.elementFreeze=.43;}
+        moveSpeed*=.55;
+      }
+      if(!this.duelMode){for(const f of this.fieldEffects){
+        if(Math.hypot(e.x-f.x,e.z-f.z)>=f.range)continue;
+        if(f.kind==="ember"&&e.war?.ability!=="fire"&&e.trait!=="forge"){
+          e.poolBurn=(e.poolBurn||0)+dt;if(e.poolBurn>=.72){
+            e.poolBurn=0;if(e.armor)e.armor--;else this.damageEnemy(e,1,0,0);
+          }
+        }else if(f.kind==="void"&&!e.bossStyle){
+          e.x+=(f.x-e.x)*dt*.65;moveSpeed*=.79;
+        }
+      }}
+      if(!e.alive) continue;
       for (const d of this.devices) {
         if (d.kind !== "frost") continue;
         const p = tileToWorld(d.col, d.row);
-        if (Math.hypot(e.x-p.x, e.z-p.z) < 1.63) {
-          moveSpeed *= 0.55;
+        if (Math.hypot(e.x-p.x, e.z-p.z) < 1.63+.18*((d.tier||1)-1)) {
+          moveSpeed *= .63-.08*(d.tier||1);
           d.pulse = Math.max(d.pulse, 0.45);
           break;
         }
@@ -1692,7 +1999,7 @@ var PinballSim = class {
           const lp = tileToWorld(d.col, d.row);
           if (Math.abs(e.x - lp.x) < 1.05 && Math.abs(e.z - lp.z) < 1.05) {
             e.burnTimer += dt;
-            if (e.burnTimer >= 0.65) {
+            if (e.burnTimer >= .72-.07*(d.tier||1)) {
               e.burnTimer = 0;
               d.pulse = 0.85;
               this.cb.onSound("lava", 0.35);
@@ -1713,34 +2020,34 @@ var PinballSim = class {
       }
     }
   }
-  /** Fixed-step static-wall bank preview. Devices/enemies can redirect the real shot. */
-  computeAimTrajectory(dirX, dirZ, power01) {
-    const len=Math.hypot(dirX,dirZ);
-    if(len<1e-3)return [];
-    let nx=dirX/len,nz=Math.min(-.22,dirZ/len);
-    const nlen=Math.hypot(nx,nz); nx/=nlen;nz/=nlen;
-    const power=Math.max(.15,Math.min(1,power01));
-    const key=[nx.toFixed(3),nz.toFixed(3),power.toFixed(2),this.loadedElement,this.stageIndex,this.chapterIndex].join("/");
-    if(this.aimCache?.key===key)return this.aimCache.points;
+  /** Same fixed substeps as live ball flight; fixtures are projected, enemies are not. */
+  computeAimTrajectory(dirX,dirZ,power01,owner=1){
+    const len=Math.hypot(dirX,dirZ);if(!Number.isFinite(len)||len<.001||!Number.isFinite(power01))return [];
+    let nx=dirX/len,nz=Math.min(-.22,dirZ/len);const norm=Math.hypot(nx,nz);nx/=norm;nz/=norm;
+    const power=Math.max(.15,Math.min(1,power01)), id=this.nextMarbleId;
+    const animated=this.devices.some(d=>d.kind==="paddle")||campaignHazards(this.playedWorld,Math.min(this.stageIndex,8)).length||this.world.rule;
+    const key=[nx.toFixed(4),nz.toFixed(4),power.toFixed(3),owner,this.loadedElement,this.stageIndex,this.playedWorld,this.mode,id,animated?Math.floor(this.waveTime*8):0,this.bambooHP?.join(),...this.devices.map(d=>[d.id,d.tier,(d.hotUntil||0)>this.time]),this.fieldEffects.length].join("/");
+    this.aimCaches??=new Map();
+    if(this.aimCaches.get(owner)?.key===key)return this.aimCaches.get(owner).points;
+    const ghost=new PinballSim({onSound(){},onSpark(){},onFloatingCue(){},onHudDirty(){}});
+    Object.assign(ghost,{aimSafety:true,mode:this.mode,modeStage:this.modeStage,chapterIndex:this.chapterIndex,stageIndex:this.stageIndex,walls:this.walls,devices:this.devices.map(d=>({...d})),duelMode:this.duelMode,nextMarbleId:id,runRanks:this.runRanks,waveTime:this.waveTime,time:this.time,bambooHP:[...(this.bambooHP||[2,2])],fieldEffects:this.fieldEffects.map(f=>({...f}))});
     const speed=(BOARD.MIN_LAUNCH_SPEED+power*(BOARD.MAX_LAUNCH_SPEED-BOARD.MIN_LAUNCH_SPEED))*MARBLE_ELEMENTS[this.loadedElement].speed;
-    const m={x:BOARD.LAUNCH_X,z:BOARD.LAUNCH_Z,vx:nx*speed,vz:nz*speed,radius:BOARD.MARBLE_RADIUS};
-    const pts=[],dt=1/180,drag=Math.pow(.992,dt*60);
-    let bounces=0,after=0;
-    const quiet={cb:{onSound(){},onSpark(){}}};
-    for(let i=0;i<372;i++){
-      m.vz+=BOARD.SLOPE_GRAVITY*dt;m.vz*=drag;m.vx*=drag;
-      m.x+=m.vx*dt;m.z+=m.vz*dt;
-      let bank=false;
-      for(const w of this.walls){
-        const ox=m.vx,oz=m.vz;
-        if(this.collideCircleSegment.call(quiet,m,w.ax,w.az,w.bx,w.bz,.12,w.restitution,0,0,"")&&Math.hypot(m.vx-ox,m.vz-oz)>1)bank=true;
-      }
-      if(bank){bounces++;if(bounces>2)break;}
-      if(bank||i%11===0)pts.push({x:m.x,y:.44,z:m.z,bank,bankNumber:bounces});
-      if(m.z>BOARD.DRAIN_Z||bounces>=2&&++after>32||pts.length>=36)break;
+    const m=ghost.createLaunchedMarble(nx*speed,nz*speed);m.element=this.loadedElement;
+    if(this.mode==="coop")m.x=owner===2?1.65:-1.65;
+    const dt=1/60,points=[];let lastBanks=0;
+    for(let frame=1;frame<=126;frame++){
+      ghost.waveTime+=dt;ghost.time+=dt;
+      ghost.fieldEffects=ghost.fieldEffects.filter(f=>f.until>ghost.time);
+      for(const d of ghost.devices){if(d.kind==="paddle")d.slidePhase+=dt*2.15;d.pulse=Math.max(0,d.pulse-dt*3);}
+      ghost.tickCooldownMap(m.deviceCooldowns,dt);
+      let end=null;const ox=m.x,oz=m.z;
+      for(let j=0;j<SUBSTEPS&&!end;j++)end=ghost.stepMarbleSub(m,dt/SUBSTEPS);
+      const bank=(m.banks||0)>lastBanks;lastBanks=m.banks||0;
+      const warp=Math.hypot(m.x-ox,m.z-oz)>1.5;
+      if(frame%4===0||bank||end||warp)points.push({x:m.x,y:m.hopY+.44,z:m.z,bank:bank||warp,bankNumber:lastBanks,end,frame});
+      if(end||points.length>=36)break;
     }
-    this.aimCache={key,points:pts};
-    return pts;
+    this.aimCaches.set(owner,{key,points});return points;
   }
 };
 
@@ -1822,7 +2129,7 @@ var DioramaRenderer = class {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.matchMedia("(pointer: coarse)").matches?1.55:1.8));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -1835,7 +2142,17 @@ var DioramaRenderer = class {
     this.boardGroup = new THREE.Group();
     this.boardGroup.rotation.x = BOARD.TILT_RAD;
     this.scene.add(this.boardGroup);
+    this.particleCap=window.matchMedia("(pointer: coarse)").matches?112:208;
+    this.sparkGeo=new THREE.OctahedronGeometry(.105,0);
+    this.sparkMat=new THREE.MeshBasicMaterial({color:0xffffff});
+    this.sparkBatch=new THREE.InstancedMesh(this.sparkGeo,this.sparkMat,this.particleCap);
+    this.sparkBatch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.sparkBatch.frustumCulled=false;this.sparkBatch.count=0;
+    this.sparkDummy=new THREE.Object3D();this.sparkColor=new THREE.Color();
+    this.boardGroup.add(this.sparkBatch);
     this.setupLighting();
+    this.envMap=toyEnvironment(THREE,this.scene);
+    this.toyFinish=makeToyFinish(THREE,this.scene,this.boardGroup);
+    this.reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.cradleRingMat = new THREE.MeshStandardMaterial({
       color: 3520686,
       emissive: 1470056,
@@ -1861,10 +2178,15 @@ var DioramaRenderer = class {
       roughness: 0.16,
       metalness: 0.25
     });
+    this.marbleMat.roughness=.23;
+    this.marbleMat.metalness=.42;
+    this.marbleMat.envMapIntensity=1.25;
+    this.coopCradle=new THREE.Mesh(this.marbleGeo,new THREE.MeshStandardMaterial({color:0xffd983,emissive:0xffa240,emissiveIntensity:.5,roughness:.23}));
+    this.coopCradle.position.set(1.65,.37,BOARD.LAUNCH_Z);this.coopCradle.visible=false;this.boardGroup.add(this.coopCradle);
     for(const [key,c] of Object.entries(MARBLE_ELEMENTS)){
       if(key==="plain")this.elementalMaterials.set(key,this.marbleMat);
       else this.elementalMaterials.set(key,new THREE.MeshStandardMaterial({
-        color:c.color,emissive:c.glow,emissiveIntensity:.93,roughness:.19,metalness:key==="iron"?.68:.16
+        color:c.color,emissive:c.glow,emissiveIntensity:.63,roughness:.18,metalness:key==="iron"?.72:.35,envMapIntensity:1.25
       }));
     }
     this.elementBandGeo=new THREE.TorusGeometry(BOARD.MARBLE_RADIUS*.93,.022,6,24);
@@ -1889,7 +2211,7 @@ var DioramaRenderer = class {
     this.leadMarbleLight.visible = false;
     this.boardGroup.add(this.leadMarbleLight);
     const aimGeo = new THREE.SphereGeometry(0.13, 10, 8);
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 72; i++) {
       const m = new THREE.Mesh(
         aimGeo,
         new THREE.MeshBasicMaterial({ color: 16773286, transparent: true, opacity: 0.85 })
@@ -1980,6 +2302,7 @@ var DioramaRenderer = class {
     key.shadow.camera.bottom = -14;
     key.shadow.bias = -8e-4;
     this.scene.add(key);
+    this.keyLight=key;
     const rim = new THREE.DirectionalLight(16763271, 1.45);
     rim.position.set(-10, 11, -16);
     this.scene.add(rim);
@@ -2216,6 +2539,8 @@ var DioramaRenderer = class {
       this.camera.position.set(0, 20.2, 16.2);
       this.camera.lookAt(0, 0.0, -0.50);
     }
+    this.restFov=this.camera.fov;
+    this.restAimZ=aspect<1.25?.98:-.50;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
@@ -2232,22 +2557,11 @@ var DioramaRenderer = class {
     return { x: localPt.x, z: localPt.z };
   }
   spawnSparks(ev) {
-    const geo = new THREE.SphereGeometry(0.1, 6, 6);
-    for (let i = 0; i < ev.count; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: ev.color, transparent: true, opacity: 1 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(ev.x, ev.y, ev.z);
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 2 + Math.random() * 5;
-      this.boardGroup.add(mesh);
-      this.particles.push({
-        mesh,
-        vx: Math.cos(ang) * spd,
-        vy: 2.5 + Math.random() * 4,
-        vz: Math.sin(ang) * spd,
-        life: 0.35 + Math.random() * 0.25,
-        maxLife: 0.55
-      });
+    const count=Math.min(ev.count,this.particleCap);
+    if(this.particles.length+count>this.particleCap)this.particles.splice(0,this.particles.length+count-this.particleCap);
+    for(let i=0;i<count;i++){
+      const a=Math.random()*Math.PI*2,spd=1.8+Math.random()*4.8,life=.27+Math.random()*.31;
+      this.particles.push({x:ev.x,y:ev.y,z:ev.z,color:ev.color,vx:Math.cos(a)*spd,vz:Math.sin(a)*spd,vy:2.1+Math.random()*4.5,spin:a,life,frac:1/life,size:.52+Math.random()*.82});
     }
   }
   createExpansionEnemy(kind, signature) {
@@ -2627,26 +2941,41 @@ var DioramaRenderer = class {
     this.boardGroup.add(g);
   }
   syncAndRender(sim, dt, aimPoints) {
-    this.chapterScenery.setChapter(sim.chapterIndex);
+    this.chapterScenery.setChapter(sim.playedWorld);
+    const glow=this.toyFinish.step(sim,sim.screen!=="title"), skin=SKINS.find(s=>s.id===sim.profile.skin);
+    if(!sim.duelMode){
+      this.marbleMat.color.setHex(skin?.color??0x7df9eb);
+      const stageBoss=sim.enemies.find(e=>e.alive&&e.bossStyle);
+      let cinematic=(!this.reducedMotion&&sim.screen==="playing"&&sim.stageBannerTimer>1.55&&stageBoss)?Math.min(1,(sim.stageBannerTimer-1.55)*1.3):0;
+      if(!this.reducedMotion&&sim.screen==="victory")cinematic=.58;
+      this.cinematic=(this.cinematic||0)+(cinematic-(this.cinematic||0))*Math.min(1,dt*4.4);
+      this.camera.fov=this.restFov-this.cinematic*3.2;
+      this.camera.lookAt(0,0,this.restAimZ-(stageBoss?1.78:.85)*this.cinematic);
+      this.camera.updateProjectionMatrix();
+      this.keyLight.intensity=2.27+(this.reducedMotion?0:Math.sin(sim.time*.73+sim.playedWorld)*.20);
+    }
     renderCampaignHazards(THREE,this.boardGroup,sim);
-    this.syncExpansionRails(sim.chapterIndex, sim.stageIndex + (sim.screen === "placing" ? 1 : 0));
+    this.syncExpansionRails(sim.playedWorld, Math.min(8,sim.stageIndex + (sim.screen === "placing" ? 1 : 0)));
     for (const mp of this.mistPlanes) {
       mp.position.x = mp.userData.baseX + Math.sin(sim.time * mp.userData.speed + mp.userData.phase) * 1.4;
     }
-    if (sim.screenShake > 0.01) {
+    if (sim.screenShake > 0.01&&!this.reducedMotion) {
       const mag = sim.screenShake * 0.14;
       this.boardGroup.position.set((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag, 0);
     } else {
       this.boardGroup.position.set(0, 0, 0);
     }
-    this.gateGlowMat.emissive.setHex(sim.gateFlash > 0.1 ? 16733491 : 2078890);
+    this.gateGlowMat.emissive.setHex(sim.gateFlash > 0.1 ? 0xff653e : glow ?? 0x1fb87d);
     this.gateGlowMat.emissiveIntensity = 0.9 + sim.gateFlash * 2.2;
     const showBoardMarbles = sim.screen !== "victory" && sim.screen !== "gameover";
     const practiceMarble = sim.practice?.marble;
     const hasCradleMarble = showBoardMarbles && sim.availableMarbles > 0 && !practiceMarble;
     const coolFrac = sim.launchCooldown > 0 ? 1 - sim.launchCooldown / BOARD.LAUNCH_COOLDOWN : 1;
     const cradleScale = 0.4 + 0.6 * Math.max(0, Math.min(1, coolFrac));
+    const co=sim.mode==="coop";
+    this.coopCradle.visible=co&&hasCradleMarble;
     this.cradleMarbleMesh.visible = hasCradleMarble;
+    for(const bit of [this.cradleMarbleMesh,this.cradleShadow,this.cradleLight])bit.position.x=co?-1.65:0;
     const loaded=MARBLE_ELEMENTS[sim.loadedElement??"plain"];
     this.cradleMarbleMesh.material=this.elementalMaterials.get(sim.loadedElement??"plain");
     this.cradleLight.color.setHex(loaded.color);
@@ -2746,9 +3075,9 @@ var DioramaRenderer = class {
         const pt = aimPoints[i];
         dot.visible = true;
         dot.position.set(pt.x, pt.y, pt.z);
-        const fade = 1 - i / Math.max(1, aimPoints.length);
+        const fade = 1 - (pt.index??i) / Math.max(1,pt.count??aimPoints.length);
         dot.scale.setScalar(pt.bank?1.63:.54+fade*.66);
-        dot.material.color.setHex(pt.bank?0xffb567:pt.bankNumber?0x91e4ed:loaded.color);
+        dot.material.color.setHex(pt.end==="lava"?0xff694c:pt.owner===2?0xffdf81:pt.bank?0xffb567:pt.bankNumber?0x91e4ed:loaded.color);
         dot.material.opacity = aimReady ? 0.27 + fade * 0.65 : 0.14 + fade * 0.22;
       } else {
         dot.visible = false;
@@ -2761,6 +3090,7 @@ var DioramaRenderer = class {
       let g = this.enemyMeshes.get(e.id);
       if (!g) {
         g = this.createEnemyVisual(e);
+        g.userData.crown=decorateBoss(THREE,g,e);
         this.enemyMeshes.set(e.id, g);
       }
       const hop = e.kind === "slime" || e.kind === "mini_slime" || e.kind === "split_slime" ? Math.abs(Math.sin(e.animPhase)) * 0.24 : Math.abs(Math.sin(e.animPhase)) * 0.08;
@@ -2774,6 +3104,11 @@ var DioramaRenderer = class {
       } else {
         const baseScale = e.kind === "mini_slime" ? 0.68 : e.kind === "split_slime" ? 1.25 : e.kind === "golem" ? 1.15 : e.kind === "boss" ? 1.18 : 1.05;
         body.scale.setScalar(baseScale);
+      }
+      if(e.bossStyle){
+        g.scale.setScalar(e.bossStyle.size);
+        const royal=g.userData.crown;if(royal){royal.core.rotation.y+=dt*(1+e.bossPhase);royal.color.emissiveIntensity=.25+e.bossPhase*.22+(e.bossTell||0)*.7;royal.a.rotation.y=Math.sin(sim.time*.9)*.09;}
+        if(e.bossReborn>0)g.position.y+=Math.sin(e.bossReborn/.75*Math.PI)*1.2;
       }
       const hpFill = g.userData.hpFill;
       const hpMat = g.userData.hpMat;
@@ -2879,7 +3214,7 @@ var DioramaRenderer = class {
         g.position.set(pc.x, 0, pc.z);
       }
       const mainVis = g.userData.mainVis;
-      const pScale = 1 + d.pulse * 0.22;
+      const pScale = 1 + d.pulse * 0.22 + ((d.tier||1)-1)*.09;
       mainVis.scale.set(pScale, 1 + d.pulse * 0.14, pScale);
       const chevrons = mainVis.userData.windChevrons;
       if (chevrons) {
@@ -2897,22 +3232,17 @@ var DioramaRenderer = class {
       }
     }
     this.syncPlacementVisuals(sim);
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.boardGroup.remove(p.mesh);
-        this.particles.splice(i, 1);
-      } else {
-        p.vy -= 14 * dt;
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * dt);
-        p.mesh.position.z += p.vz * dt;
-        const frac = p.life / p.maxLife;
-        p.mesh.scale.setScalar(frac);
-        p.mesh.material.opacity = frac;
-      }
+    let active=0;
+    for(let i=0;i<this.particles.length;i++){
+      const p=this.particles[i];p.life-=dt;if(p.life<=0)continue;
+      this.particles[active]=p;
+      p.vy-=14*dt;p.x+=p.vx*dt;p.y=Math.max(.052,p.y+p.vy*dt);p.z+=p.vz*dt;p.spin+=dt*8.6;
+      this.sparkDummy.position.set(p.x,p.y,p.z);this.sparkDummy.scale.setScalar(p.life*p.frac*p.size);this.sparkDummy.rotation.set(p.spin,p.spin*.4,0);
+      this.sparkDummy.updateMatrix();this.sparkBatch.setMatrixAt(active,this.sparkDummy.matrix);
+      this.sparkBatch.setColorAt(active,this.sparkColor.setHex(p.color));active++;
     }
+    this.particles.length=active;this.sparkBatch.count=active;
+    if(active){this.sparkBatch.instanceMatrix.needsUpdate=true;this.sparkBatch.instanceColor.needsUpdate=true;}
     this.renderer.render(this.scene, this.camera);
     this.syncFloatingLabels(dt);
   }
@@ -2942,7 +3272,13 @@ var DioramaRenderer = class {
   lastPreviewKey = "";
   syncPlacementVisuals(sim) {
     const active = sim.screen === "placing" && sim.pendingDeviceKind !== null;
-    this.placementGroup.visible = active;
+    const sandbox=sim.mode==="sandbox"&&sim.screen==="playing"&&sim.sandboxDraw!==false;
+    this.placementGroup.visible = active||sandbox;
+    for(const item of [this.previewGhostGroup,this.previewArrowGroup,this.coverageGroup])item.visible=active;
+    if(sandbox){
+      this.previewPortalExitMesh.visible=false;
+      for(const tile of this.gridTileMeshes){const has=sim.isTileOccupied(tile.col,tile.row);tile.mat.color.setHex(has?0xf9bf82:0x64dcca);tile.mat.opacity=has?.40:.19;}
+    }
     if (!active || !sim.pendingDeviceKind) return;
     const kind = sim.pendingDeviceKind;
     const prev = sim.previewTile;
@@ -3024,6 +3360,8 @@ var DioramaRenderer = class {
   dispose() {
     window.removeEventListener("resize", this.resizeHandler);
     this.chapterScenery.dispose();
+    this.envMap?.dispose();
+    this.sparkGeo?.dispose();this.sparkMat?.dispose();
     disposeCampaignHazards(this.boardGroup);
     this.renderer.dispose();
   }
@@ -3122,11 +3460,16 @@ var UiController = class {
           <span id="ammo-status" class="ammo-status" role="status"></span>
         </div>
         <button id="btn-fire" class="clay-btn primary-btn fire-btn" type="button"></button>
-        <div class="marble-loadout"><div id="marble-palette" class="clay-pill marble-palette" role="group"></div><small id="marble-selection" class="marble-selection"></small></div>
+        <div class="marble-loadout"><button id="v2-marble-menu" type="button" class="clay-btn" aria-expanded="false"></button><div id="marble-palette" class="clay-pill marble-palette" role="group"></div><small id="marble-selection" class="marble-selection"></small></div>
+        <button id="v2-ult" type="button" class="clay-btn" aria-label="Siege Burst"></button>
+        <button id="v2-p2" type="button" class="clay-btn hidden">● P2</button>
+        <details id="v2-aim"><summary>◎</summary><div><label id="v2-aim-power" for="v2-power"></label><input id="v2-power" type="range" min=".30" max="1" step=".01" value=".78"><button id="v2-left" type="button" class="clay-btn" aria-label="←">‹</button><button id="v2-right" type="button" class="clay-btn" aria-label="→">›</button><button id="v2-input" type="button" class="clay-btn"></button></div></details>
         <button id="btn-fast-forward" class="clay-btn speed-btn" type="button" aria-pressed="false">2×</button>
         <div id="aim-cue" class="aim-cue"></div>
       </div>
 
+      <div id="v2-boss" class="hidden"><b id="v2-boss-name"></b><meter id="v2-boss-hp" min="0" max="1"></meter><span id="v2-boss-phase"></span></div>
+      <aside id="v2-build" class="hidden"><select id="v2-device" aria-label="Device"></select><button id="v2-rotate" class="clay-btn" type="button" aria-label="Rotate">↻</button><button id="v2-draw" class="clay-btn" type="button"></button><button id="v2-save-board" class="clay-btn" type="button">↓</button><button id="v2-load-board" class="clay-btn" type="button">↑</button></aside>
       <!-- Title Overlay (transparent over live 3D board) -->
       <div id="title-overlay" class="overlay title-overlay">
         <div class="title-plaque">
@@ -3137,6 +3480,9 @@ var UiController = class {
             <select id="chapter-select" class="campaign-select clay-btn"></select>
             <p id="campaign-guide" class="campaign-guide"></p>
           </div>
+          <div class="v2-modes"><label for="v2-mode" id="v2-mode-label"></label><select id="v2-mode" class="campaign-select clay-btn"></select><button id="v2-resume" type="button" class="clay-btn hidden"></button></div>
+          <p id="v2-mode-help"></p>
+          <details id="v2-collection" class="enemy-book"><summary id="v2-collection-label"></summary><div id="v2-progress"></div><label id="v2-skin-label" for="v2-skin"></label><select id="v2-skin"></select></details>
           <details id="enemy-book" class="enemy-book">
             <summary id="enemy-book-summary"></summary>
             <label for="enemy-book-filter" class="enemy-book-label" id="enemy-book-label"></label>
@@ -3145,7 +3491,7 @@ var UiController = class {
           </details>
           <div class="title-actions">
             <button id="btn-start" class="clay-btn primary-btn big-btn" type="button">\u958B\u59CB\u5B88\u57CE</button>
-            <a id="btn-duel" class="clay-btn duel-entry" href="./duel.html?lang=zh&amp;v=dual3d1">⚔ 五心對打</a>
+            <a id="btn-duel" class="clay-btn duel-entry" href="./duel.html?lang=zh&amp;v=2.0">⚔ 五心對打</a>
             <button id="btn-title-lang" class="clay-btn secondary-btn" type="button">EN</button>
           </div>
         </div>
@@ -3159,6 +3505,7 @@ var UiController = class {
             <p id="draft-sub"></p>
           </div>
           <div id="draft-cards" class="draft-cards"></div>
+          <button id="v2-skip" type="button" class="clay-btn secondary-btn"></button>
           <button id="btn-draft-reroll" class="clay-btn secondary-btn reroll-btn" type="button"></button>
         </div>
       </div>
@@ -3237,6 +3584,26 @@ var UiController = class {
     this.endStatsEl = this.q("#end-stats");
     this.playAgainBtn = this.q("#btn-play-again");
     this.bindEvents();
+    const el=id=>this.q("#"+id);
+    el("v2-mode").addEventListener("change",ev=>this.handlers.onMode(ev.target.value));
+    el("v2-resume").addEventListener("click",()=>this.handlers.onResumeV2());
+    el("v2-skin").addEventListener("change",ev=>this.handlers.onSkin(ev.target.value));
+    el("v2-ult").addEventListener("click",()=>this.handlers.onBurst());
+    el("v2-skip").addEventListener("click",()=>this.handlers.onSkip());
+    el("v2-p2").addEventListener("click",()=>this.handlers.onFire2());
+    el("v2-left").addEventListener("click",()=>this.handlers.onNudge(-1));
+    el("v2-right").addEventListener("click",()=>this.handlers.onNudge(1));
+    el("v2-power").addEventListener("input",ev=>this.handlers.onPower(Number(ev.target.value)));
+    el("v2-input").addEventListener("click",()=>this.handlers.onInputSwitch());
+    el("v2-device").addEventListener("change",ev=>this.handlers.onSandboxKind(ev.target.value));
+    el("v2-rotate").addEventListener("click",()=>this.handlers.onSandboxRotate());
+    el("v2-draw").addEventListener("click",()=>this.handlers.onSandboxToggle());
+    el("v2-save-board").addEventListener("click",()=>this.handlers.onSandboxSave());
+    el("v2-load-board").addEventListener("click",()=>this.handlers.onSandboxLoad());
+    el("v2-marble-menu").addEventListener("click",()=>{
+      const m=el("v2-marble-menu");const open=m.getAttribute("aria-expanded")!=="true";
+      m.setAttribute("aria-expanded",String(open));this.elementPalette.classList.toggle("v2-open",open);
+    });
   }
   q(sel) {
     const el = this.root.querySelector(sel);
@@ -3360,32 +3727,98 @@ var UiController = class {
     this.endOverlay.classList.toggle("hidden", scr !== "victory" && scr !== "gameover");
     this.titleMainEl.textContent = t.title;
     const zh = lang === "zh";
-    const totalStages = sim.chapter.stages.length;
+    const el=id=>this.q("#"+id), l=zh?0:1;
+    const totalStages = sim.waveLimit;
+    const mode=this.handlers.getMode(),option=el("v2-mode");
+    if(scr==="title"){
+      const locked=mode==="daily"||mode==="rush";
+      this.chapterSelect.disabled=locked;
+      el("v2-mode-label").textContent=zh?"玩法":"Mode";
+      if(this.v2Locale!==lang){
+        this.v2Locale=lang;
+        option.replaceChildren(...Object.entries(MODES).map(([k,n])=>new Option(n[l],k)));
+        el("v2-device").replaceChildren(...Object.entries(DEVICE_CATALOG).map(([k,n])=>new Option(zh?n.nameZh:n.nameEn,k)),new Option(zh?"假人":"Dummy","dummy"),new Option(zh?"移除":"Erase","erase"));
+      }
+      option.value=mode;
+      const d=dailySpec(),n=CHAPTERS[d.chapter];
+      const detail={
+        campaign:["20 大關・三星挑戰","20 worlds · Earn three stars"],
+        daily:[d.day+" UTC · "+n.nameZh+" · "+PATHS[d.path].label[0],d.day+" UTC · "+n.nameEn+" · "+PATHS[d.path].label[1]],
+        endless:["波次無上限；機關上限 12","Unlimited waves · 12-device limit"],
+        rush:["八位首領 · 一條命線","Eight bosses · One defense run"],
+        coop:["P1：Q/E + 空格 · P2：←/→ + Enter","P1: Q/E + Space · P2: ←/→ + Enter"],
+        sandbox:["擺機關、放假人、任試彈道","Place devices and dummies · unlimited shots"]
+      }[mode];
+      el("v2-mode-help").textContent=detail[l];
+      const check=sim.profile.checkpoint,available=check&&(!check.day||check.day===d.day)&&Object.hasOwn(MODES,check.mode);
+      el("v2-resume").classList.toggle("hidden",!available);
+      el("v2-resume").textContent=available?(zh?"繼續 · ":"Resume · ")+MODES[check.mode][l]+" "+(check.wave+1):"";
+      const stars=Object.values(sim.profile.stars).reduce((a,b)=>a+b,0);
+      el("v2-collection-label").textContent=(zh?"藏品":"Collection")+" · ★ "+stars+"/60 · "+sim.profile.unlocks.size+"/"+ACHIEVEMENTS.length;
+      const p=sim.profile;
+      const stamp=[lang,stars,p.skin,p.seen.size,[...p.unlocks].join(),JSON.stringify(p.records)].join("/");
+      if(this.collectionStamp!==stamp){
+        this.collectionStamp=stamp;
+        el("v2-progress").replaceChildren();
+        const seen=document.createElement("p");seen.textContent=(zh?"已遇敵人 ":"Enemy sightings ")+p.seen.size+" · "+(zh?"無盡紀錄 ":"Endless best ")+(p.records.endless||0);
+        el("v2-progress").append(seen);
+        const record=document.createElement("p"),daily=p.records["daily:"+d.day];
+        record.textContent=(zh?"首領最高分 ":"Boss Rush best ")+(p.records.rush||0)+(daily?" · "+(zh?"今日 ":"Today ")+daily:"");
+        el("v2-progress").append(record);
+        for(const [key,zhText,enText] of ACHIEVEMENTS){
+          const b=document.createElement("span");b.className="v2-ach";b.dataset.won=String(p.unlocks.has(key));b.textContent=(p.unlocks.has(key)?"✓ ":"◇ ")+(zh?zhText:enText);el("v2-progress").append(b);
+        }
+        el("v2-skin-label").textContent=zh?"城堡＋彈珠":"Keep + marble";
+        el("v2-skin").replaceChildren(...SKINS.map(k=>{
+          const o=new Option(k.name[l]+(k.need>stars?" · ★"+k.need:""),k.id);o.disabled=k.need>stars;return o;
+        }));
+        el("v2-skin").value=p.skin;
+      }
+    }
+    const playing=scr==="playing",coop=playing&&sim.mode==="coop";
+    el("v2-p2").classList.toggle("hidden",!coop);el("v2-p2").disabled=sim.player2Cooldown>0||sim.availableMarbles<1||sim.paused;
+    el("v2-ult").disabled=sim.charge<100||!playing||sim.paused;
+    el("v2-ult").textContent="✷ "+Math.floor(sim.charge)+"%";
+    el("v2-ult").setAttribute("aria-label",zh?"守城爆發":"Siege Burst");
+    el("v2-marble-menu").textContent=MARBLE_ELEMENTS[sim.loadedElement].icon+" "+(zh?"彈珠":"Marble");
+    el("v2-aim").querySelector("summary").setAttribute("aria-label",zh?"微調瞄準":"Aim adjustments");
+    el("v2-aim-power").textContent=zh?"力度":"Power";
+    el("v2-input").textContent=this.handlers.getTap()?(zh?"點選瞄準":"Tap to aim"):(zh?"拖放發射":"Drag to shoot");
+    el("v2-build").classList.toggle("hidden",!playing||sim.mode!=="sandbox");
+    el("v2-draw").textContent=this.handlers.getDraw()?(zh?"擺放中":"Build"):(zh?"試射中":"Test");
+    el("v2-skip").textContent=zh?"跳過":"Skip";
+    el("v2-save-board").setAttribute("aria-label",zh?"儲存棋盤":"Save board");
+    el("v2-save-board").title=el("v2-save-board").getAttribute("aria-label");
+    el("v2-load-board").setAttribute("aria-label",zh?"載入棋盤":"Load board");
+    el("v2-load-board").title=el("v2-load-board").getAttribute("aria-label");
+    const boss=playing&&sim.enemies.find(e=>e.alive&&e.bossStyle);
+    el("v2-boss").classList.toggle("hidden",!boss);
+    if(boss){el("v2-boss-name").textContent=boss.bossStyle.names[l];el("v2-boss-hp").value=Math.max(0,boss.hp/boss.maxHp);el("v2-boss-phase").textContent=boss.bossPhase+"/"+boss.bossStyle.phases;}
+
     const waves=CHAPTERS.reduce((sum,c)=>sum+c.stages.length,0);
     this.titleSubEl.textContent = zh ? `${CHAPTERS.length} 大關・${waves} 波` : `${CHAPTERS.length} worlds · ${waves} waves`;
     if(scr === "title") {
       this.syncEnemyBook(lang);
-      const sig = lang + "_" + [...sim.completedChapters].sort((a,b)=>a-b).join(",");
+      const sig = lang + JSON.stringify(sim.profile.stars) + "_" + [...sim.completedChapters].sort((a,b)=>a-b).join(",");
       if(this.chapterSig !== sig) {
         this.chapterSig = sig;
         this.chapterSelect.replaceChildren(...CHAPTERS.map((chapter, i) => {
           const option = document.createElement("option");
           option.value = String(i);
-          option.textContent = String(i+1).padStart(2,"0") + " · " + (zh ? chapter.nameZh : chapter.nameEn) + (sim.completedChapters.has(i) ? "  ★" : "");
+          option.textContent = String(i+1).padStart(2,"0") + " · " + (zh ? chapter.nameZh : chapter.nameEn) + (sim.profile.stars[i]||sim.completedChapters.has(i) ? "  "+"★".repeat(sim.profile.stars[i]||1) : "");
           return option;
         }));
       }
       this.chapterSelect.value = String(sim.chapterIndex);
       this.chapterLabel.textContent = zh ? "選擇關卡" : "Choose level";
-      const c=sim.chapter;
+      const c=mode==="daily"?CHAPTERS[dailySpec().chapter]:sim.chapter;
       this.chapterGuide.textContent = (zh ? `難度 ${c.difficulty}/${CHAPTERS.length} · ${c.patternZh} · ${c.cueZh}` : `Difficulty ${c.difficulty}/${CHAPTERS.length} · ${c.patternEn} · ${c.cueEn}`);
     }
-    this.startBtn.textContent = t.play;
+    this.startBtn.textContent = mode==="campaign"?t.play:(zh?"開始":"Play")+" "+MODES[mode][l];
     const duelLabel = zh ? "⚔ 五心對打" : "⚔ Five-Heart Duel";
-    if (this.duelLink.textContent !== duelLabel) {
-      this.duelLink.textContent = duelLabel;
-      this.duelLink.href = "./duel.html?lang=" + lang + "&v=dual3d1";
-    }
+    if(this.duelLink.textContent!==duelLabel)this.duelLink.textContent=duelLabel;
+    const duelHref="./duel.html?lang="+lang+"&v=2.0";
+    if(this.duelLink.getAttribute("href")!==duelHref)this.duelLink.setAttribute("href",duelHref);
     this.mapBtn.title = zh ? "選擇關卡" : "Choose level";
     this.mapBtn.setAttribute("aria-label",this.mapBtn.title);
     this.titleLangBtn.textContent = lang === "zh" ? "EN" : "\u7E41\u4E2D";
@@ -3398,10 +3831,10 @@ var UiController = class {
       heartsHtml += `<span class="heart ${i < sim.lives ? "full" : "empty"}">\u2665</span>`;
     }
     this.heartsEl.innerHTML = heartsHtml;
-    this.stageLabelEl.textContent = `${sim.chapterIndex+1} · ${sim.stageIndex + 1}/${totalStages}`;
+    this.stageLabelEl.textContent = (sim.playedWorld+1)+" · "+(sim.stageIndex+1)+"/"+(Number.isFinite(totalStages)?totalStages:"∞");
     this.stageLabelEl.title = sim.chapter[zh ? "nameZh" : "nameEn"];
     let dotsHtml = "";
-    for (let i = 0; i < totalStages; i++) {
+    for (let i = 0; i < (Number.isFinite(totalStages)?totalStages:0); i++) {
       const cls = i < sim.stageIndex ? "done" : i === sim.stageIndex ? "now" : "todo";
       dotsHtml += `<span class="sdot ${cls}"></span>`;
     }
@@ -3456,15 +3889,18 @@ var UiController = class {
     this.speedBtn.setAttribute("aria-label", fastLabel);
     this.speedBtn.setAttribute("aria-pressed", String(sim.playbackRate === 2));
     const isCoarse = window.matchMedia("(pointer: coarse)").matches;
-    this.aimCueEl.textContent = isCoarse ? t.aimCueMobile : t.aimCue;
+    this.aimCueEl.textContent = this.handlers.getTap()?(zh?"點棋盤瞄準 · 撳掣發射":"Tap board to aim · Fire to launch"):isCoarse?t.aimCueMobile:t.aimCue;
     this.aimCueEl.classList.toggle("dim", availM === 0);
-    if (scr === "playing" && sim.stageBannerTimer > 0) {
-      const st = sim.chapter.stages[sim.stageIndex];
+    if (scr === "playing" && sim.stageBannerTimer > 0 && !boss) {
+      const st = sim.activeStage;
       this.stageToastEl.classList.remove("hidden");
       const hazards=campaignHazards(sim.chapterIndex,sim.stageIndex),moving=hazards.some(h=>h.kind==="baffle"),swirl=hazards.some(h=>h.kind==="vortex");
       const boardName=zh?st.nameZh:st.nameEn;
       const notice=hazards.length?(zh?[moving&&"琥珀滑欄",swirl&&"藍色渦流"]:[moving&&"Amber sweep rail",swirl&&"Blue vortex"]).filter(Boolean).join(" / "):(zh?st.cueZh:st.cueEn);
-      this.stageToastEl.innerHTML=`<strong>${boardName}</strong> · ${notice}`;
+      const worldText=sim.world?.[zh?"zh":"en"]||notice;
+      this.stageToastEl.textContent=window.matchMedia("(max-width:600px)").matches
+        ? boardName+" · "+worldText.split(" · ")[0]
+        : boardName+" · "+worldText+(hazards.length?" · "+notice:"");
     } else {
       this.stageToastEl.classList.add("hidden");
     }
@@ -3484,11 +3920,15 @@ var UiController = class {
           const card = document.createElement("button");
           card.type = "button";
           card.className = "device-card";
+          const reward=sim.rewardCard(idx), path=PATHS[reward.path], rarity=RARITIES[reward.rarity];
           card.style.setProperty("--accent", meta.accentHex);
+          card.style.setProperty("--rare",rarity[2]);
           card.innerHTML = `
             <div class="card-icon">${deviceIcon(kind)}</div>
             <div class="card-name">${lang === "zh" ? meta.nameZh : meta.nameEn}</div>
-            <div class="card-tag">${lang === "zh" ? meta.tagZh : meta.tagEn}</div>
+            <div class="card-tag">${kind==="lava"?(zh?"燒走珠 · 不扣心":"Melts shot · No heart loss"):(zh?meta.tagZh:meta.tagEn)}</div>
+            <div class="v2-card-rank">${path.icon} ${path.label[l]} Lv.${reward.next} · ${rarity[l]} ${reward.tier>1?"↑"+reward.tier:""}</div>
+            <div class="v2-card-tip">${path.bonus[l]}</div>
           `;
           card.addEventListener("click", () => this.handlers.onSelectDraft(idx));
           this.draftCardsEl.appendChild(card);
@@ -3507,7 +3947,7 @@ var UiController = class {
       const msg = shot?.running ? (zh ? "試射唔扣彈珠" : "Practice uses no marbles") :
         shot && shot.contact < 0 ? (zh ? "未掂到機關，試吓移位" : "Missed. Try another tile.") :
         shot ? (zh ? "可旋轉或確認" : "Adjust or confirm") :
-        sim.pendingDeviceKind === "frost" ? (zh ? meta.tagZh : meta.tagEn) : t.placeHint;
+        sim.pendingDeviceKind==="lava"?(zh?"建議放邊線 · 食珠後冷卻":"Side lane advised · Cools after a melt") : sim.pendingDeviceKind === "frost" ? (zh ? meta.tagZh : meta.tagEn) : t.placeHint;
       const linked=valid&&resonancePartner(sim.devices,{...prev,kind:sim.pendingDeviceKind,id:-1},tileToWorld,rotationToDir);
       this.placingHintEl.textContent = valid ? linked&&!shot?(zh?"機關共振已對準":"Resonance linked"):msg : t.invalidTile;
       this.testPlacementBtn.classList.toggle("hidden", !sim.canPracticePlacement());
@@ -3525,9 +3965,11 @@ var UiController = class {
       this.endTitleEl.textContent = won ? (zh ? sim.chapter.nameZh+"守住咗！" : sim.chapter.nameEn+" Defended!") : t.defeatTitle;
       this.endSubEl.textContent = won ? (zh ? "成功守住全部 "+totalStages+" 波" : "All "+totalStages+" waves cleared") : t.defeatSub;
       this.nextChapterBtn.textContent = zh ? "下一關 →" : "Next Level →";
-      this.nextChapterBtn.classList.toggle("hidden", !won || sim.chapterIndex >= CHAPTERS.length-1);
+      this.nextChapterBtn.classList.toggle("hidden", !won || sim.mode!=="campaign" || sim.chapterIndex >= CHAPTERS.length-1);
       this.endMapBtn.textContent = zh ? "選擇關卡" : "Level Select";
       this.endStatsEl.textContent = `${t.stageLabel} ${sim.stageIndex + 1}/${totalStages} \xB7 \u2665 ${sim.lives}/${sim.maxLives} \xB7 \u2605 ${sim.score}`;
+      if(won&&sim.mode==="campaign")this.endStatsEl.textContent+=" · "+"★".repeat(starsFor(sim.lives,sim.maxLives));
+      if(sim.mode!=="campaign"){this.endTitleEl.textContent=MODES[sim.mode][l]+" · "+(won?(zh?"守住咗":"Cleared"):(zh?"結算":"Results"));this.endSubEl.textContent=(zh?"最佳連擊 ×":"Best chain ×")+sim.bestCombo;}
       this.playAgainBtn.textContent = t.playAgain;
     }
   }
@@ -3541,6 +3983,9 @@ async function bootstrap() {
   const renderer = new DioramaRenderer(canvas);
   void renderer.loadModels();
   let hudDirty = true;
+  let chosenMode="campaign",aim2=0,sandboxKind="bumper",sandboxRotation=0,sandboxDraw=true;
+  let tapAim=window.matchMedia("(pointer: coarse)").matches;
+  void loadSetting("v2-input").then(v=>{if(v!==null){tapAim=v==="tap";hudDirty=true;}});
   const speedInputs = new Set();
   const clearSpeedInputs = () => {
     speedInputs.clear();
@@ -3549,6 +3994,8 @@ async function bootstrap() {
   const sim = new PinballSim({
     onSpark: (ev) => renderer.spawnSparks(ev),
     onSound: (name, vol) => audio.play(name, vol),
+    onTone: count=>audio.tone(count),
+    onProfile:()=>saveSetting("profile-v2",saveProfile(sim.profile)),
     onFloatingCue: (ev) => renderer.addFloatingLabel(ev),
     onScreenChange: (screen) => {
       if (screen !== "playing") speedInputs.clear();
@@ -3559,6 +4006,7 @@ async function bootstrap() {
     },
     onChapterCleared: () => saveSetting("campaign-v1",JSON.stringify({done:[...sim.completedChapters],best:sim.chapterBest}))
   });
+  void loadSetting("profile-v2").then(raw=>{if(raw&&sim.screen==="title"){const v=readProfile(raw);for(const [i,n] of Object.entries(sim.profile.stars))v.stars[i]=Math.max(v.stars[i]||0,n);sim.profile=v;hudDirty=true;}});
   void loadSetting("lang").then((v) => {
     if (v === "en" || v === "zh") {
       sim.lang = v;
@@ -3575,25 +4023,46 @@ async function bootstrap() {
     if (!raw) return;
     try {
       const p=JSON.parse(raw);
-      for(const i of Array.isArray(p.done)?p.done:[]) if(Number.isInteger(i)&&CHAPTERS[i]) sim.completedChapters.add(i);
+      for(const i of Array.isArray(p.done)?p.done:[]) if(Number.isInteger(i)&&CHAPTERS[i]){sim.completedChapters.add(i);sim.profile.stars[i]??=1;}
       for (const [i,score] of Object.entries(p.best||{})) if(CHAPTERS[i]&&Number.isFinite(score)) sim.chapterBest[i]=Math.max(sim.chapterBest[i]||0,score);
       hudDirty=true;
     } catch { /* tolerate old or malformed storage */ }
   });
   sim.loadStage(0);
-  let aimPointerId = null;
+  let aimPointerId = null, aimPointer2=null;
   let aimDirX = 0;
   let aimDirZ = -1;
   let aimPower = 0.78;
   let keyAimAngle = 0;
+  const applyAngle=a=>{keyAimAngle=Math.max(-1.22,Math.min(1.22,a));aimDirX=Math.sin(keyAimAngle);aimDirZ=-Math.cos(keyAimAngle);};
+  const startV2=()=>{aim2=0;sim.startMode(chosenMode,sim.chapterIndex);};
   const ui = new UiController(uiRoot, {
+    getMode:()=>chosenMode, getTap:()=>tapAim,getDraw:()=>sandboxDraw,
+    onMode:k=>{if(Object.hasOwn(MODES,k)){chosenMode=k;hudDirty=true;}},
+    onResumeV2:()=>{audio.unlock();if(sim.restoreCheckpoint(sim.profile.checkpoint))chosenMode=sim.mode;},
+    onSkin:k=>{
+      const q=SKINS.find(s=>s.id===k),sum=Object.values(sim.profile.stars).reduce((a,b)=>a+b,0);
+      if(q&&q.need<=sum){sim.profile.skin=q.id;sim.cb.onProfile();hudDirty=true;}
+    },
+    onBurst:()=>{audio.unlock();sim.useUltimate();},
+    onSkip:()=>sim.skipDraft(),
+    onFire2:()=>{audio.unlock();sim.launchCoop(Math.sin(aim2),-Math.cos(aim2),aimPower);},
+    onNudge:d=>applyAngle(keyAimAngle+d*.018),
+    onPower:p=>{if(Number.isFinite(p))aimPower=p;},
+    onInputSwitch:()=>{tapAim=!tapAim;saveSetting("v2-input",tapAim?"tap":"drag");hudDirty=true;},
+    onSandboxKind:k=>sandboxKind=k,
+    onSandboxRotate:()=>{sandboxRotation=(sandboxRotation+1)%4;},
+    onSandboxToggle:()=>{sandboxDraw=!sandboxDraw;sim.sandboxDraw=sandboxDraw;hudDirty=true;},
+    onSandboxSave:()=>{const p=sim.sandboxBlueprint();if(p){saveSetting("sandbox-v2",JSON.stringify(p));audio.unlock();audio.tone(3);renderer.addFloatingLabel({x:0,y:1,z:0,text:sim.lang==="zh"?"棋盤已儲存":"BOARD SAVED",color:"#c7ffd2",life:1.1});}},
+    onSandboxLoad:()=>{void loadSetting("sandbox-v2").then(raw=>{if(!raw)return;try{sim.restoreSandbox(JSON.parse(raw));}catch{}});},
+
     onSelectChapter: index => { if(sim.screen==="title") sim.selectChapter(index); },
-    onCampaign: () => sim.openCampaign(),
+    onCampaign: () => {chosenMode="campaign";sim.openCampaign();},
     onNextChapter: () => { if(sim.screen==="victory") sim.startNewChapter(sim.chapterIndex+1); },
     onStart: () => {
       audio.unlock();
       audio.play("ui", 0.5);
-      sim.startNewChapter();
+      startV2();
     },
     onRestart: () => {
       audio.unlock();
@@ -3662,7 +4131,8 @@ async function bootstrap() {
     }
   });
   const updateAimFromBoardPt = (pt) => {
-    const dx = BOARD.LAUNCH_X - pt.x;
+    const launchX=sim.mode==="coop"?-1.65:0;
+    const dx = launchX - pt.x;
     const dz = BOARD.LAUNCH_Z - pt.z;
     if (pt.z >= BOARD.LAUNCH_Z - 0.6) {
       const pullDist = Math.hypot(dx, dz);
@@ -3675,7 +4145,7 @@ async function bootstrap() {
         aimDirZ = -1;
       }
     } else {
-      const tx = pt.x - BOARD.LAUNCH_X;
+      const tx = pt.x - launchX;
       const tz = pt.z - BOARD.LAUNCH_Z;
       const dist = Math.hypot(tx, tz);
       aimPower = Math.max(0.6, Math.min(1, dist / 10));
@@ -3687,10 +4157,24 @@ async function bootstrap() {
     keyAimAngle = Math.atan2(aimDirX, -aimDirZ);
   };
   canvas.addEventListener("pointerdown", (e) => {
-    if (aimPointerId !== null || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const rec=canvas.getBoundingClientRect();
+    if(sim.mode==="coop"&&sim.screen==="playing"&&e.pointerType!=="mouse"&&(e.clientX-rec.left)/rec.width>.52){
+      if(aimPointer2!==null)return;
+      const pt=renderer.screenToBoard(e.clientX,e.clientY);if(!pt)return;
+      audio.unlock();canvas.setPointerCapture(e.pointerId);aimPointer2=e.pointerId;
+      aim2=Math.max(-1.22,Math.min(1.22,Math.atan2(pt.x-1.65,Math.max(1,BOARD.LAUNCH_Z-pt.z))));
+      return;
+    }
+    if(aimPointerId!==null)return;
     audio.unlock();
     const pt = renderer.screenToBoard(e.clientX, e.clientY);
     if (!pt) return;
+    if(sim.mode==="sandbox"&&sim.screen==="playing"&&sandboxDraw){
+      const tile=worldToTile(pt.x,pt.z);
+      if(tile)sim.editSandbox(sandboxKind,tile.col,tile.row,sandboxRotation);
+      return;
+    }
     if (sim.screen === "placing") {
       const tile = worldToTile(pt.x, pt.z);
       if (tile) {
@@ -3706,6 +4190,11 @@ async function bootstrap() {
     }
   });
   canvas.addEventListener("pointermove", (e) => {
+    if(e.pointerId===aimPointer2){
+      const pt=renderer.screenToBoard(e.clientX,e.clientY);
+      if(pt)aim2=Math.max(-1.22,Math.min(1.22,Math.atan2(pt.x-1.65,Math.max(1,BOARD.LAUNCH_Z-pt.z))));
+      return;
+    }
     if (aimPointerId !== null && e.pointerId !== aimPointerId) return;
     const pt = renderer.screenToBoard(e.clientX, e.clientY);
     if (!pt) return;
@@ -3716,13 +4205,18 @@ async function bootstrap() {
     }
   });
   const finishAim = (e, shouldFire) => {
+    if(e.pointerId===aimPointer2){
+      aimPointer2=null;try{canvas.releasePointerCapture(e.pointerId);}catch{}
+      if(shouldFire&&!tapAim)sim.launchCoop(Math.sin(aim2),-Math.cos(aim2),aimPower);
+      return;
+    }
     if (e.pointerId !== aimPointerId) return;
     aimPointerId = null;
     try {
       canvas.releasePointerCapture(e.pointerId);
     } catch {
     }
-    if (shouldFire && sim.screen === "playing") {
+    if (shouldFire && !tapAim && sim.screen === "playing") {
       sim.launchMarble(aimDirX, aimDirZ, aimPower);
     }
   };
@@ -3731,11 +4225,18 @@ async function bootstrap() {
   canvas.addEventListener("lostpointercapture", e => finishAim(e, false));
   const keysHeld = /* @__PURE__ */ new Set();
   window.addEventListener("keydown", (e) => {
+    if(e.ctrlKey||e.altKey||e.metaKey||e.target?.matches?.("input, select, textarea"))return;
     audio.unlock();
     keysHeld.add(e.code);
+    if(sim.mode==="coop"&&sim.screen==="playing"&&!e.target?.closest?.("button,summary")){
+      if(e.code==="ArrowLeft"||e.code==="ArrowRight"){e.preventDefault();aim2=Math.max(-1.22,Math.min(1.22,aim2+(e.code==="ArrowLeft"?-.045:.045)));return;}
+      if(e.code==="Enter"){e.preventDefault();if(!e.repeat)sim.launchCoop(Math.sin(aim2),-Math.cos(aim2),aimPower);return;}
+    }
+    if(e.code==="KeyG"&&sim.screen==="playing"){e.preventDefault();if(!e.repeat)sim.useUltimate();return;}
+
     if (sim.screen === "title" && (e.code === "Space" || e.code === "Enter") && !e.target?.closest?.("select, button, input, summary")) {
       e.preventDefault();
-      sim.startNewChapter();
+      startV2();
       return;
     }
     if (sim.screen === "placing") {
@@ -3760,7 +4261,7 @@ async function bootstrap() {
       sim.setFastForward(true);
       return;
     }
-    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+    if ((e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW")&&!e.target?.closest?.("button,summary")) {
       e.preventDefault();
       sim.launchMarble(aimDirX, aimDirZ, aimPower);
     }
@@ -3775,7 +4276,7 @@ async function bootstrap() {
       sim.setFastForward(speedInputs.size > 0);
     }
   });
-  window.addEventListener("blur", () => { keysHeld.clear(); clearSpeedInputs(); });
+  window.addEventListener("blur", () => { keysHeld.clear(); clearSpeedInputs();if(aimPointerId!==null)finishAim({pointerId:aimPointerId},false);if(aimPointer2!==null)finishAim({pointerId:aimPointer2},false); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) clearSpeedInputs(); });
   let gpPrevLaunch = false;
   const pollGamepad = (dt) => {
@@ -3802,7 +4303,9 @@ async function bootstrap() {
       score: sim.score,
       lives: sim.lives,
       stage: sim.stageIndex + 1,
-      totalStages: sim.chapter.stages.length,
+      totalStages: Number.isFinite(sim.waveLimit)?sim.waveLimit:null,
+      mode:sim.mode, world:sim.world.id, power:aimPower,charge:Math.floor(sim.charge),combo:sim.bestCombo,
+      ranks:{...sim.runRanks},stars:{...sim.profile.stars},skin:sim.profile.skin,bosses:sim.enemies.filter(e=>e.alive&&e.bossStyle).map(e=>({phase:e.bossPhase,hp:e.hp,armor:e.armor,name:e.bossStyle.role})),
       chapter: sim.chapterIndex+1,
       chapterId:sim.chapter.id,
       chapters:CHAPTERS.length,
@@ -3819,7 +4322,7 @@ async function bootstrap() {
       launchCooldown: +sim.launchCooldown.toFixed(3),
       loadedElement:sim.loadedElement,
       marbles: sim.marbles.map((m) => ({
-        id: m.id, element:m.element, shard:!!m.shard, hits:m.hitCount,
+        id: m.id, element:m.element, owner:m.owner,shard:!!m.shard, hits:m.hitCount,
         x: +m.x.toFixed(2),
         y: +m.hopY.toFixed(2),
         z: +m.z.toFixed(2),
@@ -3855,7 +4358,7 @@ async function bootstrap() {
       sim.paused = false;
     },
     startGame(chapterIndex = sim.chapterIndex) {
-      sim.startNewChapter(chapterIndex);
+      sim.startMode("campaign",chapterIndex);
       handle.state = buildState();
       ui.sync(sim, audio.isMuted());
     },
@@ -3915,6 +4418,7 @@ async function bootstrap() {
     if (sim.screen !== "playing" && aimPointerId !== null) {
       finishAim({pointerId:aimPointerId}, false);
     }
+    if(sim.screen!=="playing"&&aimPointer2!==null)finishAim({pointerId:aimPointer2},false);
     if (sim.screen === "playing") {
       let changed = false;
       if (keysHeld.has("KeyQ")) {
@@ -3932,7 +4436,7 @@ async function bootstrap() {
     }
     pollGamepad(dt);
     const frameRate = sim.playbackRate;
-    accum += dt * frameRate;
+    accum += dt * frameRate*(sim.slowFor>0&&!renderer.reducedMotion?.63:1);
     let stepped = false;
     while (accum >= FIXED_DT) {
       sim.step(FIXED_DT);
@@ -3942,14 +4446,18 @@ async function bootstrap() {
     }
     if (stepped || hudDirty) {
       handle.state = buildState();
-      if (hudDirty || sim.stageBannerTimer > 0) {
+      if (hudDirty || sim.stageBannerTimer > 0 || (sim.mode==="coop"&&sim.player2Cooldown===0&&ui.q("#v2-p2").disabled&&sim.availableMarbles>0)) {
         ui.sync(sim, audio.isMuted());
         hudDirty = false;
       }
     }
     let aimPts = [];
     if (sim.screen === "playing" && (sim.availableMarbles > 0 || aimPointerId !== null)) {
-      aimPts = sim.computeAimTrajectory(aimDirX, aimDirZ, aimPower);
+      aimPts=sim.computeAimTrajectory(aimDirX,aimDirZ,aimPower);
+      if(sim.mode==="coop"){
+        const p2=sim.computeAimTrajectory(Math.sin(aim2),-Math.cos(aim2),aimPower,2);
+        aimPts=[...aimPts,...p2.map((p,i)=>({...p,owner:2,index:i,count:p2.length}))];
+      }
     }
     renderer.syncAndRender(sim, dt, aimPts);
   };

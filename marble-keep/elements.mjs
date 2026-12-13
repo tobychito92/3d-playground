@@ -3,6 +3,9 @@ export const MARBLE_ELEMENTS=Object.freeze({
   ember:{icon:"♨",zh:"烈焰珠",en:"Ember",tipZh:"點燃敵人，兩段灼傷亦能削甲",tipEn:"Burns twice and chips armor",color:0xffa048,glow:0xf04722,speed:1},
   storm:{icon:"ϟ",zh:"雷霆珠",en:"Storm",tipZh:"跳電去附近另一名敵人",tipEn:"Chains to a nearby enemy",color:0xd2abff,glow:0x7954ef,speed:1},
   split:{icon:"✣",zh:"雙星珠",en:"Split",tipZh:"首擊散出兩粒短命碎珠",tipEn:"First hit scatters two short-lived shards",color:0x97f5cb,glow:0x2fea87,speed:1},
+  frost:{icon:"❄",zh:"冰霜珠",en:"Frost",tipZh:"凍住再打會碎冰",tipEn:"Freeze, then shatter",color:0x99eaff,glow:0x37baee,speed:1},
+  void:{icon:"◉",zh:"空間珠",en:"Rift",tipZh:"擊中開漩渦，穿門複製",tipEn:"Impact vortex and portal echo",color:0xe1aeff,glow:0xa438e9,speed:1},
+  crit:{icon:"♦",zh:"暴擊珠",en:"Ricochet",tipZh:"高速或反彈後暴擊",tipEn:"Critical after speed or banks",color:0xffde91,glow:0xf0a125,speed:1.07},
   iron:{icon:"◆",zh:"沉鐵珠",en:"Iron",tipZh:"速度較慢，一擊額外破甲",tipEn:"Slower, with an extra armor break",color:0xf1dac0,glow:0xffb870,speed:.84}
 });
 export const ELEMENT_KEYS=Object.freeze(Object.keys(MARBLE_ELEMENTS));

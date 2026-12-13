@@ -1,116 +1,8 @@
-import {PinballSim,DioramaRenderer,BOARD} from "./game.mjs?v=dual3d1";
-import {Mesh, RingGeometry, MeshBasicMaterial, DoubleSide} from "three";
-
-const UNITS=[
- {kind:"scout",cost:5,unlock:0,icon:"➤",color:"#f28d69",zh:"斥候",en:"Scout",hintZh:"突然衝刺",hintEn:"Bursts forward"},
- {kind:"shield",cost:8,unlock:0,icon:"⬟",color:"#8bd5fa",zh:"盾兵",en:"Guard",hintZh:"擋正面低彈",hintEn:"Blocks frontal shots"},
- {kind:"war_drummer",cost:9,unlock:0,icon:"◉",color:"#ffd57e",zh:"戰鼓手",en:"Drummer",hintZh:"加速附近敵軍",hintEn:"Rallies nearby troops"},
- {kind:"golem",cost:12,unlock:22,icon:"◆",color:"#d1a5fa",zh:"石魔",en:"Golem",hintZh:"厚甲重壓",hintEn:"Durable heavy push"}
-];
-const ACTIVE_LIMIT=10, MAX_SUPPLY=24, STEP=1/60;
+import {DioramaRenderer,BOARD} from "./game.mjs?v=2.0.0";
+import {Mesh,RingGeometry,MeshBasicMaterial,DoubleSide} from "three";
+import {createDuel,DUEL_UNITS as UNITS} from "./duel-core.mjs";
+const STEP=1/60;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-const angleTo=(x,z)=>Math.atan2(x,Math.max(1,BOARD.LAUNCH_Z-z));
-export function createDuel({mode="cpu",seed=1709,onSpark=()=>{},onSound=()=>{},onEvent=()=>{}}={}) {
- let state=(seed>>>0)||1709;
- const random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)>>>8)/16777216;
- const game={mode,elapsed:0,ended:false,winner:null,phase:0,sides:[],nextRift:18,riftIndex:0,cpuNextBuy:2.6,cpuNextShot:1.15,seed};
- const alive=side=>side.sim.enemies.reduce((n,e)=>n+Number(e.alive),0);
- function make(side){
-  const sim=new PinballSim({onSound:(...a)=>onSound(side,...a),onSpark:ev=>onSpark(side,ev),onFloatingCue:()=>{},onScreenChange:()=>{},onHudDirty:()=>{},onChapterCleared:()=>{}});
-  sim.duelMode=true;
-  sim.duelRules={ammo:3,interval:.43};
-  sim.lives=sim.maxLives=5;
-  sim.setScreen("playing");
-  return {sim,gold:8,lane:2,nextBuy:0,pending:[],angle:0,power:.88};
- }
- game.sides=[make(0),make(1)];
- function fire(i,angle=game.sides[i].angle,power=game.sides[i].power){
-  if(game.ended||!Number.isFinite(angle)||!Number.isFinite(power))return false;
-  const s=game.sides[i];
-  angle=clamp(angle,-1.32,1.32);
-  s.angle=angle;s.power=clamp(power,.40,1);
-  return s.sim.launchMarble(Math.sin(angle),-Math.cos(angle),s.power);
- }
- function put(i,kind,lane,neutral=false){
-  const s=game.sides[i];
-  const e=s.sim.createEnemy(kind,lane,-7.4);
-  if(neutral)e.speed*=1+game.phase*.08;
-  s.sim.enemies.push(e);
-  onSpark(i,{x:e.x,y:.45,z:e.z,color:i===0?0xe88d62:0x83d6c4,count:9});
- }
- function canSend(i,u){
-  const s=game.sides[i],opp=game.sides[1-i],unit=UNITS[u];
-  return !game.ended&&unit&&game.elapsed>=unit.unlock&&s.gold>=unit.cost&&game.elapsed>=s.nextBuy&&alive(opp)+opp.pending.length<ACTIVE_LIMIT;
- }
- function send(i,u,lane=game.sides[i].lane){
-  if(!canSend(i,u)||!Number.isInteger(lane)||lane<0||lane>4)return false;
-  const s=game.sides[i],target=game.sides[1-i],unit=UNITS[u];
-  s.gold-=unit.cost;s.nextBuy=game.elapsed+.82;
-  target.pending.push({unit:u,lane,at:game.elapsed+.85});
-  onEvent("send",i,u,lane);
-  return true;
- }
- function updateCPU(){
-  const i=1,s=game.sides[i],opp=game.sides[0];
-  if(game.elapsed>=game.cpuNextBuy){
-   const population=opp.sim.enemies.filter(e=>e.alive);
-   const union=[...population.map(e=>e.laneCol),...opp.pending.map(e=>e.lane)];
-   const weights=[0,0,0,0,0].map((_,lane)=>union.filter(c=>c===lane).length);
-   const deployment=game.elapsed>=27&&s.gold>=12&&random()<.35?3:population.length>1&&s.gold>=9&&random()<.56?2:s.gold>=8&&random()<.54?1:0;
-   const available=[0,4,1,3,2].sort((a,b)=>weights[a]-weights[b]);
-   s.lane=available[Math.floor(random()*Math.min(3,available.length))];
-   if(send(i,deployment,s.lane)) game.cpuNextBuy=game.elapsed+1.85+random()*1.25;
-   else game.cpuNextBuy=game.elapsed+.48;
-  }
-  if(game.elapsed<game.cpuNextShot)return;
-  const targets=s.sim.enemies.filter(e=>e.alive).sort((a,b)=>(b.z+(b.trait==="drum"?1:0))-(a.z+(a.trait==="drum"?1:0)));
-  if(!targets.length)return;
-  const e=targets[random()<.77?0:Math.floor(random()*Math.min(3,targets.length))];
-  const remaining=Math.max(1,BOARD.LAUNCH_Z-e.z);
-  let x=e.x,z=e.z+e.speed*remaining/24;
-  if(e.kind==="shield"&&random()<.82){x=(e.x<0?-1:1)*(BOARD.HALF_W*2-Math.abs(e.x));z-=.88;}
-  const error=(random()-.5)*(e.z>2?.120:.16);
-  if(fire(i,angleTo(x,z)+error,.84+.16*random()))game.cpuNextShot=game.elapsed+.62+random()*.36;
-  else game.cpuNextShot=game.elapsed+.13;
- }
- function tick(dt=STEP){
-  if(game.ended)return;
-  game.elapsed+=dt;
-  const phase=game.elapsed>=112?2:game.elapsed>=45?1:0;
-  if(phase!==game.phase){game.phase=phase;onEvent("phase",phase);}
-  const gain=phase===0?1.50:phase===1?1.95:2.4;
-  for(const s of game.sides) s.gold=Math.min(MAX_SUPPLY,s.gold+gain*dt);
-  if(game.mode==="cpu")updateCPU();
-  if(game.elapsed>=game.nextRift){
-   const kinds=phase===2?["scout","shield","golem","war_drummer"]:phase===1?["scout","shield","raider"]:["spearman"];
-   const offsets=[0,4,2,1,3];
-   for(let i=0;i<2;i++){
-    const s=game.sides[i];
-    for(const [j,k] of kinds.entries())if(alive(s)<ACTIVE_LIMIT+3)put(i,k,offsets[(game.riftIndex+j)%5],true);
-   }
-   game.riftIndex++;
-   game.nextRift=game.elapsed+(phase===2?5.8:phase===1?12:19);
-   onEvent("rift",phase);
-  }
-  for(let i=0;i<2;i++){
-   const s=game.sides[i];
-   while(s.pending[0]&&s.pending[0].at<=game.elapsed){
-    const order=s.pending.shift();put(i,UNITS[order.unit].kind,order.lane);
-   }
-   const prior=s.sim.lives;
-   s.sim.step(dt);
-   if(s.sim.lives<prior)onEvent("gate",i,prior-s.sim.lives);
-   if(s.sim.enemies.length>50)s.sim.enemies=s.sim.enemies.filter(e=>e.alive);
-  }
-  const l=game.sides.map(s=>s.sim.lives);
-  if(l[0]<=0||l[1]<=0){
-   game.ended=true;game.winner=l[0]===l[1]?null:l[0]>0?0:1;onEvent("end",game.winner);
-  }
- }
- Object.assign(game,{fire,send,canSend,tick,alive});
- return game;
-}
-
 const I18N={
  zh:{title:"雙城對決",campaign:"‹ 戰役",cpu:"對戰電腦",local:"同機雙人",start:"開始對決",restart:"重開一局",intro:"同時守城同派兵。先攻破對方 5 顆心珠即勝。",p0:"琥珀堡",p1:"青玉堡",computer:"電腦 · 青玉堡",lane:"派兵路線",fire:"● 發射",role0:"拖曳瞄準／放手發射",role1:"拖曳瞄準／放手發射",roleCPU:"對手戰場 · 即時 3D",hint0:"Q / E 瞄準 · 空白發射 · A / D 揀線 · 1–4 派兵",hint1:"← / → 瞄準 · Enter 發射 · J / L 揀線 · 7–0 派兵",hintCPU:"電腦會守城同派兵；雙方都會遇到中立攻勢。",wait:"揀模式，撳「開始對決」。",round:"守城！有補給就可以派兵。",phase:["前哨","增兵","決戰"],rift:"中立攻勢向兩邊推進！",queued:"已派出",toLane:"號路線",breach:"被攻破",win:"勝出",draw:"同時失守 · 平手",again:"再打一局",mute:"音效",fallback:"兩邊 3D 畫面未能啟動。請重新載入，或試用支援 WebGL 嘅瀏覽器。"},
  en:{title:"Castle Duel",campaign:"‹ Campaign",cpu:"Vs CPU",local:"Local 2P",start:"Start duel",restart:"Restart match",intro:"Defend and dispatch together. First to break all 5 enemy hearts wins.",p0:"Amber Keep",p1:"Jade Keep",computer:"CPU · Jade Keep",lane:"Send lane",fire:"● Fire",role0:"Drag to aim • release to fire",role1:"Drag to aim • release to fire",roleCPU:"Opponent board • live 3D",hint0:"Q/E aim · Space fire · A/D lane · 1–4 send",hint1:"←/→ aim · Enter fire · J/L lane · 7–0 send",hintCPU:"The CPU defends and dispatches. Neutral attacks hit both keeps.",wait:"Choose a mode and start the duel.",round:"Defend the keep. Spend supply to dispatch.",phase:["Outpost","Mobilize","Siege"],rift:"Neutral reinforcements hit both keeps!",queued:"Sent",toLane:"lane",breach:"breached",win:"wins",draw:"Double breach · Draw",again:"Rematch",mute:"Sound",fallback:"Both 3D boards are required. Reload or try a WebGL-capable browser."}
@@ -122,7 +14,7 @@ const langParam=new URLSearchParams(location.search).get("lang");
 let lang=langParam==="en"||langParam==="zh"?langParam:(saved("marblekeep_lang")==="en"?"en":"zh");
 const renderers = [null,null], warningRings = [[],[]];
 let graphicsReady=false, graphicsFailed=false;
-let mode="cpu", match=null, ready=false, visible=true, soundOn=saved("marblekeep_muted")!=="1",audio=null, lastMessage=null, lastHud=0, lastSig=["",""];
+let mode="cpu", difficulty="captain", match=null, ready=false, visible=true, soundOn=saved("marblekeep_muted")!=="1",audio=null, lastMessage=null, lastHud=0, lastSig=["",""];
 const canvases=[$("duel-board"),$("duel-board-1")];
 const positions=[{angle:0,power:.9},{angle:0,power:.9}];
 const originalWidth=canvas=>canvas.getBoundingClientRect();
@@ -174,7 +66,7 @@ function showResult(){
 function clock(sec){const t=Math.floor(sec);return Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
 function makeMatch(live=false){
  ready=live;
- match=createDuel({mode,seed:1709,onSound:sound,onSpark:(side,ev)=>{renderers[side]?.spawnSparks(ev)},onEvent:event});
+ match=createDuel({mode,difficulty,seed:1709,onSound:sound,onSpark:(side,ev)=>{renderers[side]?.spawnSparks(ev)},onEvent:event});
  for(const renderer of renderers){if(renderer?.particles.length){for(const p of renderer.particles){renderer.boardGroup.remove(p.mesh);p.mesh.geometry?.dispose();p.mesh.material?.dispose();}renderer.particles=[];}}
  // Board ID ranges persist across restarts so removed meshes cannot retain old model identities.
  let n=(makeMatch.count=(makeMatch.count||0)+1)*10000;
@@ -194,6 +86,9 @@ function renderLabels(){
  document.documentElement.lang=lang==="zh"?"zh-Hant":"en";
  document.body.classList.toggle("cpu-mode",mode==="cpu");
  for(const [id,v] of Object.entries({title:d.title,campaign:d.campaign,cpu:d.cpu,local:d.local,start:running()?d.restart:d.start,intro:d.intro,fort0:d.p0,fort1:sideName(1),role0:d.role0,role1:mode==="cpu"?d.roleCPU:d.role1,laneLabel0:d.lane,laneLabel1:d.lane,fire0:d.fire,fire1:d.fire,hint0:d.hint0,hint1:mode==="cpu"?d.hintCPU:d.hint1,lang:lang==="zh"?"EN":"繁中",replay:d.again,backEnd:d.campaign,mute:soundOn?"🔊":"🔇"})) $(id).textContent=v;
+ const dl=$("duel-difficulty");dl.hidden=mode!=="cpu";dl.disabled=running();
+ dl.setAttribute("aria-label",lang==="zh"?"電腦難度":"CPU difficulty");dl.value=difficulty;
+ ["scout","captain","siege"].forEach((k,i)=>{dl.options[i].textContent=(lang==="zh"?["練習","隊長","攻城"]:["Scout","Captain","Siege"])[i]});
  const modeBar=$("cpu").parentElement;
  modeBar.setAttribute("aria-label",lang==="zh"?"對決模式":"Duel mode");
  $("mute").setAttribute("aria-label",d.mute);
@@ -300,6 +195,7 @@ window.addEventListener("keydown",e=>{
 function startMatch(){if(!graphicsReady||graphicsFailed)return;wakeAudio();makeMatch(true);canvases[0].focus({preventScroll:true})}
 $("cpu").addEventListener("click",()=>applyMode("cpu"));
 $("local").addEventListener("click",()=>applyMode("local"));
+$("duel-difficulty").addEventListener("change",e=>{difficulty=e.target.value;makeMatch(false);});
 $("start").addEventListener("click",startMatch);
 $("replay").addEventListener("click",startMatch);
 $("lang").addEventListener("click",()=>{lang=lang==="zh"?"en":"zh";save("marblekeep_lang",lang);renderLabels();updateHUD();});
@@ -359,4 +255,4 @@ function frame(time){
  }
 }
 requestAnimationFrame(frame);
-window.duelState=()=>({mode,ready,graphicsReady,boards:renderers.map(r=>r?"3d":"unavailable"),elapsed:match.elapsed,phase:match.phase,ended:match.ended,winner:match.winner,sides:match.sides.map(s=>({hearts:s.sim.lives,supply:Math.floor(s.gold),lane:s.lane,queued:s.pending.length,marbles:s.sim.activeMarbleCount,enemies:s.sim.enemies.filter(e=>e.alive).map(e=>({kind:e.kind,lane:e.laneCol,z:Math.round(e.z*100)/100}))}))});
+window.duelState=()=>({mode,difficulty,ready,graphicsReady,boards:renderers.map(r=>r?"3d":"unavailable"),elapsed:match.elapsed,phase:match.phase,ended:match.ended,winner:match.winner,sides:match.sides.map(s=>({hearts:s.sim.lives,supply:Math.floor(s.gold),lane:s.lane,queued:s.pending.length,marbles:s.sim.activeMarbleCount,enemies:s.sim.enemies.filter(e=>e.alive).map(e=>({kind:e.kind,lane:e.laneCol,z:Math.round(e.z*100)/100}))}))});

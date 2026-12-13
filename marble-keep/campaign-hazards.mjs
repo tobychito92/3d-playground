@@ -29,8 +29,8 @@ export function fixturePose(f,time) {
 // No influence while airborne. Core exits have a bounded ejection and immunity,
 // so a pearl cannot circle the sink indefinitely, and player fixtures still work.
 export function stepCampaignHazards(sim,m,dt,clock=sim.waveTime) {
-  if(sim.duelMode||sim.chapterIndex<10||m.hopY>.35) return;
-  const fixtures=campaignHazards(sim.chapterIndex,sim.stageIndex);
+  if(sim.duelMode||m.hopY>.35) return;
+  const fixtures=campaignHazards(sim.playedWorld??sim.chapterIndex,Math.min(sim.stageIndex,8));
   if(!fixtures.length) return;
   let ledger=ledgers.get(m);
   if(!ledger) { ledger=new Map(); ledgers.set(m,ledger); }
@@ -119,7 +119,7 @@ function makeMeshes(T,f) {
 
 export function renderCampaignHazards(T,boardGroup,sim) {
   const preview=sim.screen==="placing";
-  const list=sim.duelMode||sim.screen==="title"?[]:campaignHazards(sim.chapterIndex,sim.stageIndex+(preview?1:0));
+  const list=sim.duelMode||sim.screen==="title"?[]:campaignHazards(sim.playedWorld??sim.chapterIndex,Math.min(8,sim.stageIndex+(preview?1:0)));
   let state=tracks.get(boardGroup);
   if(!state || state.list!==list && (state.list.length||list.length)) {
     disposeCampaignHazards(boardGroup);
