@@ -73,3 +73,12 @@ export function safeLookWeight(viewportRatio, bend, hasShortcut) {
   const portrait=viewportRatio<1;
   return Math.max(.18, (portrait?.42:.69) - Math.min(.24,Math.abs(bend)*5) - (hasShortcut?.08:0));
 }
+
+// Lower detail must not invert the authored linear-fog interval.
+export function raceFogRange(palette,level) {
+  const cap=level===1?106:level===2?163:260;
+  const far=Math.max(30,Math.min(cap,Number.isFinite(palette.fogFar)?palette.fogFar:cap));
+  const near=Number.isFinite(palette.fogNear)?Math.max(0,palette.fogNear):far*.62;
+  // Keep the authored onset when possible, widening thin valid bands by the least amount.
+  return {near:near<far?Math.min(near,far-12):far*.62,far};
+}

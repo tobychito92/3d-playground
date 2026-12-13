@@ -3,12 +3,14 @@ import {pack,unpack} from './drive.js';
 import {careerPage,objective,initCareer,finishCareer,available} from './career.js';
 import {initPilot,preferences,pilotInput,showInstruments,saveClip,review,openReplay} from './pit.js';
 import {settings,clamp} from './handling.js';
+import {isCornerGuideVisible} from './corner-guide.js?v=1';
 const $=s=>document.querySelector(s);
 const pages=location.hostname.endsWith('.github.io');
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('bay16/'+key))??d}catch{return d}};
 function save(key,v){try{localStorage.setItem('bay16/'+key,JSON.stringify(v));return true}catch{return false}}
 const previous=(key)=>{try{return JSON.parse(localStorage.getItem('bay11/'+key))}catch{return null}};
 Object.assign(settings,read('controls',previous('controls')||{}));
+settings.cornerGuide=settings.cornerGuide===1?1:0;
 const cups=[['香橙盃',0,1,2],['青檸盃',4,3,9],['冰沙盃',5,6,7,8],['世界盃',0,1,2,3,4,5,6,7,8,9]];
 const modes={race:'道具賽',clean:'純技術賽',time:'計時賽',drift:'飄移挑戰',knockout:'淘汰賽',reverse:'逆向賽',daily:'每日挑戰',cup:'大獎賽',live:'即時對戰',corner:'一彎挑戰',career:'生涯',double:'雙道具賽'};
 const solo=()=>['time','drift','daily'].includes(season.mode);
@@ -172,6 +174,7 @@ function menu(id){
    ]:[
      ['keys','鍵盤配置','空格飄移 · E 道具|E 飄移 · 空格道具'],['pad','手掣肩鍵','RB 飄移 · LB 道具|LB 飄移 · RB 道具'],
      ['assist','駕駛輔助','新手|標準|專業'],['difficulty','對手','休閒|標準|高手'],
+     ['cornerGuide','3D 彎位引導 · Corner guide','關閉 · Off|顯示 · On'],
      ['travel','滑動滿軚距離','35 px|45 px|60 px',[35,45,60]],
      ['recovery','回軚速度','柔和|標準|快速',[.72,1,1.36]],
      ['left','左右手','正常|對調',[false,true]],['size','按鈕大小','小|中|大',[.85,1,1.12]],
@@ -467,7 +470,7 @@ export function install(args){
  document.addEventListener('click',e=>{
   const a=e.target.closest('[data-go]');if(a)action(a.dataset.go);
  });
- $('#hud-overlay').insertAdjacentHTML('beforeend','<button id="leave11" hidden data-go="retire">退出</button><canvas id="map11" width="240" height="170"></canvas><div id="info11"></div><div id="rush"></div>');
+ $('#hud-overlay').insertAdjacentHTML('beforeend','<button id="leave11" hidden data-go="retire">退出</button><canvas id="map11" width="240" height="170"></canvas><div id="info11"></div><p id="soda-corner-guide-key" hidden><b class="brake-key">═</b> 煞車 <b class="turn-key">▸</b> 彎線</p><div id="rush"></div>');
  $('#finish-overlay .finish-time-row').insertAdjacentHTML('afterend','<div id="summary"></div>');
  initPilot(app);pref();preferences();
 }
@@ -476,6 +479,9 @@ export function updateRace(sim){
  const s=sim.state,p=s.racers[0],mode=season.mode,changed=lastScreen!==s.screen;
  lastScreen=s.screen;
  showInstruments(sim,season.mode,net,changed);
+ const guideKey=$('#soda-corner-guide-key');
+ const showGuideKey=Boolean(isCornerGuideVisible(settings.cornerGuide,season,s,s.rendererMode==='webgl')&&s.raceTime<5);
+ if(guideKey.hidden===showGuideKey)guideKey.hidden=!showGuideKey;
  if(s.screen==='title'){
   const key=s.driverId+s.courseId+profile.stars;
   if($('.hub').dataset.key!==key){

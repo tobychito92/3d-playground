@@ -169,3 +169,7 @@
 #title-overlay .bay-back{position:absolute;left:10px;top:max(8px,env(safe-area-inset-top));margin:0}
 #info11.race-gap,.driving-tip{position:absolute;left:50%;transform:translateX(-50%);max-width:85vw;white-space:normal;text-align:center;pointer-events:none}
 #info11.race-gap{top:60%}.driving-tip{top:34%;width:max-content;font-size:13px}
+
+#soda-corner-guide-key{position:absolute;pointer-events:none;top:calc(24% + clamp(62px,11vw,112px));left:2%;margin:0;border-radius:12px;background:#14284bea;color:#fff;border:1px solid #e2ecff70;padding:4px 9px;font-size:clamp(10px,2vw,13px);font-weight:760}
+#soda-corner-guide-key[hidden]{display:none}
+#soda-corner-guide-key .brake-key{color:#ffc473} #soda-corner-guide-key .turn-key{color:#88ffe2;margin-left:.28em}

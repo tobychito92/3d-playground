@@ -1,9 +1,10 @@
 import {settings,wall,suspension,buzz,pilot,clamp} from "./handling.js";
 import {raceClearance,safeLookWeight} from "./visibility.js";
+import {cornerGuideGeometry,isCornerGuideVisible} from "./corner-guide.js?v=1";
 import {buildDistrict,advanceDistrict} from "./districts.js?rev=visibility-1";
 import {pilotInput,replayState,captureFinish} from './pit.js';
-import {suit,quality,labels,horizon,wetRoad} from './scene.js';
-import {install,begin,updateRace,tickRace,finishLap,stepClient} from "./tour.js";
+import {suit,quality,labels,horizon,wetRoad} from './scene.js?rev=corner-fog-1';
+import {install,begin,updateRace,tickRace,finishLap,stepClient} from "./tour.js?rev=corner-guide-1";
 import {season,hooks,ALL_USABLE_ITEMS, CHALLENGES, CHALLENGE_IDS, COURSE_LIST, DRIFT_COLORS, DRIVER_PROFILES, GHOST_COLOR, ITEM_LABELS, MINI_POP_CHARGE, RaceSimulation, __commonJS, __esm, __publicField, buildRacerConfigs, buildTrack, driftTier, getCourseMeta, getCourseMinimapPoints, getDriverProfile, getNextCourseId, getSteamVentPhase, init_challenge, init_drift, init_sim, init_track, racingWorld, readGhost, sampleRacingTrack, sampleTrack, storeGhost, trackToWorld, wrapS} from "./model.js";
 Object.assign(hooks,{begin,tickRace,finishLap});
 // src/audio.ts
@@ -2099,6 +2100,7 @@ var init_renderer3d = __esm({
           }
         });
         this.worldGroup.clear();
+        this.cornerGuide=null;
         this.animatedScenery = [];
         this.steamVentVisuals = [];
         this.seaTexture = null;
@@ -3764,7 +3766,31 @@ var init_renderer3d = __esm({
         this.scene.add(root);
         return root;
       }
+      updateCornerGuide(state) {
+        const show=Boolean(isCornerGuideVisible(settings.cornerGuide,season,state,true));
+        if(!this.cornerGuide && show){
+          const vertices=cornerGuideGeometry(this.track);
+          const markers=new THREE.Group();
+          markers.name="Corner guide";
+          for(const [name,points,color] of [
+            ["Brake bars",vertices.braking,"#ffc473"],
+            ["Corner arrows",vertices.turning,"#88ffe2"]
+          ]){
+            if(!points.length)continue;
+            const g=new THREE.BufferGeometry();
+            g.setAttribute("position",new THREE.Float32BufferAttribute(points,3));
+            const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:true,opacity:.86,depthWrite:false,toneMapped:false}));
+            m.name=name;
+            m.renderOrder=2;
+            markers.add(m);
+          }
+          this.cornerGuide=markers;
+          this.worldGroup.add(markers);
+        }
+        if(this.cornerGuide)this.cornerGuide.visible=show;
+      }
       render(state, dt, alpha = 1) {
+        this.updateCornerGuide(state);
         advanceDistrict(this.district,state);
         quality(this,dt,state);
         const a = Math.max(0, Math.min(1, alpha));

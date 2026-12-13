@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {settings,clamp} from './handling.js';
+import {raceFogRange} from './visibility.js?rev=corner-fog-1';
 
 export function horizon(renderer,sea){
  const world=renderer.worldGroup,p=renderer.track.meta.palette;
@@ -67,7 +68,8 @@ export function quality(view,dt,st){
     view.quality=lev;
     view.renderer.setPixelRatio(Math.min(devicePixelRatio||1,[0,.8,1.13,1.55,2][lev]));
     view.renderer.shadowMap.enabled=lev>=2;
-    view.scene.fog.far=Math.min(view.track.meta.palette.fogFar,lev===1?106:lev===2?163:260);
+    const fog=raceFogRange(view.track.meta.palette,lev);
+    view.scene.fog.near=fog.near; view.scene.fog.far=fog.far;
  }
  const main=st.racers[0];
  view.wave.value=st.time;
