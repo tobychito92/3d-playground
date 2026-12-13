@@ -2,6 +2,7 @@ import {sideOffer,certified,letter,ambience,radar} from './extras.js'
 import * as T from 'three'
 import {makeWorld} from './world.js'
 import {Flight} from './flight.js'
+import {thumbLayout,thumbDeflection,thumbChannels} from './thumb.js'
 import {makeShip} from './fleet.js'
 import {islands,regions,regionFor,missions,ships,goods,offers,settlement,distance} from './career.js'
 import {shop} from './shop.js'
@@ -11,8 +12,10 @@ import {office, tickOffice, passengerOffers, passengerTrip, tickTrip, closeTrip,
 const $=id=>document.getElementById(id)
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 function write(k,d){try{localStorage.setItem(k,JSON.stringify(d))}catch{toast(t('未能儲存，請匯出備份','Storage unavailable. Export a backup.'))}}
-const prefs={slot:1,en:false,sound:true,assist:true,quality:3,...read('sky.settings',{})}
+const prefs={slot:1,en:false,sound:true,assist:true,quality:3,oneHand:"off",...read('sky.settings',{})}
 const t=(zh,en)=>prefs.en?en:zh
+const coarseTouch=matchMedia('(any-pointer: coarse)')
+const activeThumbSide=()=>thumbLayout(prefs.oneHand,coarseTouch.matches)
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const tr=a=>esc(t(...a))
 const name=id=>tr(islands[id].name)
@@ -219,9 +222,15 @@ function resize(){
 addEventListener('resize',resize);resize()
 function settings(){
   const toggle=x=>x?t('開','On'):t('關','Off')
+  const hand=activeThumbSide()??'off'
+  const handChoices=coarseTouch.matches?box('<strong>'+t('單手操作','One-hand touch')+'</strong>'+
+    row(...[['off',t('關','Off')],['left',t('左手','Left')],['right',t('右手','Right')]].map(([value,label])=>
+      '<button type="button" class="'+(hand===value?'sea':'line')+'" data-act="thumb:'+value+'" aria-pressed="'+(hand===value)+'">'+label+'</button>'))+
+    '<small>'+t('左右扭軚；撳「飛行／升降」切換上下方向。放手就停止輸入。','Move left/right to turn. Tap Flight/Lift to choose the stick’s up/down action. Release to stop input.')+'</small>'):''
+
   modal('settings',t('飛行設定','Flight settings'),
     row(btn('sound',t('音效 ','Sound ')+toggle(prefs.sound),'line'),btn('assist',t('輔助降落 ','Assist ')+toggle(prefs.assist),'line'),btn('lang',t('English','繁體中文'),'line'))+
-    row(btn('quality',t('畫質 · ','Quality · ')+t(['低','中','高','自動'],['Low','Medium','High','Auto'])[prefs.quality],'sea'))+
+    row(btn('quality',t('畫質 · ','Quality · ')+t(['低','中','高','自動'],['Low','Medium','High','Auto'])[prefs.quality],'sea'))+handChoices+
     box(t('W / S 前進後退，A / D 轉向，E / Q 升降，Shift 加速，空白鍵制動。C 換鏡頭，M 地圖，P 暫停。手機用左搖桿、右方升降及加速掣，拖動畫面轉視角。','W/S throttle, A/D turn, E/Q up/down, Shift boost, Space brake. C camera, M map, P pause. On touch, use the left stick, right controls and drag to look.'))+
     box(t('黃色光柱指向目的地，穿過青色氣流環可連鎖加速。領航期間手動操控即可接管。','Follow gold beams to your destination. Chain teal wind rings for boost. Steer to override Pilot.')),home?close:pause,true)
 }
@@ -324,7 +333,7 @@ function launch(){
   if(s.mode==='endless'&&!s.cargo.length){
     const jobs=offers(s),j=jobs[s.delivered%jobs.length];s.cargo.push({...j,condition:100,elapsed:0,story:false,stop:0})
   }
-  if(landed){f.spawn(s.port);if(sling())f.pos.y+=3}
+  if(landed){f.spawn(s.port);thumbAxis='flight';if(sling())f.pos.y+=3}
   landed=false;fly()
 }
 function slots(){
@@ -403,9 +412,16 @@ function chart(){
 
 
 let keys={},stick={x:0,y:0},dx=0,dy=0,lookDrag=null,stickId=null
-function resetInput(){
-  keys={};stick.x=stick.y=dx=dy=0;stickId=null;lookDrag=null
+let thumbAxis='flight'
+function resetStick(){
+  const held=stickId
+  stick.x=stick.y=0;stickId=null
+  if(held!==null&&activeThumbSide()&&$('pad').hasPointerCapture(held))$('pad').releasePointerCapture(held)
   $('nub').style.transform=''
+}
+function resetInput(){
+  keys={};dx=dy=0;lookDrag=null
+  resetStick()
   for(const b of $('power').children)b.classList.remove('held')
 }
 function action(id){
@@ -433,6 +449,14 @@ function action(id){
     case 'lang':prefs.en=!prefs.en;save();title();if(panel)settings();break
     case 'sound':prefs.sound=!prefs.sound;if(!prefs.sound)bgm.pause();else unlock();save();settings();break
     case 'assist':prefs.assist=!prefs.assist;save();settings();break
+    case 'thumb':
+      if(coarseTouch.matches&&['off','left','right'].includes(n)){
+        prefs.oneHand=n;thumbAxis='flight';write('sky.settings',prefs);settings()
+      }
+      break
+    case 'thumb-axis':
+      if(activeThumbSide()&&!panel&&!photo){resetStick();thumbAxis=thumbAxis==='flight'?'lift':'flight';showThumbControls()}
+      break
     case 'quality':prefs.quality=(prefs.quality+1)%4;resize();save();settings();break
     case 'garage':case 'office':{
       const prev=panel==='board'?board:close
@@ -500,12 +524,26 @@ $('pad').onpointerdown=e=>{if(stickId!==null)return;stickId=e.pointerId;$('pad')
 function steer(e){
   if(e.pointerId!==stickId)return
   const r=$('pad').getBoundingClientRect(),x=e.clientX-r.x-r.width/2,y=e.clientY-r.y-r.height/2
-  const l=Math.max(r.width*.31,Math.hypot(x,y))
-  stick.x=x/l;stick.y=-y/l
+  if(activeThumbSide()){
+    const next=thumbDeflection(x,y,r.width*.31)
+    stick.x=next.x;stick.y=next.y
+  }else{
+    const l=Math.max(r.width*.31,Math.hypot(x,y))
+    stick.x=x/l;stick.y=-y/l
+  }
   $('nub').style.transform='translate('+stick.x*r.width*.31+'px,'+-stick.y*r.width*.31+'px)'
 }
 $('pad').onpointermove=steer
-$('pad').onlostpointercapture=$('pad').onpointercancel=()=>{stickId=null;stick.x=stick.y=0;$('nub').style.transform=''}
+$('pad').onlostpointercapture=$('pad').onpointercancel=$('pad').onpointerup=e=>{
+  if(e.pointerId===stickId)resetStick()
+}
+coarseTouch.addEventListener?.('change',()=>{
+  resetInput();thumbAxis='flight'
+  if(!home&&!panel)hud()
+})
+const resetThumbOnRotation=()=>{if(activeThumbSide())resetInput()}
+addEventListener('orientationchange',resetThumbOnRotation)
+matchMedia('(orientation: portrait)').addEventListener?.('change',resetThumbOnRotation)
 $('drag').onpointerdown=e=>{if(photo)$('north').hidden=false;lookDrag=e.pointerId;$('drag').setPointerCapture(e.pointerId)}
 $('drag').onpointermove=e=>{if(e.pointerId===lookDrag){dx+=e.movementX;dy+=e.movementY}}
 $('drag').onlostpointercapture=()=>lookDrag=null
@@ -516,8 +554,20 @@ function suspend(){
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
 addEventListener('pagehide',suspend);addEventListener('blur',()=>{if(!panel&&!home)suspend()})
 function setHTML(id,html){const e=$(id);if(e._html!==html){e.innerHTML=html;e._html=html}}
+function showThumbControls(){
+  const side=photo?null:activeThumbSide(), axis=$('thumb-axis'), hud=$('hud')
+  if(side){hud.dataset.oneHand=side;hud.dataset.thumbMode=thumbAxis}
+  else {delete hud.dataset.oneHand;delete hud.dataset.thumbMode}
+  axis.hidden=!side
+  axis.textContent=thumbAxis==='lift'?t('↕ 升降','↕ Lift'):t('↔ 飛行','↔ Flight')
+  axis.setAttribute('aria-pressed',String(thumbAxis==='lift'))
+  axis.setAttribute('aria-label',thumbAxis==='lift'?t('升降模式；撳掣切換飛行','Lift mode; tap for Flight'):
+    t('飛行模式；撳掣切換升降','Flight mode; tap for Lift'))
+  $('power').querySelectorAll('[data-key="up"],[data-key="down"]').forEach(button=>button.hidden=Boolean(side))
+}
 function hud(){
   for(const id of ['radar','instruments','way','chips','guide','status','power','pad','freight'])$(id).hidden=photo
+  showThumbControls()
   $('north').hidden=false
   if(photo){
     setHTML('north',btn('hide',t('隱藏','Hide'))+btn('capture',t('拍攝','Save'))+btn('exitphoto',t('離開','Exit')));return
@@ -573,7 +623,9 @@ arrow.rotation.z=Math.PI;beacon.add(arrow);scene.add(beacon)
 const sling=()=>s.cargo.some(j=>item(j).rule==='sling')
 let lastTick=performance.now(),lastHUD=0,lastSave=0,prevBoost=false
 function update(dt){
-  const input={turn:stick.x+(keys.right||0)-(keys.left||0),throttle:stick.y+(keys.forward||0)-(keys.backward||0),lift:(keys.up||0)-(keys.down||0),boost:!!keys.boost,brake:!!keys.brake}
+  const touch=thumbChannels(stick,activeThumbSide()?thumbAxis:'flight')
+  const input={turn:touch.turn+(keys.right||0)-(keys.left||0),throttle:touch.throttle+(keys.forward||0)-(keys.backward||0),
+    lift:touch.lift+(keys.up||0)-(keys.down||0),boost:!!keys.boost,brake:!!keys.brake}
   if(input.turn||input.throttle||input.lift||input.boost||input.brake){auto=false;landed=false}
   if(auto)landed=false
   if(landed)return

@@ -60,3 +60,22 @@ h2{font-size:1.3rem;margin:0;flex:1}h3,p{margin:6px 0 10px}p{font-weight:500;lin
 #guide button+button,#guide .event-hint+button{margin-left:.35rem}
 
 .sky-back{display:inline-flex;align-items:center;padding:8px 12px;border-radius:22px;background:#193c53;color:white;font:700 14px system-ui;text-decoration:none;pointer-events:auto;min-height:40px;box-sizing:border-box}
+
+/* Opt-in touch corner: throttle/lift share a labelled, manually switched stick. */
+#hud[data-one-hand]{--thumb-stick:clamp(90px,24vw,118px);--thumb-base:calc(var(--b) + 43px);--thumb-gap:52px}
+#hud[data-one-hand] #power{display:grid;grid-template-columns:1fr;gap:4px;bottom:var(--thumb-base);right:var(--r);left:auto}
+#hud[data-one-hand] #power button{width:44px;height:44px;min-height:44px}
+#hud[data-one-hand] #pad{width:var(--thumb-stick);height:var(--thumb-stick);bottom:var(--thumb-base);right:calc(var(--r) + var(--thumb-gap));left:auto}
+#hud[data-one-hand] #nub{width:44%;height:44%}
+#thumb-axis{position:absolute;right:calc(var(--r) + var(--thumb-gap));bottom:calc(var(--thumb-base) + var(--thumb-stick) + 6px);width:var(--thumb-stick);min-height:44px;padding:4px 7px;background:#fff1bb;touch-action:manipulation;font-size:.87rem}
+#hud[data-thumb-mode=lift] #thumb-axis{background:#9ce9e0}
+#hud[data-thumb-mode=lift] #pad{border-color:#9ce9e0}
+#hud[data-one-hand=left] #power{left:var(--l);right:auto}
+#hud[data-one-hand=left] #pad,#hud[data-one-hand=left] #thumb-axis{left:calc(var(--l) + var(--thumb-gap));right:auto}
+#hud[data-one-hand] #guide{bottom:calc(var(--thumb-base) + var(--thumb-stick) + 55px)}
+@media(orientation:landscape) and (max-height:440px){
+ #hud[data-one-hand]{--thumb-stick:100px;--thumb-base:calc(var(--b) + 36px)}
+ #hud[data-one-hand] #guide{bottom:calc(var(--b) + 49px);max-width:calc(100% - 180px)}
+ #hud[data-one-hand=right] #guide{left:calc(50% - 72px)}
+ #hud[data-one-hand=left] #guide{left:calc(50% + 72px)}
+}
