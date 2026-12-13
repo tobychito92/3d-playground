@@ -1,3 +1,4 @@
+import {hudIcon, marbleKeys, marbleShortcut} from "./hud-icons.mjs";
 // src/main.ts
 import {WORLDS,PATHS,MODES,SKINS,RARITIES,ACHIEVEMENTS,dailySpec,draftReward,starsFor,readProfile,saveProfile,variantWave,bossSpec,stepWorldBall,seedHash} from "./v2-rules.mjs";
 import {toyEnvironment,makeToyFinish,decorateBoss} from "./v2-art.mjs";
@@ -3460,7 +3461,7 @@ var UiController = class {
           <span id="ammo-status" class="ammo-status" role="status"></span>
         </div>
         <button id="btn-fire" class="clay-btn primary-btn fire-btn" type="button"></button>
-        <div class="marble-loadout"><button id="v2-marble-menu" type="button" class="clay-btn" aria-expanded="false"></button><div id="marble-palette" class="clay-pill marble-palette" role="group"></div><small id="marble-selection" class="marble-selection"></small></div>
+        <div class="marble-loadout"><button id="v2-marble-menu" type="button" class="clay-btn" aria-expanded="false"></button><div id="marble-palette" class="clay-pill marble-palette" role="group"></div><small id="marble-selection" class="marble-selection" role="status"></small></div>
         <button id="v2-ult" type="button" class="clay-btn" aria-label="Siege Burst"></button>
         <button id="v2-p2" type="button" class="clay-btn hidden">● P2</button>
         <details id="v2-aim"><summary>◎</summary><div><label id="v2-aim-power" for="v2-power"></label><input id="v2-power" type="range" min=".30" max="1" step=".01" value=".78"><button id="v2-left" type="button" class="clay-btn" aria-label="←">‹</button><button id="v2-right" type="button" class="clay-btn" aria-label="→">›</button><button id="v2-input" type="button" class="clay-btn"></button></div></details>
@@ -3491,7 +3492,7 @@ var UiController = class {
           </details>
           <div class="title-actions">
             <button id="btn-start" class="clay-btn primary-btn big-btn" type="button">\u958B\u59CB\u5B88\u57CE</button>
-            <a id="btn-duel" class="clay-btn duel-entry" href="./duel.html?lang=zh&amp;v=2.0">⚔ 五心對打</a>
+            <a id="btn-duel" class="clay-btn duel-entry" href="./duel.html?lang=zh&amp;v=2.2">⚔ 五心對打</a>
             <button id="btn-title-lang" class="clay-btn secondary-btn" type="button">EN</button>
           </div>
         </div>
@@ -3637,13 +3638,46 @@ var UiController = class {
     this.fireBtn.addEventListener("click", () => this.handlers.onFire());
     this.elementPalette=this.q("#marble-palette");
     this.elementSelection=this.q("#marble-selection");
+    const menu=this.q("#v2-marble-menu");
+    menu.setAttribute("aria-controls","marble-palette");
+    const closePalette=()=>{
+      menu.setAttribute("aria-expanded","false");
+      this.elementPalette.classList.remove("v2-open");
+    };
+    document.addEventListener("pointerdown",event=>{
+      if(!event.target.closest(".marble-loadout"))closePalette();
+    });
+    this.describeMarble=(key)=>{
+      const button=this.elementPalette.querySelector('[data-element="'+key+'"]');
+      this.elementSelection.textContent=button.dataset.description;
+      this.elementSelection.style.color=button.style.getPropertyValue("--element-color");
+    };
+    this.chooseMarble=key=>{
+      this.handlers.onElement(key);
+      this.describeMarble(key);
+    };
     for(const [key,meta] of Object.entries(MARBLE_ELEMENTS)){
       const button=document.createElement("button");button.type="button";
       button.className="marble-choice";button.dataset.element=key;
       button.style.setProperty("--element-color","#"+meta.color.toString(16).padStart(6,"0"));
-      button.addEventListener("click",()=>this.handlers.onElement(key));
+      button.innerHTML=hudIcon(key)+'<kbd>'+marbleKeys[key]+'</kbd><span class="stock"></span>';
+      button.setAttribute("aria-keyshortcuts",marbleKeys[key]);
+      button.addEventListener("pointerenter",e=>{
+        if(e.pointerType==="mouse")this.describeMarble(key);
+      });
+      button.addEventListener("focus",()=>this.describeMarble(key));
+      button.addEventListener("click",event=>{
+        this.chooseMarble(key);
+        // Pointer users can immediately press Space to fire.
+        if(event.detail)button.blur();
+      });
       this.elementPalette.append(button);
     }
+    const showLoaded=()=>this.describeMarble(this.elementPalette.querySelector('[aria-pressed="true"]').dataset.element);
+    this.elementPalette.addEventListener("pointerleave",e=>{
+      if(e.pointerType==="mouse")showLoaded();
+    });
+    menu.addEventListener("click",showLoaded);
     this.rerollBtn.addEventListener("click", () => this.handlers.onRerollDraft());
     let speedPointer = null;
     let speedFocusKey = null;
@@ -3780,7 +3814,7 @@ var UiController = class {
     el("v2-ult").disabled=sim.charge<100||!playing||sim.paused;
     el("v2-ult").textContent="✷ "+Math.floor(sim.charge)+"%";
     el("v2-ult").setAttribute("aria-label",zh?"守城爆發":"Siege Burst");
-    el("v2-marble-menu").textContent=MARBLE_ELEMENTS[sim.loadedElement].icon+" "+(zh?"彈珠":"Marble");
+
     el("v2-aim").querySelector("summary").setAttribute("aria-label",zh?"微調瞄準":"Aim adjustments");
     el("v2-aim-power").textContent=zh?"力度":"Power";
     el("v2-input").textContent=this.handlers.getTap()?(zh?"點選瞄準":"Tap to aim"):(zh?"拖放發射":"Drag to shoot");
@@ -3817,7 +3851,7 @@ var UiController = class {
     this.startBtn.textContent = mode==="campaign"?t.play:(zh?"開始":"Play")+" "+MODES[mode][l];
     const duelLabel = zh ? "⚔ 五心對打" : "⚔ Five-Heart Duel";
     if(this.duelLink.textContent!==duelLabel)this.duelLink.textContent=duelLabel;
-    const duelHref="./duel.html?lang="+lang+"&v=2.0";
+    const duelHref="./duel.html?lang="+lang+"&v=2.2";
     if(this.duelLink.getAttribute("href")!==duelHref)this.duelLink.setAttribute("href",duelHref);
     this.mapBtn.title = zh ? "選擇關卡" : "Choose level";
     this.mapBtn.setAttribute("aria-label",this.mapBtn.title);
@@ -3869,20 +3903,24 @@ var UiController = class {
     const cannotFire = !sim.canLaunch();
     if (this.fireBtn.disabled !== cannotFire) this.fireBtn.disabled = cannotFire;
     this.elementPalette.setAttribute("aria-label",zh?"彈珠元素":"Marble element");
-    const paletteSig=[lang,sim.loadedElement,...Object.values(sim.elementStock)].join("|");
+    const paletteSig=[lang,sim.mode,sim.loadedElement,...Object.values(sim.elementStock)].join("|");
     if(this.paletteSig!==paletteSig){
       this.paletteSig=paletteSig;
       const active=MARBLE_ELEMENTS[sim.loadedElement];
-      this.elementSelection.textContent=(zh?active.zh:active.en)+(sim.loadedElement==="plain"?"":(zh?" · "+active.tipZh:" · "+active.tipEn));
+      const menu=this.q("#v2-marble-menu");
+      menu.innerHTML=hudIcon(sim.loadedElement)+(zh?"彈珠":"Marble");
+      menu.setAttribute("aria-label",(zh?"揀彈珠，已選":"Marbles, selected ")+(zh?active.zh:active.en));
       for(const button of this.elementPalette.children){
         const key=button.dataset.element,c=MARBLE_ELEMENTS[key],title=zh?c.zh:c.en,tip=zh?c.tipZh:c.tipEn;
-        const count=key==="plain"?"∞":String(sim.elementStock[key]);
-        button.textContent=c.icon+" "+count;
-        button.title=title+" · "+tip;
-        button.setAttribute("aria-label",title+" · "+count+" · "+tip);
+        const count=key==="plain"||sim.mode==="sandbox"?"∞":String(sim.elementStock[key]??0);
+        button.querySelector(".stock").textContent=count;
+        button.dataset.description=title+" · "+tip+(count==="0"?(zh?" · 已用完":" · Empty"):"");
+        button.setAttribute("aria-label",button.dataset.description+" · "+count+" · "+marbleKeys[key]);
         button.setAttribute("aria-pressed",String(key===sim.loadedElement));
-        button.disabled=key!=="plain"&&sim.elementStock[key]<=0;
+        // Empty slots still explain their effect on touch and keyboard focus.
+        button.setAttribute("aria-disabled",String(count==="0"));
       }
+      this.describeMarble(sim.loadedElement);
     }
     const fastLabel = zh ? "按住 2× 快轉（X）" : "Hold for 2× speed (X)";
     this.speedBtn.title = fastLabel;
@@ -4076,7 +4114,7 @@ async function bootstrap() {
         sim.resetMarbles();
       }
     },
-    onElement: key => {if(sim.setElement(key)){audio.unlock();audio.play("ui",.32);}},
+    onElement: key => {if(!sim.paused&&sim.setElement(key)){audio.unlock();audio.play("ui",.32);}},
     onFire: () => {
       audio.unlock();
       if (sim.screen === "playing") {
@@ -4226,6 +4264,16 @@ async function bootstrap() {
   const keysHeld = /* @__PURE__ */ new Set();
   window.addEventListener("keydown", (e) => {
     if(e.ctrlKey||e.altKey||e.metaKey||e.target?.matches?.("input, select, textarea"))return;
+    if(sim.paused)return;
+    const key=marbleShortcut(e);
+    if(key && sim.screen==="playing"){
+      e.preventDefault();
+      if(!e.repeat){
+        ui.chooseMarble(key);
+        if(e.target?.closest?.(".marble-loadout"))e.target.blur();
+      }
+      return;
+    }
     audio.unlock();
     keysHeld.add(e.code);
     if(sim.mode==="coop"&&sim.screen==="playing"&&!e.target?.closest?.("button,summary")){

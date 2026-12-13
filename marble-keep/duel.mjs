@@ -1,9 +1,11 @@
+import {hudIcon} from "./hud-icons.mjs";
 import {DioramaRenderer,BOARD} from "./game.mjs?v=2.0.0";
 import {Mesh,RingGeometry,MeshBasicMaterial,DoubleSide} from "three";
 import {createDuel,DUEL_UNITS as UNITS} from "./duel-core.mjs";
 import {aimLaunchAngle,normalizeCode,roomCode} from "./duel-online-core.mjs?v=1.0.0";
 import {DuelOnlineSession} from "./duel-online-session.mjs?v=1.0.0";
 const STEP=1/60;
+const coarsePointer=matchMedia("(pointer: coarse)");
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const I18N={
  zh:{title:"雙城對決",campaign:"‹ 戰役",cpu:"對戰電腦",local:"同機雙人",start:"開始對決",restart:"重開一局",intro:"同時守城同派兵。先攻破對方 5 顆心珠即勝。",p0:"琥珀堡",p1:"青玉堡",computer:"電腦 · 青玉堡",lane:"派兵路線",fire:"● 發射",role0:"拖曳瞄準／放手發射",role1:"拖曳瞄準／放手發射",roleCPU:"對手戰場 · 即時 3D",hint0:"Q / E 瞄準 · 空白發射 · A / D 揀線 · 1–4 派兵",hint1:"← / → 瞄準 · Enter 發射 · J / L 揀線 · 7–0 派兵",hintCPU:"電腦會守城同派兵；雙方都會遇到中立攻勢。",wait:"揀模式，撳「開始對決」。",round:"守城！有補給就可以派兵。",phase:["前哨","增兵","決戰"],rift:"中立攻勢向兩邊推進！",queued:"已派出",toLane:"號路線",breach:"被攻破",win:"勝出",draw:"同時失守 · 平手",again:"再打一局",mute:"音效",fallback:"兩邊 3D 畫面未能啟動。請重新載入，或試用支援 WebGL 嘅瀏覽器。"},
@@ -191,7 +193,7 @@ function renderLabels(){
   for(const button of $("units"+i).children){
    const u=UNITS[+button.dataset.unit];
    button.querySelector(".unitName").textContent=u[lang];
-   button.title=(lang==="zh"?u.hintZh:u.hintEn)+" · ◆"+u.cost+(u.unlock?" · "+u.unlock+"s":"");
+   button.querySelector(".ability").textContent=lang==="zh"?u.hintZh:u.hintEn;
    button.setAttribute("aria-label",u[lang]+" "+u.cost+" "+(lang==="zh"?u.hintZh:u.hintEn));
   }
  }
@@ -202,12 +204,53 @@ for(let i=0;i<2;i++){
   btn.addEventListener("click",()=>{if(!controllable(i))return;wakeAudio();match.sides[i].lane=lane;updateHUD();canvases[i].focus({preventScroll:true})});
   $("lane"+i).append(btn);
  }
+ const info=document.createElement("div");
+ info.className="unit-info";
+ info.id="unit-info"+i;
+ info.setAttribute("role","status");
+ $("units"+i).after(info);
  for(const [u,unit] of UNITS.entries()){
   const btn=document.createElement("button");btn.type="button";btn.dataset.unit=u;
-  btn.innerHTML='<span class="symbol">'+unit.icon+'</span><span class="unitName"></span> <span class="cost">'+unit.cost+'</span>';
-  btn.addEventListener("click",()=>{wakeAudio();deploy(i,u);canvases[i].focus({preventScroll:true})});$("units"+i).append(btn);
+  btn.style.setProperty("--unit",unit.color);
+  btn.innerHTML=hudIcon(unit.kind)+'<span class="unitName"></span><span class="cost">◆'+unit.cost+'</span><span class="ability"></span><span class="unlock"></span>';
+  btn.setAttribute("aria-disabled","true");
+  const inspect=()=>{info.dataset.unit=u;describeUnit(i)};
+  btn.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")inspect()});
+  btn.addEventListener("focus",inspect);
+  // A long touch previews without spending supply, even if a lock expires mid-press.
+  let held=false, timer;
+  btn.addEventListener("pointerdown",event=>{
+    if(!event.isPrimary)return;
+    held=false;
+    clearTimeout(timer);
+    if(event.pointerType!=="mouse")timer=setTimeout(()=>{held=true;inspect()},400);
+  });
+  for(const type of ["pointercancel","pointerup","lostpointercapture"])
+    btn.addEventListener(type,()=>clearTimeout(timer));
+  btn.addEventListener("contextmenu",event=>event.preventDefault());
+  btn.addEventListener("click",event=>{
+    inspect();
+    if(event.detail && held){held=false;return;}
+    if(event.detail)btn.blur();
+    if(!running()||!controllable(i)||!match.canSend(i,u))return;
+    wakeAudio();deploy(i,u);canvases[i].focus({preventScroll:true});
+  });
+  $("units"+i).append(btn);
  }
  $("fire"+i).addEventListener("click",()=>{wakeAudio();shoot(i);canvases[i].focus({preventScroll:true})});
+}
+function describeUnit(i){
+ const info=$("unit-info"+i),unit=UNITS[info.dataset.unit],zh=lang==="zh";
+ const touch=coarsePointer.matches;
+ let text=touch?(zh?"長按睇能力 · 輕觸派兵":"Hold for details · Tap to send"):
+                (zh?"指向兵種睇能力 · 撳一下派兵":"Hover for details · Click to send");
+ if(unit){
+   const seconds=Math.ceil(unit.unlock-(match?.elapsed??0));
+   text=unit[lang]+" · "+(zh?unit.hintZh:unit.hintEn)+" · ◆"+unit.cost;
+   if(seconds>0)text+=zh?" · "+seconds+" 秒後解鎖":" · Unlocks in "+seconds+"s";
+   else if(running()&&match.sides[i].gold<unit.cost)text+=zh?" · 補給不足":" · Low supply";
+ }
+ if(info.textContent!==text)info.textContent=text;
 }
 function updateHUD(){
  if(!match)return;
@@ -223,7 +266,14 @@ function updateHUD(){
    $("lane"+i).childNodes.forEach((n,j)=>n.setAttribute("aria-pressed",String(j===s.lane)));
    lastSig[i]=sig;
   }
-  $("units"+i).childNodes.forEach((n,j)=>{n.disabled=!live||!match.canSend(i,j);n.classList.toggle("locked",match.elapsed<UNITS[j].unlock);});
+  $("units"+i).childNodes.forEach((n,j)=>{
+   const seconds=Math.ceil(UNITS[j].unlock-match.elapsed);
+   const disabled=String(!live||!match.canSend(i,j));
+   if(n.getAttribute("aria-disabled")!==disabled)n.setAttribute("aria-disabled",disabled);
+   const badge=n.querySelector(".unlock"),label=seconds>0?seconds+"s":"";
+   if(badge.textContent!==label)badge.textContent=label;
+  });
+  describeUnit(i);
   $("fire"+i).disabled=!live||!s.sim.canLaunch();
  }
  $("time").textContent=clock(match.elapsed);

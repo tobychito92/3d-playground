@@ -62,3 +62,37 @@ button, summary, select {touch-action:manipulation}
 }
 @media(max-height:490px){#v2-boss{top:55px}#v2-build{bottom:65px}.title-plaque{padding:8px 15px 13px}.title-plaque .title-main{margin:3px 0}.v2-modes{margin:3px 0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Marble quick slots. The badge is a binding, the number beside the orb is stock. */
+#marble-palette{border-radius:17px;gap:3px;padding:4px;border:1px solid #899baa;background:#192235f5}
+.marble-choice{position:relative;display:flex;align-items:center;justify-content:center;gap:2px;width:62px;min-height:50px;padding:2px 3px 2px 6px;background:linear-gradient(#344660,#192336);border-color:#50637a}
+.marble-choice svg{width:33px;height:33px;flex:none}
+.marble-choice kbd{position:absolute;top:-3px;left:-2px;min-width:16px;padding:1px 3px;font:700 11px system-ui;background:#0a1021;color:#fcf3dc;border:1px solid #637089;border-radius:5px}
+.marble-choice .stock{min-width:12px;font-size:14px}
+.marble-choice[aria-pressed=true]{background:linear-gradient(#486072,#24364c)}
+.marble-choice[aria-pressed=true] kbd{background:var(--element-color);color:#162438;text-shadow:none}
+.marble-choice[aria-disabled=true]{cursor:help;background:#161c2b}
+.marble-choice[aria-disabled=true] svg{opacity:.55}
+.marble-choice:is(:hover,:focus-visible){border-color:var(--element-color)}
+.marble-selection{width:100%;max-height:none;padding:4px 6px;font-size:13px;line-height:1.3;background:#101929f5}
+#v2-marble-menu svg{width:25px;height:25px}
+@media(max-width:1220px){.aim-cue{display:none}}
+@media(max-width:1080px){.marble-choice{width:53px}.marble-choice svg{width:28px}}
+@media(max-width:980px),(pointer:coarse){
+ .launcher-bar{position:relative;gap:4px}
+ .marble-loadout{position:static}
+ #v2-marble-menu{display:inline-flex;align-items:center;gap:3px}
+ #marble-palette:not(.v2-open),.marble-selection{display:none}
+ #marble-palette.v2-open,.marble-palette.v2-open+.marble-selection{position:absolute;left:50%;transform:translateX(-50%);width:min(282px,94vw);max-width:none;z-index:8}
+ #marble-palette.v2-open{display:grid;grid-template-columns:repeat(4,1fr);bottom:calc(100% + 5px);padding:6px}
+ #marble-palette.v2-open+.marble-selection{display:block;bottom:calc(100% + 120px);padding:7px;border:1px solid #75889e}
+ .marble-choice{width:100%;height:46px;min-height:46px;padding:3px}
+ .marble-choice svg{width:31px}
+}
+@media(pointer:coarse){.marble-choice kbd{display:none}}
+
+@media(max-width:425px){
+ #v2-marble-menu{font-size:0;gap:0;justify-content:center}
+ .launcher-bar .fire-btn{padding-inline:6px}
+ .launcher-bar #v2-ult{min-width:51px;padding-inline:3px}
+}

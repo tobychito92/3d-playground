@@ -45,7 +45,7 @@ eb.buildSync({entryPoints:[path.join(dir,'game.mjs'),path.join(dir,'duel.mjs')],
     shared=(repo/"shared/game-pause.mjs").read_text()
     assets_json=json.dumps(assets,ensure_ascii=True,separators=(",",":"))
     pieces=[
-     '<!doctype html><html lang="zh-Hant" data-arcade-game="marble"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="Offline Marble Keep 2.0"><title>彈珠守城 2.0 · Marble Keep</title><style>',common_css,'</style></head><body><noscript>Marble Keep requires JavaScript and WebGL 2.</noscript><script>',
+     '<!doctype html><html lang="zh-Hant" data-arcade-game="marble"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="Offline Marble Keep 2.2"><title>彈珠守城 2.2 · Marble Keep</title><style>',common_css,'</style></head><body><noscript>Marble Keep requires JavaScript and WebGL 2.</noscript><script>',
      'const __duel=new URLSearchParams(location.search).get("mode")==="duel";',
      'document.documentElement.dataset.arcadeGame=__duel?"duel":"marble";',
      'const localAssets='+assets_json+';globalThis.__mkAsset=k=>localAssets[k];',
