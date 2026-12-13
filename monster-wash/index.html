@@ -421,6 +421,18 @@
     .world-tag .item-step {display:inline-flex; align-items:center;}
     .world-tag .item-step + .item-step {border-left:1px solid #be91aa; padding-left:3px;}
     .express-pill.vip-pill {background:#ffe195; color:#532943; font-weight:900;}
+    .world-tag.sort-target::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -7px;
+      width: 8px;
+      height: 8px;
+      background: var(--cream);
+      border: solid var(--plum);
+      border-width: 0 3px 3px 0;
+      transform: translateX(-50%) rotate(45deg);
+    }
     .world-tag.done {
       background: #c6f7e7;
     }
@@ -433,6 +445,7 @@
       overflow: hidden;
     }
     .mini-bar-fill {
+      display: block;
       height: 100%;
       background: var(--mint-deep);
       width: 0%;
@@ -557,6 +570,69 @@
       flex-direction: column;
       gap: 9px;
     }
+    #title-overlay .title-panel {
+      width: min(560px, 100%);
+      max-height: 100%;
+      overflow: hidden;
+      padding: clamp(12px, 3vw, 20px);
+    }
+    #title-overlay .title-header,
+    #title-overlay .title-footer,
+    .title-shift-current { flex: none; }
+    .title-shift-current {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 2px 12px;
+      padding: 7px 11px;
+      border: 2px solid #a37580;
+      border-radius: 15px;
+      background: #ffedce;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--plum);
+    }
+    #title-shift-record { font-size: 12px; color: var(--plum-soft); }
+    .title-prep {
+      display: grid;
+      align-content: start;
+      gap: 7px;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 2px 2px 5px;
+    }
+    .prep-group {
+      border: 2px solid #b48590;
+      border-radius: 13px;
+      background: #fffdf9;
+    }
+    .prep-group summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 44px;
+      padding: 6px 10px;
+      list-style: none;
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--plum);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .prep-group summary::-webkit-details-marker { display: none; }
+    .prep-group summary::after { content: "+"; font-size: 19px; }
+    .prep-group[open] summary::after { content: "−"; }
+    .prep-group[open] > :not(summary) { padding: 4px 6px 9px; }
+    #title-overlay :is(button, summary):focus-visible { outline: 3px solid #176a73; outline-offset: 2px; }
+    #title-overlay .title-footer #btn-start {
+      min-height: 48px;
+      width: min(100%, 17rem);
+      box-shadow: 0 6px 0 var(--plum), 0 9px 15px #7556613b;
+    }
+    #title-overlay .title-controls button { min-width: 44px; min-height: 44px; }
     .title-header {
       display: flex;
       align-items: center;
@@ -812,11 +888,24 @@
             </div>
           </div>
 
-          <div id="shift-grid" class="shift-grid"></div>
-          <div id="title-upgrade-row" class="upgrade-row"></div>
+          <div class="title-shift-current" aria-live="polite">
+            <span id="title-shift-name"></span>
+            <span id="title-shift-record"></span>
+          </div>
 
           <div class="title-footer">
             <button id="btn-start" class="clay-btn mint" type="button" data-gate="ready" style="font-size:18px;padding:10px 30px;"></button>
+          </div>
+
+          <div class="title-prep">
+            <details id="title-shifts" class="prep-group">
+              <summary id="title-shifts-label">選擇班次</summary>
+              <div id="shift-grid" class="shift-grid"></div>
+            </details>
+            <details id="title-upgrades" class="prep-group">
+              <summary id="title-upgrades-label">店舖升級</summary>
+              <div id="title-upgrade-row" class="upgrade-row"></div>
+            </details>
           </div>
         </div>
       </div>
@@ -837,7 +926,7 @@
       </div>
     </div>
   </div>
-  <script type="module" src="dist/bundle.js?v=20261208-shift-rush"></script>
+  <script type="module" src="dist/bundle.js?v=20261214-sort-cues"></script>
   <script type="module" src="../shared/game-pause.mjs?v=2"></script>
 </body>
 </html>

@@ -2487,6 +2487,7 @@ var DICT = {
     hintFold: "F \u647A\u8863",
     hintFolding: "\u647A\u8863\u4E2D\u2026",
     hintTakeFolded: "E \u62FF\u8D77\u4EA4\u4EF6",
+    hintSortFirst: "先分類，防掉色",
     hintSortCloak: "E \u5206\u985E\u9632\u6389\u8272",
     hintBrushBoots: "E / F \u5237\u53BB\u9AD2\u6C61",
     hintQuiltTrolley: "\u5438\u6C34\u539A\u88AB\u9700\u63A8\u8ECA (F) \u88DD\u8F09",
@@ -2682,6 +2683,7 @@ var DICT = {
     hintFold: "F Fold",
     hintFolding: "Folding\u2026",
     hintTakeFolded: "E Pick to Deliver",
+    hintSortFirst: "Sort first to avoid stains",
     hintSortCloak: "E Separate Dye",
     hintBrushBoots: "E / F Brush Stains",
     hintQuiltTrolley: "Heavy Quilt \u2014 Push Cart (F) to Load",
@@ -6403,6 +6405,9 @@ var MonsterWashGame = class {
         if (machine.mismatchGrace > 0) return { icon: "delicate", text: t("hintSwitchCold"), alert: true };
         if (machine.done) return { icon: "drop", text: t("hintTakeWet") };
         if (carried?.stage === "dirty" && machine.itemId === null) {
+          if (carried.needsSort && !carried.sorted) {
+            return { icon: "sort_basket", text: t("hintSortFirst"), alert: true };
+          }
           if (carried.mustBrushBeforeWash && !carried.brushed) {
             return { icon: "brush", text: t("missBrush"), alert: true };
           }
@@ -6771,6 +6776,10 @@ var HudController = class {
   nextBtn = document.getElementById("btn-res-next");
   titleOverlay = document.getElementById("title-overlay");
   gameTitleEl = document.getElementById("title-heading");
+  shiftNameEl = document.getElementById("title-shift-name");
+  shiftRecordEl = document.getElementById("title-shift-record");
+  shiftPicker = document.getElementById("title-shifts");
+  upgradePicker = document.getElementById("title-upgrades");
   shiftGrid = document.getElementById("shift-grid");
   upgradeRow = document.getElementById("title-upgrade-row");
   seedLabelEl = document.getElementById("seed-label");
@@ -6812,6 +6821,9 @@ var HudController = class {
   }
   applyAllTranslations() {
     this.gameTitleEl.textContent = t("gameTitle");
+    const zh = getLang() !== "en";
+    document.getElementById("title-shifts-label").textContent = zh ? "選擇班次" : "Choose Shift";
+    document.getElementById("title-upgrades-label").textContent = zh ? "店舖升級" : "Shop Upgrades";
     this.renderGlobePill(this.titleLangBtn);
     this.renderGlobePill(this.pauseLangBtn);
     this.syncPacingLabels(this.pacingMode);
@@ -6986,6 +6998,8 @@ var HudController = class {
     this.renderTitleCards();
   }
   showTitle() {
+    this.shiftPicker.open = false;
+    this.upgradePicker.open = false;
     this.renderTitleCards();
     this.startBtn.dataset.gate = "ready";
     this.setDrawerOpen(false, "title");
@@ -7032,6 +7046,12 @@ var HudController = class {
     }
   }
   renderTitleCards() {
+    const zh = getLang() !== "en";
+    const best = this.save.records[this.selectedShift]?.bestScore;
+    this.shiftNameEl.textContent = getShiftName(this.selectedShift);
+    this.shiftRecordEl.textContent = Number.isFinite(best)
+      ? (zh ? "最佳 " : "Best ") + best.toLocaleString(zh ? "zh-HK" : "en")
+      : "";
     this.shiftGrid.innerHTML = "";
     SHIFT_ORDER.forEach((id) => {
       const cfg = SHIFTS[id];
@@ -7043,6 +7063,7 @@ var HudController = class {
       card.className = `shift-card${this.selectedShift === id ? " selected" : ""}${locked ? " locked" : ""}`;
       card.disabled = locked;
       card.setAttribute("aria-label", getShiftName(id));
+      card.setAttribute("aria-pressed", String(this.selectedShift === id));
       const iconSvg = SVG_ICONS[cfg.icon] ?? "";
       const badge = rec ? `${rec.bestRank} \xB7 ${rec.bestScore}` : locked ? `${SVG_ICONS.lock}<span>${t("locked")}</span>` : cfg.durationSec > 0 ? `${Math.round(cfg.durationSec / 60)}${t("minUnit")} \xB7 ${cfg.goalOrders}` : t("endlessLabel");
       card.innerHTML = `
@@ -7054,7 +7075,9 @@ var HudController = class {
         card.addEventListener("click", () => {
           this.selectedShift = id;
           this.selectedUpgrade = UPGRADE_PAIRS[id][0].id;
+          const keepFocus = document.activeElement === card;
           this.renderTitleCards();
+          if (keepFocus) this.shiftGrid.querySelector(".selected")?.focus({ preventScroll: true });
           this.actions.onSelectShiftPreview(id);
         });
       }
@@ -7070,6 +7093,7 @@ var HudController = class {
       btn.type = "button";
       btn.className = `upgrade-card${this.selectedUpgrade === up.id ? " selected" : ""}`;
       btn.setAttribute("aria-label", getUpgradeName(up.id));
+      btn.setAttribute("aria-pressed", String(this.selectedUpgrade === up.id));
       const iconSvg = SVG_ICONS[up.icon] ?? SVG_ICONS.soap;
       btn.innerHTML = `
         ${iconSvg}
@@ -7080,7 +7104,9 @@ var HudController = class {
       `;
       btn.addEventListener("click", () => {
         this.selectedUpgrade = up.id;
+        const keepFocus = document.activeElement === btn;
         this.renderTitleCards();
+        if (keepFocus) this.upgradeRow.querySelector(".selected")?.focus({ preventScroll: true });
       });
       this.upgradeRow.appendChild(btn);
     }
@@ -7251,8 +7277,12 @@ var HudController = class {
       }
       tags.push(`<div class="${cls}" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">${body}</div>`);
     }
+    const cloak = layout.sortBasket && items.find((it) => it.holder === "player" && it.stage === "dirty" && it.needsSort);
+    const sortTarget = cloak && !cloak.sorted;
     for (const it of items) {
       if (it.holder === "washer" || it.holder === "dryer") continue;
+      // Merge the two overlapping labels at the basket, keeping the order colour.
+      if (sortTarget && ctx.nearSortBasket && it === cloak) continue;
       const p = world.projectToScreen(it.x, it.y + 0.88, it.z);
       if (!p.visible) continue;
       const steps = [];
@@ -7321,11 +7351,13 @@ var HudController = class {
         );
       }
     }
-    if (layout.sortBasket && ctx.nearSortBasket) {
+    if (layout.sortBasket && (sortTarget || (ctx.nearSortBasket && !cloak))) {
       const sp = world.projectToScreen(layout.sortBasket.x, 1.45, layout.sortBasket.z);
       if (sp.visible) {
+        const dot = sortTarget && ctx.nearSortBasket ? `<span class="color-dot ${cloak.color}"></span>` : "";
+        const label = t(ctx.nearSortBasket ? "station_sort" : "tagSort");
         tags.push(
-          `<div class="world-tag" style="left:${sp.x.toFixed(0)}px;top:${sp.y.toFixed(0)}px">${SVG_ICONS.sort_basket}<span>${t("station_sort")}</span></div>`
+          `<div class="world-tag${sortTarget ? " sort-target" : ""}" style="left:${sp.x.toFixed(0)}px;top:${sp.y.toFixed(0)}px">${dot}${SVG_ICONS.sort_basket}<span>${label}</span></div>`
         );
       }
     }
