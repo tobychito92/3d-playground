@@ -4,3 +4,30 @@
 #statusGroup{display:flex;gap:5px;align-items:center;justify-content:center}#graphics-reload{min-height:32px;padding:.3rem .7rem}
 .units{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.units button{min-width:0;white-space:normal}.modes{flex-wrap:wrap}.modes select{color:#fff0d2;background:#3a4850}
 @media (max-width:680px){.units button{min-height:40px;font-size:11px;padding-inline:3px}.modes select{min-height:39px}}
+
+/* Invite rooms reuse both diorama canvases, with just one set of controls per player. */
+.room-panel{width:min(100%,540px);margin:0 auto 12px;padding:9px 10px 7px;border:1px solid #6d7661;border-radius:17px;background:linear-gradient(140deg,#2b4037,#1d2b25);box-shadow:0 6px 18px #07110c83;text-align:center}
+.room-row{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;align-items:center}
+.room-panel .pill{touch-action:manipulation;min-height:42px}
+.room-input{width:min(15rem,100%);min-height:42px;min-width:0;padding:.53rem .7rem;border:1px solid #8d967c;border-radius:13px;background:#172521;color:#f7eac6;font:600 .92rem/1 system-ui;letter-spacing:.03em}
+#room-input,#room-display{text-transform:uppercase}#room-display{text-align:center;user-select:all}
+.room-invite{display:block;margin:8px auto 0;width:min(100%,29rem)}
+.room-status{color:#e2e7c5;font-size:.78rem;margin:7px 0 0;min-height:1.35em;overflow-wrap:anywhere}
+.room-status[data-state="paired"]{color:#aff0d5}
+.room-status[data-alert="true"]{color:#ffd39a}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.online-mode .ribbon{max-width:94%}
+.online-mode .fort[data-mine="false"] canvas{touch-action:pan-y}
+.online-mode .fort[data-mine="true"]{border-color:var(--team)}
+@media(max-width:625px) and (orientation:portrait){
+ .online-mode .arena{display:flex;flex-direction:column}
+ .online-mode .fort[data-mine="true"]{order:-1}
+ .online-mode .board{height:clamp(235px,36vh,350px)}
+ .online-mode .fortbar h2{max-width:none;font-size:.86rem}
+ .online-mode .lanes button{min-height:40px;width:36px}
+ .online-mode .fire{min-height:40px;min-width:62px}
+ .online-mode .room-input{font-size:16px}
+ .online-mode .room-row .pill{min-height:40px}
+ .online-mode .room-row{row-gap:8px}
+}
+@media(max-width:380px){.room-row .room-input{width:auto;flex:1 1 8em;max-width:100%}.setup{flex-wrap:wrap}}
