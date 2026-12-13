@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="pillowfort:mobile-ready">
-  <title>幽境搬家行｜百鬼貨運誌 V4</title>
+  <title>妖怪搬屋公司 V5</title>
   <style>
     @font-face {
       font-family: 'LilitaOne';
@@ -884,7 +884,7 @@
   </script>
   <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
   <script src="../shared/3d-start.js?v=1"></script>
-  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
+  <link rel="stylesheet" href="../shared/game-pause.css?v=2">
 </head>
 <body>
   <div id="game-container">
@@ -972,8 +972,8 @@
     <!-- Main Title Screen (Play / Map / Settings only) -->
     <div id="title-screen">
       <div class="sticker-card title-sticker">
-        <div class="v4-ribbon">百鬼貨運誌 V5・18關擴充</div>
-        <h1 class="game-title">幽境搬家行</h1>
+        <div class="v4-ribbon">V5・18 關</div>
+        <h1 class="game-title">妖怪搬屋公司</h1>
         <div class="mascot-stage" id="title-mascot"></div>
         <div class="campaign-chip" id="title-campaign-progress">已完成 0 / 18 關</div>
         <div class="title-actions">
@@ -990,7 +990,7 @@
       <div class="select-header">
         <div class="select-title-wrap">
           <h2 class="select-title">貨運地圖</h2>
-          <span class="sticker-pill" style="background:var(--mint);">百鬼貨運誌 V5</span>
+          <span class="sticker-pill" style="background:var(--mint);">妖怪搬屋公司 V5</span>
           <span class="sticker-pill" id="select-progress-pill" style="background:var(--honey);">0 / 18</span>
         </div>
         <button class="sticker-btn compact" id="btn-select-back" type="button">返回</button>
@@ -1028,6 +1028,7 @@
           <button class="sticker-btn mint" id="btn-pause-restart" type="button">重玩</button>
           <button class="sticker-btn" id="btn-pause-reset" type="button">歸位貨物</button>
           <button class="sticker-btn" id="btn-pause-select" type="button">地圖</button>
+          <button class="sticker-btn" id="btn-pause-home" type="button">返回主頁</button>
           <button class="sticker-btn" id="btn-pause-settings" type="button">設定</button>
         </div>
       </div>
@@ -1070,6 +1071,6 @@
   </div>
 
   <script type="module" src="dist/bundle.js?v=express-shift1"></script>
-  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=2"></script>
 </body>
 </html>

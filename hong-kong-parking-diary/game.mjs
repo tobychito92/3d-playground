@@ -1054,16 +1054,17 @@ var LiveMirrorSystem = class {
     this.overlayCam.bottom = 0;
     this.overlayCam.updateProjectionMatrix();
     const compact = viewH < 520 || viewW < 760;
-    const topSafe = compact ? 42 : 54;
-    const sideW = Math.round(Math.max(106, Math.min(176, viewW * 0.155)));
+    const narrow=viewW<760 && viewH>=520;
+    const topSafe = narrow ? 94 : compact ? 42 : 54;
+    const sideW = Math.round(narrow ? viewW*.245 : Math.max(106, Math.min(176, viewW * 0.155)));
     const sideH = Math.round(sideW * 0.62);
     const centerW = Math.round(
-      this.isRearCam ? Math.max(132, Math.min(220, viewW * 0.19)) : Math.max(150, Math.min(256, viewW * 0.22))
+      narrow ? viewW*.39 : this.isRearCam ? Math.max(132, Math.min(220, viewW * 0.19)) : Math.max(150, Math.min(256, viewW * 0.22))
     );
     const centerH = Math.round(this.isRearCam ? centerW * 0.6 : centerW * 0.37);
     const base = {
       left: { x: 10, y: topSafe + 8, w: sideW, h: sideH },
-      center: { x: Math.round((viewW - centerW) * 0.5), y: compact ? 6 : 10, w: centerW, h: centerH },
+      center: { x: Math.round((viewW - centerW) * 0.5), y: narrow ? topSafe+8 : compact ? 6 : 10, w: centerW, h: centerH },
       right: { x: viewW - sideW - 10, y: topSafe + 8, w: sideW, h: sideH }
     };
     const zoomScale = compact ? 1.65 : 1.95;
@@ -2466,7 +2467,7 @@ var UIController = class {
           <div class="title-card">
             <div style="font-size:13px; color:#f7c768; font-weight:700;" id="t-current-stage"></div>
             <div style="font-size:12px; opacity:0.85; margin-top:3px;" id="t-inspired"></div>
-            <div class="title-card-row">
+            <div id="mode-note" style="font-size:12px;line-height:1.45;color:#fff1c1;margin:6px 0"></div><div class="title-card-row">
               <button class="hk-btn dark" id="t-trans-auto"></button>
               <button class="hk-btn dark" id="t-trans-manual"></button>
               <button class="hk-btn dark" id="t-forgiving-btn"></button>
@@ -2555,7 +2556,7 @@ var UIController = class {
 
           <!-- Center: Compact Telemetry + 4-Corner Bay Indicator + Terse Key Guide -->
           <div style="display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none;">
-            <button class="hud-pill" id="h-keyguide-pill" style="font-size:10px; opacity:0.88; padding:3px 9px; cursor:pointer;">\u2328 A/D \xB7 W/S \xB7 Shift \xB7 Space \xB7 ?</button>
+            <button class="hud-pill" id="h-keyguide-pill" style="font-size:10px; opacity:0.88; padding:3px 9px; cursor:pointer;">\u2328 A/D \xB7 W/S \xB7 Shift \xB7 Space</button>
             <div class="center-dash-pill" id="center-dash">
               <div class="dash-stat">
                 <span class="val" id="d-gear">D</span>
@@ -2902,6 +2903,9 @@ var UIController = class {
     const masterBtn=this.root.querySelector("#t-master-btn");
     masterBtn.textContent=t("master",lang)+(save.masterPasses?.[challenge.id]?" ✓":"");
     masterBtn.title=t("masterInfo",lang);
+    this.root.querySelector("#mode-note").textContent=lang==="zh"
+      ?"一般泊車可切換視角，輔助毋須解鎖，✓ 代表已開。車廂大師只用三鏡，停用輔助及倒帶。"
+      :"Standard: switch views and toggle aids anytime (✓ on). Master: cockpit and mirrors only, no aids or rewind.";
     this.root.querySelector("#clutch-bite-zone").title=t("bite",lang);
     this.root.querySelector("#parking-radar").setAttribute("aria-label",t("radar",lang));
     const practiceBtn = this.root.querySelector("#t-practice-btn");
@@ -3697,7 +3701,11 @@ var HKParkingGame = class {
       this.playerRig.root.updateMatrixWorld(true);
       this.mirrors.renderMirrors(this.renderer, this.scene, this.playerRig.cockpitGroup);
     }
+    // Mirrors still need the exterior, but the driver's camera sits inside it.
+    const shell=this.playerRig?.exteriorGroup;
+    if(shell) shell.visible=!this.playerRig.cockpitGroup.visible;
     this.renderer.render(this.scene, this.mainCamera);
+    if(shell) shell.visible=true;
     if (this.screen !== "title") {
       this.mirrors.renderOverlay(this.renderer);
       this.updateExamUI(dt,w,h);

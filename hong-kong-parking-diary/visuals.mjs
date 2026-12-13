@@ -220,18 +220,28 @@ export function makeVehicle(spec){
       [-.496,.75,.19,.42],[-.478,.94,.16,.47],[-.41,.987,.16,.51],[-.27,1,.17,.55],
       [-.06,.99,.17,.55],[.20,1,.17,.55],[.36,.99,.17,.58],[.45,.94,.17,.56],[.49,.76,.20,.51]
     ],paint,src,arch);
-    finishShell(spec,[
-      [-.267,.89,.5,.56],[-.20,.91,.51,.69],[-.092,.86,.54,.89],[-.015,.80,.53,.984],
-      [.12,.80,.535,.997],[.23,.79,.55,.966],[.32,.84,.55,.89],[.4,.90,.56,pick==="sedan"?.66:.73]
-    ],glass,src);
-    // Painted crest, chrome belt and three thin black pillars make the glazing read as separate windows.
-    box(src,paint,W*.754,.052,L*.289,0,H*.973,L*.088,.024,0,0);
+    // The roof and glazing share the same cross sections. Window dividers
+    // are narrow slices of this surface, so no free-standing posts poke through.
+    const cab=[
+      [-.267,.89,.492,.555],[-.20,.91,.49,.695],[-.09,.855,.49,.881],
+      [-.016,.826,.49,.933],[.12,.818,.49,.946],[.23,.818,.49,.932],
+      [.32,.849,.49,.864],[.4,.90,.49,pick==="sedan"?.66:.73]
+    ];
+    finishShell(spec,cab,glass,src);
+    finishShell(spec,[[-.099,.55,.85,.882],[-.016,.72,.85,.966],
+      [.12,.727,.87,.982],[.23,.717,.85,.97],[.331,.62,.808,.867]],roof,src);
+    for(const at of [-.09,.12,.32]){
+      const column=cab.findIndex(section=>section[0]===at);
+      const band=[-.009,.009].map(offset=>{
+        const base=cab[column],next=cab[column+Math.sign(offset)];
+        const t=offset/(next[0]-at);
+        return [at+offset,T.MathUtils.lerp(base[1],next[1],t)+.006,.49,T.MathUtils.lerp(base[3],next[3],t)+.003];
+      });
+      finishShell(spec,band,at===.12?gasket:paint,src);
+    }
     for(const sign of [-1,1]){
       const sides=sign*half*.877;
       box(src,chrome,.025,.023,L*.56,sides,H*.554,L*.056,.009);
-      for(const [at,y,height,roll] of [[-.148,.685,.31,-.38],[.09,.76,.51,.02],[.285,.724,.38,.40]]){
-        box(src,gasket,.023,H*height,.061,sides*.958,H*y,L*at,.009,roll);
-      }
       for(const at of [-.017,.20])box(src,chrome,.034,.03,.154,sign*half*.981,H*.55,L*at,.013);
       box(src,lip,.04,.057,L*.66,sign*half*.94,rockerY,0,.025);
       box(src,gasket,.016,.086,L*.66,sign*half*.991,H*.318,0,.006);

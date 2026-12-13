@@ -164,3 +164,8 @@
  #rev{top:26%}
 }
 @media(max-width:390px){#touch-controls .touch-right,#touch-controls .touch-left{gap:3px}#touch-controls .touch-btn{width:12.2vw;height:12.2vw}#touch-controls .touch-swipe{width:23vw}}
+
+.bay-back,.driving-tip{display:block;width:fit-content;margin:8px auto;color:white;background:#14284bee;padding:9px 13px;border-radius:22px;text-decoration:none;pointer-events:auto;font:bold 14px system-ui}
+#title-overlay .bay-back{position:absolute;left:10px;top:max(8px,env(safe-area-inset-top));margin:0}
+#info11.race-gap,.driving-tip{position:absolute;left:50%;transform:translateX(-50%);max-width:85vw;white-space:normal;text-align:center;pointer-events:none}
+#info11.race-gap{top:60%}.driving-tip{top:34%;width:max-content;font-size:13px}

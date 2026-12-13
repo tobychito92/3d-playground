@@ -1755,7 +1755,9 @@ var VfxSystem = class {
 
 // src/platform.ts
 var memStore = /* @__PURE__ */ new Map();
-var BEST_KEY = "scrap_kingdom_best_score_v1";
+// Earlier releases shared this key with V6, so a legacy score has no reliable version.
+var LEGACY_BEST_KEY = "scrap_kingdom_best_score_v1";
+var BEST_KEY = "scrap_kingdom_v5_best_score";
 var NO_SHAKE_KEY = "scrap_kingdom_no_shake_v2";
 var OPEN_WORLD_SAVE_KEY = "scrap_kingdom_open_world_v3";
 var SCRAP_RAIL_STATIONS = new Set(["wp_workshop","wp_canyon","wp_conveyor","wp_pier"]);
@@ -1853,11 +1855,11 @@ function hasPlatformStorage() {
     return Boolean(window.pillowfort?.storage);
   }
 }
-async function loadBestScore() {
+async function loadBestScore(key=BEST_KEY) {
   try {
     if (hasPlatformStorage() && window.pillowfort?.storage) {
       const val = await Promise.race([
-        window.pillowfort.storage.get(BEST_KEY, 0),
+        window.pillowfort.storage.get(key, 0),
         new Promise((resolve) => setTimeout(() => resolve(0), 600))
       ]);
       return typeof val === "number" && Number.isFinite(val) ? val : 0;
@@ -1865,14 +1867,14 @@ async function loadBestScore() {
   } catch {
   }
   try {
-    const raw = window.localStorage.getItem(BEST_KEY);
+    const raw = window.localStorage.getItem(key);
     if (raw) {
       const n = Number(JSON.parse(raw));
       return Number.isFinite(n) ? n : 0;
     }
   } catch {
   }
-  const mem = memStore.get(BEST_KEY);
+  const mem = memStore.get(key);
   return mem ? Number(mem) || 0 : 0;
 }
 async function saveBestScore(score) {
@@ -3883,7 +3885,7 @@ var ScrapGame = class {
     this.hudCb = hudCb;
   }
   async init() {
-    this.bestScore = await loadBestScore();
+    [this.bestScore,this.legacyBest] = await Promise.all([loadBestScore(),loadBestScore(LEGACY_BEST_KEY)]);
     this.noShake = await loadNoShake();
     this.savedOpenWorld = await loadOpenWorldSave();
     if (this.savedOpenWorld) {
@@ -5100,6 +5102,7 @@ var ScrapGame = class {
       versionBadge: this.mode === "classic" && this.screen !== "title" ? VERSION_BADGE_V2 : VERSION_BADGE_V5,
       score: Math.floor(this.score),
       bestScore: Math.floor(this.bestScore),
+      legacyBest: Math.floor(this.legacyBest || 0),
       lives: this.lives,
       maxLives: this.getMaxLives(),
       armor: inventory.length,
@@ -9630,6 +9633,7 @@ function renderBinder(snap) {
       game.toggleNoShake();
       if (latestState) renderBinder(latestState);
     });
+    if(snap.mode==="classic") mkBtn("重玩本局","teal",()=>{closeBinder();game.startClassicRun();});
     mkBtn("\u5207\u63DB\u97F3\u6548", "", () => {
       game.toggleMute();
     });
@@ -9707,7 +9711,8 @@ function syncHud(snap) {
   bestEl.textContent = String(snap.bestScore);
   hudCodexCountEl.textContent = `\u5716\u9451 ${snap.discoveredSalvage.length}/${snap.totalSalvageTypes}`;
   hudVersionPillEl.textContent = snap.versionBadge;
-  titleBestEl.textContent = `\u6700\u9AD8\u7D00\u9304\uFF1A${snap.bestScore} \u5206 \xB7 \u6838\u5FC3 ${snap.mapStats.coreAreaRatio}\xD7`;
+  titleBestEl.textContent = snap.bestScore > 0 ? `最高紀錄：${snap.bestScore} 分` : "V5 尚未有紀錄";
+  if(snap.legacyBest>0)titleBestEl.textContent+=` · 舊版共用 ${snap.legacyBest} 分`;
   titleSaveNoteEl.textContent = snap.hasSavedOpenWorld ? `\u5DF2\u5075\u6E2C\u63A2\u96AA\u5B58\u6A94 \xB7 \u5716\u9451 ${snap.discoveredSalvage.length}/${snap.totalSalvageTypes} \xB7 \u4E3B\u7DDA ${snap.missions.filter((m) => m.completed).length}/3 \xB7 \u652F\u7DDA ${snap.completedObjectiveCount}/${snap.totalObjectiveCount}` : `3 \u5927\u5B8C\u6574\u4EFB\u52D9\u93C8 + 4 \u7A2E\u7269\u7406\u5DE5\u5177 + 21 \u7A2E\u5EE2\u9435 + \u7121\u9650\u908A\u5883`;
   const isOW = snap.mode === "open_world";
   const poleChip=$("btn-battle-pole");

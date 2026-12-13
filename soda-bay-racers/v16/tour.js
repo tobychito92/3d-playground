@@ -439,6 +439,20 @@ export function install(args){
  <div class="tools">${button('career','生涯')}${button('modes','賽制')}${button('cups','大獎賽')}${button('garage','車房')}${button('online','好友')}${button('setup','操控')}</div>
  </nav>`);
  $('.go').append($('#btn-start'));
+ const back='<a class="bay-back" href="../">← 遊樂場</a>';
+ title.insertAdjacentHTML('beforeend',back);
+ $('#btn-resume').parentElement.insertAdjacentHTML('afterend',back);
+ function showDrivingTip(){
+   if(read('drivingTip',false))return;
+   const tip=document.createElement('div');
+   tip.className='driving-tip';
+   tip.setAttribute('role','status');
+   tip.textContent='自動加速 '+$('#btn-autoaccel-title').textContent+' · 手機轉向 '+$('#btn-steer-title').textContent+'　暫停可更改';
+   $('#hud-overlay').append(tip);
+   save('drivingTip',true);
+   setTimeout(()=>tip.remove(),4800);
+ }
+ season.showDrivingTip=showDrivingTip;
  document.body.insertAdjacentHTML('beforeend','<dialog id="bay-menu"></dialog>');
  dialog=$('#bay-menu');
  dialog.addEventListener('close',()=>{
@@ -499,6 +513,7 @@ export function updateRace(sim){
   return;
  }
  if(s.screen==='paused')return;
+ if(changed&&s.screen==='playing'&&mode!=='live')season.showDrivingTip();
  if(changed||s.time>=drawAt){mapDraw(sim);drawAt=s.time+.075}
  const text=[];
  if(mode==='live'&&net){
@@ -521,6 +536,7 @@ export function updateRace(sim){
  if(s.pulseRings.some(x=>x.phase==='telegraph'&&x.ownerId!==p.id&&Math.hypot(x.pos.x-p.pos.x,x.pos.z-p.pos.z)<15))text.push('震波將至！');
  if(s.traps.some(x=>{const d=(x.s-p.s+sim.track.length)%sim.track.length;return d<26&&Math.abs(x.lateral-p.lateral)<3}))text.push('前方陷阱');
  if(!text.length&&!s.challenge&&s.raceTime<4)text.push(modes[mode]+' · '+trackTips[sim.track.meta.index-1]);
+ $('#info11').classList.toggle('race-gap',text.some(label=>label.startsWith('前車')||label==='並排競速'));
  $('#info11').textContent=text.join('　');
  $('#rush').style.opacity=Math.min(.5,Math.max(0,(p.speed-35)*.019+s.fovKick*.28));
 }

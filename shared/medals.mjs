@@ -4,8 +4,8 @@ const deck=[
   ['soda-bay-racers','汽水灣飛車','🏎️'],
   ['yokai-movers','妖怪搬屋公司','📦'],
   ['scrap-kingdom','垃圾王國','🧲'],
-  ['cloud-post','雲上郵差','✈️'],
-  ['monster-wash','怪獸洗衣房','🫧'],
+  ['cloud-post','雲上郵差 2','✈️'],
+  ['monster-wash','怪獸洗衣房','🧼'],
   ['bubble-squad','泡泡特攻隊','🎯'],
   ['rainy-night-cafe','港式茶記','☕'],
   ['lantern-bastion','風雪燈城','🏮'],
@@ -76,7 +76,10 @@ function draw(){
     a.dataset.medal=data[key];
     a.title=name+'：'+labels[data[key]];
     a.setAttribute('aria-label',a.title);
-    const img=document.createElement('span');img.textContent=icon;img.setAttribute('aria-hidden','true');
+    const img=document.createElement('span');if(key==='monster-wash'){
+      img.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M7 14q2-2 5 0t5 0M6 6h5m4 0h3"/></svg>';
+    }else img.textContent=icon;
+    img.setAttribute('aria-hidden','true');
     const txt=document.createElement('span');txt.textContent=name;
     const note=document.createElement('small');note.textContent=labels[data[key]];
     a.append(img,txt,note);return a;

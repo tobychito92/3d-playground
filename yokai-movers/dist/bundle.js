@@ -9431,6 +9431,7 @@ var SpiritMoversGame = class {
       this.togglePause(false);
       this.resetUnloadedCargo();
     });
+    document.getElementById("btn-pause-home").addEventListener("click",()=>location.reload());
     document.getElementById("btn-pause-select").addEventListener("click", () => {
       this.audio.play("ui_click");
       this.elPause.classList.remove("active");

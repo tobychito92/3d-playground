@@ -805,7 +805,6 @@
       font-size: 14px;
       color: var(--ink);
     }
-    .arena-preview-bar:hover { background: #FFF4DC; }
     .arena-preview-tag {
       background: var(--butter);
       border: 2px solid var(--ink);
@@ -1235,9 +1234,23 @@
     }
   </style>
   <script src="../shared/3d-start.js?v=1"></script>
-  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
+  <link rel="stylesheet" href="../shared/game-pause.css?v=2">
 </head>
 <body>
+  <div id="scene-loading" role="status" style="position:fixed;inset:0;display:grid;place-items:center;z-index:99999;background:#1c2538;color:#ffe4aa;font:700 17px system-ui;letter-spacing:.12em">載入 3D 場景中…</div>
+  <script>
+    const loadingScreen=document.getElementById('scene-loading');
+    const loadingWatch=new MutationObserver(()=>{
+      if(!document.querySelector('#btn-start:not(:disabled)'))return;
+      loadingWatch.disconnect();
+      requestAnimationFrame(()=>requestAnimationFrame(()=>loadingScreen.remove()));
+    });
+    loadingWatch.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+    setTimeout(()=>{
+      if(!loadingScreen.isConnected)return;
+      loadingScreen.innerHTML='<div>載入需時較長　<a style="color:white" href="">重試</a>　<a style="color:white" href="../">← 遊樂場</a></div>';
+    },20000);
+  </script>
   <div id="game-wrap">
     <canvas id="game-canvas"></canvas>
     <div id="damage-vignette"></div>
@@ -1383,11 +1396,11 @@
         <div class="game-subtitle" data-i18n="game_subtitle">泡泡包覆・一口爆破</div>
 
         <div>
-          <button class="arena-preview-bar" id="btn-arena-pill" disabled data-i18n-aria="aria_arenas" aria-label="選擇場地與里程碑">
+          <div class="arena-preview-bar" id="btn-arena-pill" style="cursor:default">
             <span class="icon-slot" id="title-arena-icon" data-toy-icon="arena_workshop" data-size="20"></span>
             <span id="title-arena-name">玩具工坊</span>
             <span class="arena-preview-tag" id="title-arena-tag">經典 5 關</span>
-          </button>
+          </div>
         </div>
 
         <div class="meta-row">
@@ -1595,6 +1608,6 @@
   </div>
 
   <script type="module" src="dist/bundle.js?v=20261208-bubble-contract"></script>
-  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=2"></script>
 </body>
 </html>

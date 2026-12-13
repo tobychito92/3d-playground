@@ -125,7 +125,7 @@ function title(){
   document.documentElement.lang=t('zh-Hant','en')
   $('logo').innerHTML=t('雲上郵差','Cloud Post')+'<b>2</b>'
   $('sub').textContent=t('SKYBOUND EXPRESS','SKYBOUND EXPRESS')
-  $('utilities').innerHTML=btn('lang',t('EN','中文'))+btn('settings','⚙ '+t('設定','Settings'))
+  $('utilities').innerHTML='<a class="sky-back" href="../../">← '+t('遊樂場','Playground')+'</a>'+btn('lang',t('EN','中文'))+btn('settings','⚙ '+t('設定','Settings'))
   $('launch').innerHTML=btn('career','<span>▶　'+(s.delivered||s.cargo.length?t('繼續旅程','Continue'):t('展開旅程','Start career'))+'</span><small>'+s.mission+' / 60</small>','gold')+
     btn('modes',t('飛行模式','Flight modes'))+btn('garage',t('飛艇工場','Hangar'))
   $('base').innerHTML=btn('slots',t('生涯存檔','Saves'))+btn('office',t('郵局','Office'))+btn('journal',t('圖鑑','Journal'))+'<a class="link" href="../">'+t('舊版 ↗','Classic ↗')+'</a>'
@@ -229,6 +229,7 @@ function pause(){
   auto=false
   modal('pause',t('航程暫停','Paused'),row(btn('resume',t('繼續飛行','Resume'),'gold'),btn('map',t('地圖','Map'),'line'))+
    row(btn('journal',t('探索圖鑑','Journal'),'line'),btn('settings',t('設定及操作','Settings & controls'),'line'))+
+   '<a class="sky-back" href="../../">← '+t('遊樂場','Playground')+'</a>'+
    row(btn('photo',t('攝影模式','Photo mode'),'line'),btn('reset',t('回上個泊位','Recover'),'line'),btn('home',t('回主頁','Home'),'dark'))+
    (session?'':cargoList()),close,true)
 }

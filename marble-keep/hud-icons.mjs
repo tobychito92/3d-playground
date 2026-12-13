@@ -1,6 +1,6 @@
 // The two game screens have independent bindings. Keep these stable across reordering.
 export const marbleKeys = Object.freeze({
-  plain:"1", ember:"2", storm:"3", split:"4", frost:"5", void:"7", crit:"8", iron:"9"
+  plain:"1", ember:"2", storm:"3", split:"4", frost:"5", void:"6", crit:"7", iron:"8"
 });
 export function marbleShortcut(event){
   if(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing ||

@@ -6574,7 +6574,6 @@ var HudController = class {
     };
     const closeArenas = () => this.screenArenas.classList.add("hidden");
     document.getElementById("btn-arenas").addEventListener("click", openArenas);
-    document.getElementById("btn-arena-pill").addEventListener("click", openArenas);
     document.getElementById("btn-arenas-close").addEventListener("click", closeArenas);
     this.screenArenas.addEventListener("click", (e) => {
       if (e.target === this.screenArenas) closeArenas();
@@ -7290,7 +7289,7 @@ var BubbleSquadGame = class {
     this.hud.updateTitleMeta(this.getSeedLabel(), this.isDailySeed, this.records);
     this.hud.syncSelectedArenaPill(this.arenaId);
     this.hud.setScreen("title");
-    for (const id of ["btn-start", "btn-arenas", "btn-arena-pill"]) {
+    for (const id of ["btn-start", "btn-arenas"]) {
       document.getElementById(id).disabled = false;
     }
     this.syncWindowState();

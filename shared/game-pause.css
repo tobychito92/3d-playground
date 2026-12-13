@@ -58,3 +58,17 @@
 :root[data-arcade-game=parking] .hud-top{right:max(58px,calc(env(safe-area-inset-right) + 52px))}
 :root[data-arcade-game=post] #screen-hud{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(50px,1fr);padding-inline-end:max(56px,calc(env(safe-area-inset-right) + 52px))}
 :root[data-arcade-game=post] .compass-card{max-width:100%;min-width:0}
+
+
+.arcade-back,.arcade-pause-dialog button:not([data-arcade-resume]){
+ display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+ width:fit-content;max-width:100%;min-height:36px;padding:6px 13px;margin:6px auto 0;
+ font:700 14px/1.25 system-ui,sans-serif;white-space:nowrap;border-radius:22px;
+ background:#243349;color:#fff;border:1px solid #ffffff65;pointer-events:auto;text-decoration:none;
+}
+.arcade-back:hover,.arcade-pause-dialog button:hover{filter:brightness(1.25)}
+.arcade-back:focus-visible{outline:3px solid #38acf8;outline-offset:2px}
+.arcade-pause-dialog button:not([data-arcade-resume]),.arcade-pause-dialog .arcade-back{width:100%;min-height:44px}
+.arcade-pause-dialog{max-height:92dvh;overflow:auto}
+.title-top-bar .arcade-back,.masthead .arcade-back,.title-footer-meta .arcade-back,#binder-body .arcade-back{display:inline-flex;margin:0 3px;font-size:12px;padding:5px 9px}
+#options-drawer:not([data-mode="playing"]) .arcade-back{display:none}

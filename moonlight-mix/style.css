@@ -916,8 +916,8 @@ button:disabled {
 @media (max-width: 760px) {
   .ingredient-plaque {
     font-size: 13.5px;
-    padding: 4px 9px;
-    gap: 5px;
+    padding: 5px 7px;
+    gap: 4px;
   }
   .plaque-swatch {
     width: 7px;
@@ -931,7 +931,7 @@ button:disabled {
     font-size: 11px;
   }
   .shop-btn span {
-    display: none;
+    display: inline;white-space:nowrap;
   }
   .guest-ticket-chip {
     padding: 4px 8px;

@@ -6,15 +6,29 @@
   <title>月光小酌 · Moonlight Mix</title>
   <link rel="stylesheet" href="style.css?v=nightcraft1">
   <script src="../shared/3d-start.js?v=1"></script>
-  <link rel="stylesheet" href="../shared/game-pause.css?v=1">
+  <link rel="stylesheet" href="../shared/game-pause.css?v=2">
 </head>
 <body>
+  <div id="scene-loading" role="status" style="position:fixed;inset:0;display:grid;place-items:center;z-index:99999;background:#1c2538;color:#ffe4aa;font:700 17px system-ui;letter-spacing:.12em">載入 3D 場景中…</div>
+  <script>
+    const loadingScreen=document.getElementById('scene-loading');
+    const loadingWatch=new MutationObserver(()=>{
+      if(!document.querySelector('#start-btn'))return;
+      loadingWatch.disconnect();
+      requestAnimationFrame(()=>requestAnimationFrame(()=>loadingScreen.remove()));
+    });
+    loadingWatch.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+    setTimeout(()=>{
+      if(!loadingScreen.isConnected)return;
+      loadingScreen.innerHTML='<div>載入需時較長　<a style="color:white" href="">重試</a>　<a style="color:white" href="../">← 遊樂場</a></div>';
+    },20000);
+  </script>
   <div id="app">
     <canvas id="game-canvas"></canvas>
     <div id="moon-glass-gauge" aria-hidden="true" hidden><b></b><i></i></div>
     <div id="ui-root"></div>
   </div>
   <script type="module" src="bundle.js?v=nightcraft1"></script>
-  <script type="module" src="../shared/game-pause.mjs?v=1"></script>
+  <script type="module" src="../shared/game-pause.mjs?v=2"></script>
 </body>
 </html>

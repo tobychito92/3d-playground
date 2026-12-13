@@ -54,8 +54,8 @@ button, summary, select {touch-action:manipulation}
  .ammo-pill{padding:5px;gap:3px;min-height:43px}
  .ammo-status,:lang(en) .ammo-status{inline-size:6.5em;font-size:9px;padding-inline:3px;overflow:hidden;text-overflow:ellipsis}
  .aim-cue{display:none}
- #btn-fast-forward{display:none}
- .hud-right #btn-restart,.hud-right #btn-lang{display:none}
+ #btn-fast-forward{display:flex;position:absolute;right:8px;bottom:82px;min-width:44px;min-height:44px;align-items:center;justify-content:center}
+ .hud-right #btn-restart,.hud-right #btn-lang{display:inline-flex;align-items:center;justify-content:center}
  .v2-modes,.title-actions{gap:5px}
  .v2-card-tip{display:none}
  .v2-card-rank{font-size:10px}

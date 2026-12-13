@@ -4,6 +4,44 @@ const $=s=>document.querySelector(s);
 const en=()=>root.lang.toLowerCase().startsWith('en');
 const copy=()=>en()?['Pause','Paused','Resume']:['暫停','遊戲暫停','繼續'];
 const visible=e=>!!(e&&!e.hidden&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
+const playground=new URL('../',import.meta.url).href;
+function backLink(){
+  const link=document.createElement('a');
+  link.className='arcade-back';
+  link.href=playground;
+  link.textContent=en()?'← Playground':'← 遊樂場';
+  return link;
+}
+const titleAnchor={
+  parking:'.title-top-bar > :last-child',marble:'.title-plaque',bar:'.title-top-bar',
+  cafe:'.shift-card',bubble:'#screen-title .craft-card',wash:'#title-overlay .title-header',
+  yokai:'.title-sticker',scrap:'#title-screen .title-footer-meta',lantern:'#screen-title .masthead'
+}[mode];
+function titleLink(){
+  const target=titleAnchor && $(titleAnchor);
+  if(!target)return;
+  const old=target.querySelector('.arcade-back');
+  if(!old)target.append(backLink());
+  else old.textContent=en()?'← Playground':'← 遊樂場';
+}
+titleLink();
+if(titleAnchor){
+  // Only these games create or replace their title DOM after boot.
+  if(['parking','marble','bar','cafe'].includes(mode))new MutationObserver(records=>{
+    if(records.some(r=>[...r.addedNodes].some(n=>
+      n.nodeType===1&&(n.matches(titleAnchor)||n.querySelector(titleAnchor)))))titleLink();
+  }).observe(document.body,{childList:true,subtree:true});
+  new MutationObserver(titleLink).observe(root,{attributes:true,attributeFilter:['lang']});
+}
+if(mode==='bubble'||mode==='cafe'){
+  window.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    const done=$(mode==='bubble'?'#btn-help-close':'#btn-close-help');
+    if(!visible(done))return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!event.repeat)done.click();
+  },true);
+}
 const native={
   yokai:['#btn-pause','#pause-screen .modal-card','#btn-pause-resume'],
   scrap:['#btn-pause','#world-modal:has([data-tab="settings"].active) .binder-panel','#binder-body button[data-arcade-resume]'],
@@ -24,6 +62,10 @@ if(native){
       if(mode==='bar'||!btn.getAttribute('aria-label'))btn.setAttribute('aria-label',copy()[0]);
     }
     if(card&&!card.hasAttribute('data-arcade-panel'))card.dataset.arcadePanel='';
+    if(card&&go){
+      const destination=mode==='scrap'?go.parentElement:card;
+      if(!destination.querySelector('.arcade-back'))destination.append(backLink());
+    }
     if(go&&!go.hasAttribute('data-arcade-resume'))go.dataset.arcadeResume='';
   }
   const observer=new MutationObserver(records=>{
@@ -49,6 +91,18 @@ if(native){
   dialog.innerHTML='<div class="arcade-pause-emblem" aria-hidden="true"></div><h2 id="arcade-pause-heading"></h2><button type="button" data-arcade-resume autofocus></button>';
   document.body.append(dialog);
   const resume=dialog.querySelector('button');
+  if(mode!=='duel'){
+    const retry=document.createElement('button'), home=document.createElement('button');
+    retry.type=home.type='button';
+    retry.onclick=()=>{
+      const game=owner;
+      close();
+      if(mode==='parking')$('#h-retry-btn').click();
+      else {game.restart();if(mode==='lantern')game.deploy();}
+    };
+    home.onclick=()=>location.reload();
+    dialog.append(retry,home,backLink());
+  }
   let trigger=null, owner=null, beforeFocus=null;
   const handle=()=>mode==='duel'?window.arcadeDuel:window.game;
   const active=h=>!document.hidden&&(
@@ -64,6 +118,12 @@ if(native){
     h.pause();
     const [,header,label]=copy();
     dialog.querySelector('h2').textContent=header; resume.textContent=label;
+    if(mode!=='duel'){
+      const [,retry,home]=dialog.querySelectorAll('button');
+      retry.textContent=en()?'Restart':'重玩本關';
+      home.textContent=en()?'Title screen':'返回主頁';
+      dialog.querySelector('a').textContent=en()?'← Playground':'← 遊樂場';
+    }
     trigger?.setAttribute('aria-expanded','true');
     dialog.showModal();resume.focus();
     return true;
