@@ -1,10 +1,12 @@
+import {homeText,gameCopy,homeGameLabel,homeDate,languageEvent} from '../shared/home-language.mjs?v=public-1';
 import {config} from './config.mjs';
 import {games} from './catalog.mjs?v=4';
-import {connect,rpc,el,stamp} from './client.mjs';
+import {connect,rpc,el} from './client.mjs';
 
 const qas=[...document.querySelectorAll('.game-tile')];
 const browserKey='arcade-feedback-browser-v1';
 const states=[];
+function setNote(view,key){view.noteKey=key;view.note.textContent=homeText(key);}
 let client,browserId,proof='',challengeLoader,widget,authJob=null;
 const challenge=el('div');
 function node(tag,label,css){
@@ -35,7 +37,7 @@ async function auth(view){
   const widgetApi=await turnstile();
   await new Promise((resolve,reject)=>{
    view.challengeSlot.append(challenge);
-   view.note.textContent='驗證中，完成後會自動提交。';
+   setNote(view,'challenge');
    const timeout=setTimeout(()=>{reject(Error('captcha'));},90000);
    const finish=(error,value)=>{
     clearTimeout(timeout);if(error)reject(error);else resolve(value);
@@ -61,26 +63,36 @@ function render(view,data){
  if(!view.details.open)return;
  view.list.replaceChildren();
  for(const c of data.comments||[]){
-  const row=node('article',undefined,'qa-comment');row.append(el('strong',c.nickname),el('small',stamp(c.created_at)),el('p',c.body));view.list.append(row);
+  const row=node('article',undefined,'qa-comment');row.append(el('strong',c.nickname),el('small',homeDate(c.created_at)),el('p',c.body));view.list.append(row);
  }
- if(!view.list.childElementCount)view.list.append(el('p','暫時未有留言。'));
+ if(!view.list.childElementCount)view.list.append(el('p',homeText('empty')));
 }
 async function refresh(view){
  if(!client)return;
  try{const data=await rpc(client,'arcade_feedback',{p_game:view.slug});if(data)render(view,data);}
- catch{view.note.textContent='暫時讀唔到回饋。';}
+ catch{setNote(view,'unreadable');}
 }
 async function action(view,fn){
  if(view.busy||!client||!config.captchaSiteKey)return;
  view.busy=true;view.bar.setAttribute('aria-busy','true');
  try{await auth(view);await fn();}
  catch(e){
-  view.note.textContent=e.message==='captcha'?'驗證未完成，請再試。':'暫時提交唔到，請再試。';
+  setNote(view,e.message==='captcha'?'verifyFailed':'failed');
   if(widget!==undefined&&window.turnstile){window.turnstile.remove(widget);widget=undefined;}challenge.remove();proof='';
  }finally{view.busy=false;view.bar.removeAttribute('aria-busy');}
 }
-function label(text,input){
- const l=el('label');l.append(el('span',text),input);return l;
+function label(key,input){
+ const l=el('label'),text=el('span',homeText(key));text.dataset.qaText=key;l.append(text,input);return l;
+}
+function localize(view){
+ const [game]=gameCopy(view.slug);
+ view.up.setAttribute('aria-label',homeGameLabel('like',game));
+ view.down.setAttribute('aria-label',homeGameLabel('dislike',game));
+ view.submit.textContent=homeText('send');
+ for(const span of view.details.querySelectorAll('[data-qa-text]'))
+  span.textContent=homeText(span.dataset.qaText);
+ if(view.noteKey)setNote(view,view.noteKey);
+ if(view.data&&view.details.open)render(view,view.data);
 }
 function build(tile){
  const ref=tile.querySelector('.feedback-link');
@@ -90,36 +102,37 @@ function build(tile){
  const bar=node('div',undefined,'qa-bar'),note=node('p',undefined,'qa-state'),details=node('details',undefined,'qa-details');
  note.setAttribute('role','status');
  const up=node('button','👍','qa-vote'),down=node('button','👎','qa-vote');
- up.setAttribute('aria-label','喜歡《'+games[slug][0]+'》');
- down.setAttribute('aria-label','唔喜歡《'+games[slug][0]+'》');
  for(const btn of [up,down]){btn.type='button';btn.setAttribute('aria-pressed','false');btn.disabled=true;}
- const nickname=el('input'),body=el('textarea'),form=node('form',undefined,'qa-form'),submit=node('button','發表留言','qa-send');
+ const nickname=el('input'),body=el('textarea'),form=node('form',undefined,'qa-form'),submit=node('button',homeText('send'),'qa-send');
  nickname.maxLength=24;nickname.required=true;nickname.autocomplete='nickname';body.maxLength=500;body.required=true;body.rows=3;
  const list=node('div',undefined,'qa-list'),challengeSlot=node('div',undefined,'qa-challenge');
- submit.disabled=true;form.append(label('暱稱',nickname),label('留言',body),submit);
- details.append(el('summary','💬 留言'),form,el('small','請勿貼私人資料。可疑留言會先待審。'),list);
+ submit.disabled=true;form.append(label('nickname',nickname),label('comment',body),submit);
+ const summary=el('summary'),bubble=el('span','💬'),comment=el('span',homeText('comments')),privacy=el('small',homeText('privacy'));
+ bubble.setAttribute('aria-hidden','true');comment.dataset.qaText='comments';privacy.dataset.qaText='privacy';
+ summary.append(bubble,' ',comment);details.append(summary,form,privacy,list);
  bar.append(up,down);ref.after(bar,details,note,challengeSlot);ref.hidden=true;
  const voteKey='arcade-feedback-vote-'+slug;
  const view={slug,bar,note,details,up,down,submit,list,challengeSlot,vote:Number(read(voteKey)||0),busy:false,data:null};
  for(const [button,vote] of [[up,1],[down,-1]])button.addEventListener('click',()=>void action(view,async()=>{
   const next=view.vote===vote?0:vote;
   await rpc(client,'arcade_vote',{p_game:slug,p_vote:next,p_browser:browserId});
-  view.vote=next;save(voteKey,String(next));view.note.textContent=next?'已記錄。':'已取消投票。';await refresh(view);
+  view.vote=next;save(voteKey,String(next));setNote(view,next?'saved':'removed');await refresh(view);
  }));
  details.addEventListener('toggle',()=>{if(details.open){if(view.data)render(view,view.data);void refresh(view);}});
  form.addEventListener('submit',event=>{
   event.preventDefault();const p_nickname=nickname.value.trim(),p_body=body.value.trim();
-  if(!p_nickname||!p_body){view.note.textContent='請填暱稱同留言。';return;}
+  if(!p_nickname||!p_body){setNote(view,'fill');return;}
   void action(view,async()=>{
     const r=await rpc(client,'arcade_comment',{p_game:slug,p_nickname,p_body});
     if(r==='published'||r==='pending')body.value='';
-    view.note.textContent={published:'留言已出。',pending:'留言已提交，待審批。',blocked:'未能提交，請避免重複內容或多條連結。',rate_limited:'留言太密，請遲啲再試。'}[r]||'暫時提交唔到。';
+    setNote(view,['published','pending','blocked','rate_limited'].includes(r)?r:'failed');
     if(r==='published')await refresh(view);
   });
  });
- states.push(view);
+ localize(view);states.push(view);
 }
 for(const tile of qas)build(tile);
+document.addEventListener(languageEvent,()=>states.forEach(localize));
 try{
  client=await connect();
  if(client){
@@ -129,5 +142,5 @@ try{
    view.up.disabled=!writable;view.down.disabled=!writable;view.submit.disabled=!writable;
    void refresh(view);
   }
- }else for(const view of states)view.note.textContent='回饋暫未開放。';
-}catch{for(const view of states)view.note.textContent='回饋暫未開放，遊戲可以照玩。';}
+ }else for(const view of states)setNote(view,'unavailable');
+}catch{for(const view of states)setNote(view,'unavailablePlay');}

@@ -1,3 +1,4 @@
+import {homeText,gameCopy,languageEvent,currentHomeLanguage} from './home-language.mjs?v=public-1';
 /* Read-only adapters for saves on the same GitHub Pages origin. Do not use
    feedback, account data or fake a win from a high score. */
 const deck=[
@@ -64,24 +65,25 @@ export function readMedals(storage){
     'hong-kong-parking-diary':rank(parking.some(v=>['bronze','silver','gold'].includes(v)),parking.includes('gold'))
   };
 }
-const labels={locked:'未有紀錄',cleared:'已過關',gold:'金牌／三星'};
 function draw(){
   const rail=document.getElementById('medal-list');if(!rail)return;
   const summary=document.getElementById('medal-status'),data=readMedals({getItem:key=>window.localStorage.getItem(key)});
   const total=medalGames.filter(([key])=>data[key]!=='locked').length;
-  summary.textContent='已取得 '+total+' / '+medalGames.length+' 款遊戲嘅勳章';
-  const nodes=medalGames.map(([key,name,icon])=>{
+  summary.textContent=homeText('medalCount').replace('{count}',total).replace('{total}',medalGames.length);
+  const nodes=medalGames.map(([key,zhName,icon])=>{
+    const name=currentHomeLanguage()==='en'?gameCopy(key)[0]:zhName;
+    const label=homeText(data[key]);
     const a=document.createElement('a');a.className='medal-chip';
     a.href='#game-'+key;
     a.dataset.medal=data[key];
-    a.title=name+'：'+labels[data[key]];
+    a.title=name+(currentHomeLanguage()==='en'?': ':'：')+label;
     a.setAttribute('aria-label',a.title);
     const img=document.createElement('span');if(key==='monster-wash'){
       img.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M7 14q2-2 5 0t5 0M6 6h5m4 0h3"/></svg>';
     }else img.textContent=icon;
     img.setAttribute('aria-hidden','true');
     const txt=document.createElement('span');txt.textContent=name;
-    const note=document.createElement('small');note.textContent=labels[data[key]];
+    const note=document.createElement('small');note.textContent=label;
     a.append(img,txt,note);return a;
   });
   const active=document.activeElement?.getAttribute('href');
@@ -91,6 +93,7 @@ function draw(){
 }
 if(typeof window!=='undefined'){
   draw();
+  document.addEventListener(languageEvent,draw);
   window.addEventListener('pageshow',draw);
   window.addEventListener('storage',draw);
 }
