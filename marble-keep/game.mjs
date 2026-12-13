@@ -2022,16 +2022,27 @@ var PinballSim = class {
     }
   }
   /** Same fixed substeps as live ball flight; fixtures are projected, enemies are not. */
-  computeAimTrajectory(dirX,dirZ,power01,owner=1){
+  computeAimTrajectory(dirX,dirZ,power01,owner=1,showCues=false){
     const len=Math.hypot(dirX,dirZ);if(!Number.isFinite(len)||len<.001||!Number.isFinite(power01))return [];
     let nx=dirX/len,nz=Math.min(-.22,dirZ/len);const norm=Math.hypot(nx,nz);nx/=norm;nz/=norm;
     const power=Math.max(.15,Math.min(1,power01)), id=this.nextMarbleId;
     const animated=this.devices.some(d=>d.kind==="paddle")||campaignHazards(this.playedWorld,Math.min(this.stageIndex,8)).length||this.world.rule;
     const key=[nx.toFixed(4),nz.toFixed(4),power.toFixed(3),owner,this.loadedElement,this.stageIndex,this.playedWorld,this.mode,id,animated?Math.floor(this.waveTime*8):0,this.bambooHP?.join(),...this.devices.map(d=>[d.id,d.tier,(d.hotUntil||0)>this.time]),this.fieldEffects.length].join("/");
+    const withCues=showCues&&this.mode==="campaign"&&!this.duelMode&&owner===1;
+    const cacheKey=withCues?key+"/cues":key;
     this.aimCaches??=new Map();
-    if(this.aimCaches.get(owner)?.key===key)return this.aimCaches.get(owner).points;
+    if(this.aimCaches.get(owner)?.key===cacheKey)return this.aimCaches.get(owner).points;
+    const cues=withCues?{device:null,lava:null}:null;
     const ghost=new PinballSim({onSound(){},onSpark(){},onFloatingCue(){},onHudDirty(){}});
     Object.assign(ghost,{aimSafety:true,mode:this.mode,modeStage:this.modeStage,chapterIndex:this.chapterIndex,stageIndex:this.stageIndex,walls:this.walls,devices:this.devices.map(d=>({...d})),duelMode:this.duelMode,nextMarbleId:id,runRanks:this.runRanks,waveTime:this.waveTime,time:this.time,bambooHP:[...(this.bambooHP||[2,2])],fieldEffects:this.fieldEffects.map(f=>({...f}))});
+    if(cues){
+      // Observe only the projected ball's existing device hooks. A wall bank
+      // doesn't call these; real shots never run these ghost-only wrappers.
+      const note=(m,id)=>{cues.device??={deviceId:id,x:m.x,y:m.hopY+.44,z:m.z};};
+      const trigger=ghost.recordDeviceTrigger, boost=ghost.markBoostLink;
+      ghost.recordDeviceTrigger=function(m,id){note(m,id);return trigger.call(this,m,id);};
+      ghost.markBoostLink=function(m,d){note(m,d.id);return boost.call(this,m,d);};
+    }
     const speed=(BOARD.MIN_LAUNCH_SPEED+power*(BOARD.MAX_LAUNCH_SPEED-BOARD.MIN_LAUNCH_SPEED))*MARBLE_ELEMENTS[this.loadedElement].speed;
     const m=ghost.createLaunchedMarble(nx*speed,nz*speed);m.element=this.loadedElement;
     if(this.mode==="coop")m.x=owner===2?1.65:-1.65;
@@ -2046,9 +2057,10 @@ var PinballSim = class {
       const bank=(m.banks||0)>lastBanks;lastBanks=m.banks||0;
       const warp=Math.hypot(m.x-ox,m.z-oz)>1.5;
       if(frame%4===0||bank||end||warp)points.push({x:m.x,y:m.hopY+.44,z:m.z,bank:bank||warp,bankNumber:lastBanks,end,frame});
+      if(cues&&end==="lava")cues.lava={x:m.x,y:m.hopY+.44,z:m.z};
       if(end||points.length>=36)break;
     }
-    this.aimCaches.set(owner,{key,points});return points;
+    this.aimCaches.set(owner,{key:cacheKey,points,cues});return points;
   }
 };
 
@@ -2941,7 +2953,47 @@ var DioramaRenderer = class {
     this.expansionRailGroup = g;
     this.boardGroup.add(g);
   }
-  syncAndRender(sim, dt, aimPoints) {
+  syncAimCues(cues) {
+    // Two reusable, high-contrast shapes; don't allocate them for the default
+    // setting or in any other mode.
+    if ((cues?.device || cues?.lava) && !this.aimCueSprites) {
+      const makeCue = (kind) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 64;
+        const ctx = canvas.getContext("2d");
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        if (kind === "device") {
+          ctx.moveTo(32, 8); ctx.lineTo(56, 32); ctx.lineTo(32, 56); ctx.lineTo(8, 32); ctx.closePath();
+        } else {
+          ctx.moveTo(14, 14); ctx.lineTo(50, 50); ctx.moveTo(50, 14); ctx.lineTo(14, 50);
+        }
+        ctx.lineWidth = 13;
+        ctx.strokeStyle = "#21192b";
+        ctx.stroke();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = kind === "device" ? "#fff1bc" : "#ff9a78";
+        ctx.stroke();
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: new THREE.CanvasTexture(canvas), depthTest: false, depthWrite: false
+        }));
+        sprite.scale.set(.72, .72, 1);
+        sprite.renderOrder = 12;
+        sprite.visible = false;
+        this.boardGroup.add(sprite);
+        return sprite;
+      };
+      this.aimCueSprites = { device: makeCue("device"), lava: makeCue("lava") };
+    }
+    if (!this.aimCueSprites) return;
+    for (const kind of ["device","lava"]) {
+      const marker = this.aimCueSprites[kind], point = cues?.[kind];
+      marker.visible = !!point;
+      if (point) marker.position.set(point.x, point.y + .22, point.z);
+    }
+  }
+  syncAndRender(sim, dt, aimPoints, aimCues = null) {
     this.chapterScenery.setChapter(sim.playedWorld);
     const glow=this.toyFinish.step(sim,sim.screen!=="title"), skin=SKINS.find(s=>s.id===sim.profile.skin);
     if(!sim.duelMode){
@@ -3084,6 +3136,7 @@ var DioramaRenderer = class {
         dot.visible = false;
       }
     }
+    if(aimCues||this.aimCueSprites)this.syncAimCues(sim.screen==="playing"&&!sim.paused&&sim.mode==="campaign"&&!sim.duelMode&&aimPoints.length?aimCues:null);
     const activeIds = /* @__PURE__ */ new Set();
     for (const e of sim.enemies) {
       if (!e.alive) continue;
@@ -3464,7 +3517,7 @@ var UiController = class {
         <div class="marble-loadout"><button id="v2-marble-menu" type="button" class="clay-btn" aria-expanded="false"></button><div id="marble-palette" class="clay-pill marble-palette" role="group"></div><small id="marble-selection" class="marble-selection" role="status"></small></div>
         <button id="v2-ult" type="button" class="clay-btn" aria-label="Siege Burst"></button>
         <button id="v2-p2" type="button" class="clay-btn hidden">● P2</button>
-        <details id="v2-aim"><summary>◎</summary><div><label id="v2-aim-power" for="v2-power"></label><input id="v2-power" type="range" min=".30" max="1" step=".01" value=".78"><button id="v2-left" type="button" class="clay-btn" aria-label="←">‹</button><button id="v2-right" type="button" class="clay-btn" aria-label="→">›</button><button id="v2-input" type="button" class="clay-btn"></button></div></details>
+        <details id="v2-aim"><summary>◎</summary><div><label id="v2-aim-power" for="v2-power"></label><input id="v2-power" type="range" min=".30" max="1" step=".01" value=".78"><button id="v2-left" type="button" class="clay-btn" aria-label="←">‹</button><button id="v2-right" type="button" class="clay-btn" aria-label="→">›</button><button id="v2-input" type="button" class="clay-btn"></button><aside id="v2-aim-cue-controls" class="hidden"><button id="v2-aim-cues" type="button" class="clay-btn" aria-pressed="false"></button><small id="v2-aim-cue-legend" class="hidden"></small></aside></div></details>
         <button id="btn-fast-forward" class="clay-btn speed-btn" type="button" aria-pressed="false">2×</button>
         <div id="aim-cue" class="aim-cue"></div>
       </div>
@@ -3596,6 +3649,7 @@ var UiController = class {
     el("v2-right").addEventListener("click",()=>this.handlers.onNudge(1));
     el("v2-power").addEventListener("input",ev=>this.handlers.onPower(Number(ev.target.value)));
     el("v2-input").addEventListener("click",()=>this.handlers.onInputSwitch());
+    el("v2-aim-cues").addEventListener("click",()=>this.handlers.onAimCueSwitch());
     el("v2-device").addEventListener("change",ev=>this.handlers.onSandboxKind(ev.target.value));
     el("v2-rotate").addEventListener("click",()=>this.handlers.onSandboxRotate());
     el("v2-draw").addEventListener("click",()=>this.handlers.onSandboxToggle());
@@ -3818,6 +3872,14 @@ var UiController = class {
     el("v2-aim").querySelector("summary").setAttribute("aria-label",zh?"微調瞄準":"Aim adjustments");
     el("v2-aim-power").textContent=zh?"力度":"Power";
     el("v2-input").textContent=this.handlers.getTap()?(zh?"點選瞄準":"Tap to aim"):(zh?"拖放發射":"Drag to shoot");
+    const campaignCues=playing&&sim.mode==="campaign"&&!sim.duelMode;
+    const cuesOn=campaignCues&&this.handlers.getAimCues();
+    el("v2-aim-cue-controls").classList.toggle("hidden",!campaignCues);
+    el("v2-aim-cues").textContent=zh?"彈道提示":"Aim cues";
+    el("v2-aim-cues").setAttribute("aria-pressed",String(cuesOn));
+    el("v2-aim-cue-legend").textContent=zh?"◇ 機關　× 熔岩":"◇ Device · × Lava";
+    el("v2-aim-cue-legend").title=zh?"彈道只係估算，唔計敵人。":"Estimate only; does not include enemies.";
+    el("v2-aim-cue-legend").classList.toggle("hidden",!cuesOn);
     el("v2-build").classList.toggle("hidden",!playing||sim.mode!=="sandbox");
     el("v2-draw").textContent=this.handlers.getDraw()?(zh?"擺放中":"Build"):(zh?"試射中":"Test");
     el("v2-skip").textContent=zh?"跳過":"Skip";
@@ -4024,6 +4086,10 @@ async function bootstrap() {
   let chosenMode="campaign",aim2=0,sandboxKind="bumper",sandboxRotation=0,sandboxDraw=true;
   let tapAim=window.matchMedia("(pointer: coarse)").matches;
   void loadSetting("v2-input").then(v=>{if(v!==null){tapAim=v==="tap";hudDirty=true;}});
+  let showAimCues = false, aimCueTouched = false;
+  void loadSetting("campaign_aim_cues").then(v=>{
+    if(!aimCueTouched){showAimCues=v==="1";hudDirty=true;}
+  });
   const speedInputs = new Set();
   const clearSpeedInputs = () => {
     speedInputs.clear();
@@ -4075,7 +4141,12 @@ async function bootstrap() {
   const applyAngle=a=>{keyAimAngle=Math.max(-1.22,Math.min(1.22,a));aimDirX=Math.sin(keyAimAngle);aimDirZ=-Math.cos(keyAimAngle);};
   const startV2=()=>{aim2=0;sim.startMode(chosenMode,sim.chapterIndex);};
   const ui = new UiController(uiRoot, {
-    getMode:()=>chosenMode, getTap:()=>tapAim,getDraw:()=>sandboxDraw,
+    getMode:()=>chosenMode, getTap:()=>tapAim,getDraw:()=>sandboxDraw,getAimCues:()=>showAimCues,
+    onAimCueSwitch:()=>{
+      if(sim.screen!=="playing"||sim.mode!=="campaign"||sim.duelMode)return;
+      aimCueTouched=true;showAimCues=!showAimCues;
+      saveSetting("campaign_aim_cues",showAimCues?"1":"0");hudDirty=true;
+    },
     onMode:k=>{if(Object.hasOwn(MODES,k)){chosenMode=k;hudDirty=true;}},
     onResumeV2:()=>{audio.unlock();if(sim.restoreCheckpoint(sim.profile.checkpoint))chosenMode=sim.mode;},
     onSkin:k=>{
@@ -4499,15 +4570,16 @@ async function bootstrap() {
         hudDirty = false;
       }
     }
-    let aimPts = [];
+    let aimPts = [], aimCues = null;
     if (sim.screen === "playing" && (sim.availableMarbles > 0 || aimPointerId !== null)) {
-      aimPts=sim.computeAimTrajectory(aimDirX,aimDirZ,aimPower);
+      aimPts=sim.computeAimTrajectory(aimDirX,aimDirZ,aimPower,1,showAimCues);
+      if(showAimCues&&aimPts.length)aimCues=sim.aimCaches?.get(1)?.cues;
       if(sim.mode==="coop"){
         const p2=sim.computeAimTrajectory(Math.sin(aim2),-Math.cos(aim2),aimPower,2);
         aimPts=[...aimPts,...p2.map((p,i)=>({...p,owner:2,index:i,count:p2.length}))];
       }
     }
-    renderer.syncAndRender(sim, dt, aimPts);
+    renderer.syncAndRender(sim, dt, aimPts, aimCues);
   };
   requestAnimationFrame(animate);
 }

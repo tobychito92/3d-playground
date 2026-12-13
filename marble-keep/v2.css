@@ -40,6 +40,10 @@ button, summary, select {touch-action:manipulation}
 #v2-aim div :is(label,input,#v2-input){grid-column:1/-1}
 #v2-aim input{width:100%;accent-color:#efb67e}
 #v2-aim div button{min-height:36px}
+#v2-aim-cue-controls{grid-column:1/-1;display:grid;gap:4px}
+#v2-aim-cue-controls #v2-aim-cues{min-height:44px;padding:4px 8px;font-size:13px}
+#v2-aim-cues[aria-pressed=true]{background:#285b55;border-color:#92ccb6}
+#v2-aim-cue-legend{color:#fff0cc;padding:2px;text-align:center;line-height:1.3}
 #v2-marble-menu{display:none}
 .marble-selection{max-height:1.35em;overflow:hidden}
 .ammo-status{min-height:1.65em}
