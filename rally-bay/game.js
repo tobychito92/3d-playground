@@ -1,149 +1,552 @@
-import * as T from "three";
-import { bay } from "./bay.js";
-import { athlete } from "./athlete.js";
-import { orb, group, ink, lime, pi, rod, batch } from "./art.js";
-import { Match, colors, names } from "./match.mjs";
+import { Replay } from "./replay.mjs";
+import { Match, modes } from "./match.mjs";
+import { levels, rivals } from "./opponent.mjs";
+import { names, colors } from "./physics.mjs";
+import { skies } from "./coast.js";
+import { kits } from "./athlete.js";
+import { View } from "./view.js";
+import { courtSound } from "./sound.js";
+
 const $ = (s) => document.querySelector(s);
-const game = new Match(),
-  scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(50, 1, 0.04, 140);
-const r = new T.WebGLRenderer({ antialias: true });
-document.body.append(r.domElement);
-r.shadowMap.enabled = true;
-r.shadowMap.type = T.PCFSoftShadowMap;
-let quality = 1,
-  slowFrames = 0;
-function resize() {
-  cam.aspect = innerWidth / innerHeight;
-  cam.fov = Math.max(48, Math.min(78, 49 / cam.aspect));
-  cam.updateProjectionMatrix();
-  r.setPixelRatio(
-    Math.min(devicePixelRatio, 1.6, 1800 / innerWidth, 1550 / innerHeight) *
-      quality,
-  );
-  r.setSize(innerWidth, innerHeight);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const put = (s, t) => {
+  const o = $(s);
+  if (o.textContent !== String(t)) o.textContent = t;
+};
+const icon = (name) =>
+  '<svg aria-hidden="true" class="icon"><use href="#' + name + '"/></svg>';
+const hex = (color) => "#" + color.toString(16).padStart(6, "0");
+const storageKey = "rallybay.v3";
+const prefs = {
+  kit: 0,
+  stage: 0,
+  sky: 0,
+  level: 1,
+  quality: 1,
+  auto: true,
+  sound: true,
+  champion: false,
+  bests: {},
+};
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (saved) {
+    for (const key of ["kit", "stage", "sky", "level", "quality"])
+      if (
+        Number.isInteger(saved[key]) &&
+        saved[key] >= 0 &&
+        saved[key] <= (key === "kit" ? 3 : 2)
+      )
+        prefs[key] = saved[key];
+    for (const key of ["auto", "sound", "champion"])
+      if (typeof saved[key] === "boolean") prefs[key] = saved[key];
+    for (const [key, val] of Object.entries(saved.bests || {}))
+      if (Number.isFinite(val) && val >= 0) prefs.bests[key] = val;
+  }
+} catch {}
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(prefs));
+  } catch {}
 }
-resize();
-window.addEventListener("resize", resize);
-bay(scene);
-const me = athlete(scene, game.you, false),
-  bot = athlete(scene, game.cpu, true);
-let ball = group(scene);
-orb(ball, 0xeaef00, 0, 0, 0, 0.103, 0.103, 0.103, 24);
-for (let j = 0; j < 30; j++) {
-  const y = 1 - (2 * (j + 0.5)) / 30,
-    a = j * 2.4,
-    r = Math.sqrt(1 - y * y);
-  let v = [r * Math.cos(a), y, r * Math.sin(a)];
-  rod(
-    ball,
-    0x707100,
-    v.map((c) => c * 0.094),
-    v.map((c) => c * 0.104),
-    0.013,
-    0.014,
-    8,
-  );
-}
-batch(ball, false).material.emissive.setHex(0x464500);
-// Draw a faint marker only where a player or the net obscures the ball.
-const marker = orb(scene, lime, 0, 0, 0, 0.115);
-marker.material = new T.MeshBasicMaterial({
-  color: lime,
-  depthFunc: T.GreaterDepth,
-  depthWrite: false,
-  transparent: true,
-  opacity: 0.65,
-});
-marker.renderOrder = 3;
-let shadow = orb(scene, ink, 0, 0.013, 0, 0.102, 0.005, 0.065);
-shadow.material = new T.MeshBasicMaterial({
-  color: ink,
-  transparent: true,
-  opacity: 0.54,
-});
-let ring = new T.Mesh(
-  new T.RingGeometry(0.32, 0.38, 48),
-  new T.MeshBasicMaterial({ color: lime, side: T.DoubleSide }),
-);
-scene.add(ring);
-ring.rotation.x = -pi / 2;
-const trail = Array.from({ length: 12 }, (_, i) => {
-  let m = orb(scene, lime, 0, 0, 0, 0.067 * (1 - i / 13));
-  m.material = new T.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0.68 * (1 - i / 12),
-    depthWrite: false,
-  });
-  return m;
-});
-const buttons = [...document.querySelectorAll("[data-shot]")],
-  keys = new Set(),
-  bindings = { Space: "drive", KeyJ: "smash", KeyK: "drop", KeyL: "spin" };
-let paused = false,
+const replay = new Replay();
+const fx = courtSound(),
+  game = new Match(Math.random, event);
+const view = new View(game, prefs);
+const menu = $("#modal"),
+  panel = $("#panel");
+const shots = $$("[data-shot]"),
+  keys = new Set();
+const bindings = {
+  Space: "drive",
+  KeyJ: "smash",
+  KeyK: "drop",
+  KeyL: "spin",
+  KeyI: "lob",
+};
+let home = true,
   held = null,
   joy = [0, 0],
-  time = 0,
-  prev = performance.now(),
-  lastShots = 0,
-  trailAge = 0;
-const dialog = $("dialog"),
-  axis = (a, b) => +(keys.has(a) || keys.has(b)),
-  aim = () =>
-    T.MathUtils.clamp(
-      joy[0] + axis("KeyD", "ArrowRight") - axis("KeyA", "ArrowLeft"),
-      -1,
+  flashUntil = -1,
+  flash = "",
+  newBest = false,
+  prev = 0;
+const pressed = (a, b) => +(keys.has(a) || keys.has(b));
+const horizontal = () =>
+  Math.max(
+    -1,
+    Math.min(
       1,
-    );
+      joy[0] + pressed("KeyD", "ArrowRight") - pressed("KeyA", "ArrowLeft"),
+    ),
+  );
+const aim = () => (keys.has("KeyQ") ? -1 : keys.has("KeyE") ? 1 : horizontal());
+const power = () =>
+  held ? Math.min(1, (performance.now() - held.since) / 800) : 0;
+function selected(s, val) {
+  $$(s).forEach((o, i) => o.setAttribute("aria-pressed", i === val));
+}
+function toggleSound() {
+  fx.set(prefs.sound);
+  for (const btn of $$(".sound")) {
+    btn.innerHTML = icon(prefs.sound ? "sound" : "mute");
+    btn.setAttribute("aria-pressed", prefs.sound);
+    btn.ariaLabel = prefs.sound ? "關閉音效" : "開啟音效";
+  }
+}
+function controls() {
+  selected("#difficulty button", prefs.level);
+  selected("#lighting button", prefs.sky);
+  $("#assist").setAttribute("aria-pressed", prefs.auto);
+  game.auto = prefs.auto;
+  document.documentElement.style.setProperty(
+    "--kit",
+    hex(kits[prefs.kit].trim),
+  );
+  document.documentElement.style.setProperty(
+    "--rival",
+    hex(rivals[game.level].color),
+  );
+  toggleSound();
+  save();
+}
+function lobby() {
+  if (menu.open) menu.close();
+  home = true;
+  replay.clear();
+  reset();
+  game.start("quick", prefs.level);
+  document.body.dataset.screen = "home";
+  $("#home").hidden = false;
+  $("#play").hidden = true;
+  $("#home").classList.remove("kit");
+  $("#difficulty").innerHTML = levels
+    .map(
+      ({ name }, i) => '<button data-level="' + i + '">' + name + "</button>",
+    )
+    .join("");
+  $("#lighting").innerHTML = skies
+    .map(
+      (name, i) =>
+        '<button title="' +
+        name +
+        '" aria-label="' +
+        name +
+        '" data-sky="' +
+        i +
+        '">' +
+        icon(["sun", "dusk", "moon"][i]) +
+        "</button>",
+    )
+    .join("");
+  const hints = {
+    quick: "每球得分 · 搶 5 分",
+    singles: "發球得分 · 11 分制",
+    cup: "第 " + (prefs.stage + 1) + " 關 / 3  ·  " + rivals[prefs.stage].name,
+    target: "10 球瞄準靶心",
+    rush: "3 次機會 · 連續回擊",
+  };
+  $("#modes").innerHTML = Object.entries(modes)
+    .map(
+      ([id, m]) =>
+        '<button data-mode="' +
+        id +
+        '" class="mode ' +
+        (id === "quick" ? "primary" : "") +
+        '">' +
+        icon(m.icon) +
+        "<span><strong>" +
+        m.name +
+        "</strong><small>" +
+        hints[id] +
+        "</small></span>" +
+        icon("chev") +
+        "</button>",
+    )
+    .join("");
+  controls();
+}
+function begin(mode) {
+  if (menu.open) menu.close();
+  home = false;
+  replay.clear();
+  reset();
+  flashUntil = -1;
+  newBest = false;
+  game.start(mode, prefs.level, prefs.stage);
+  document.body.dataset.screen = "play";
+  $("#play").hidden = false;
+  $("#home").hidden = true;
+  $("#flash").hidden = true;
+  $("#score").classList.toggle("drill", game.drill);
+  put(
+    "#matchName",
+    mode === "cup"
+      ? "海灣盃  " + (game.stage + 1) + "/3"
+      : modes[mode].name + " · " + levels[game.level].name,
+  );
+  put("#movement span", prefs.auto ? "輔助跑位" : "手動走位");
+  controls();
+  hud();
+}
 function reset() {
   keys.clear();
   held = null;
   joy = [0, 0];
   $("#stick").style.transform = "";
 }
-function pause() {
-  paused = !paused;
+function row(label, value) {
+  return (
+    '<div class="row"><span>' + label + "</span><b>" + value + "</b></div>"
+  );
+}
+function button(cmd, label, primary = false) {
+  return (
+    '<button class="' +
+    (primary ? "major" : "minor") +
+    '" data-cmd="' +
+    cmd +
+    '">' +
+    label +
+    "</button>"
+  );
+}
+function toggle(cmd, label, on) {
+  return (
+    '<button data-cmd="' +
+    cmd +
+    '" class="toggleRow" aria-pressed="' +
+    on +
+    '">' +
+    label +
+    '<span class="toggle"></span></button>'
+  );
+}
+function assistLabel() {
+  return prefs.auto
+    ? "輔助跑位開啟，放開方向鍵自動追波。"
+    : "手動走位，企喺黃圈後面半步接波。";
+}
+function recordKey() {
+  return game.mode + "-" + game.level;
+}
+function result() {
+  const m = game,
+    cup = m.mode === "cup",
+    next = cup && m.won && m.stage < 2;
+  let title = m.drill
+    ? modes[m.mode].name
+    : m.won
+      ? cup
+        ? next
+          ? "晉級！"
+          : "海灣盃冠軍"
+        : "你贏咗！"
+      : "下次再戰";
+  let html =
+    '<div class="result">' +
+    (m.drill ? m.points : m.score.join(" – ")) +
+    "</div>";
+  const s = m.stats;
+  if (m.drill) {
+    if (newBest) html += "<strong>刷新個人紀錄！</strong>";
+    html +=
+      '<div class="record">' +
+      row(levels[m.level].name + "最佳", prefs.bests[recordKey()] || 0) +
+      (m.mode === "target"
+        ? row("命中", s.hits + " / 10")
+        : row("成功救波", m.points)) +
+      row("最快球速", s.speed + " km/h") +
+      "</div>";
+  } else {
+    const rival = rivals[m.level];
+    html +=
+      '<div class="record">' +
+      row(modes[m.mode].name, rival.name + " · " + levels[m.level].name) +
+      row("最長來回", s.longest + " 拍") +
+      row("成功扣殺 / 截擊", s.smashes + " / " + s.volleys) +
+      row("最快球速", s.speed + " km/h") +
+      "</div>";
+    if (next)
+      html +=
+        "<p>下一關　" +
+        rivals[m.stage + 1].name +
+        " · " +
+        rivals[m.stage + 1].style +
+        "</p>";
+    else if (cup && m.won) html += "<strong>已解鎖冠軍金球衣</strong>";
+  }
+  html +=
+    button(
+      "retry",
+      next ? "下一關" : cup && !m.won ? "重試呢關" : "再玩一局",
+      true,
+    ) +
+    (replay.n > 1 ? button("replay", "重播上一球") : "") +
+    button("lobby", "返主選單");
+  return [title, html];
+}
+function modal(viewName) {
   reset();
-  $("#pause").innerHTML = paused
-    ? "▶"
-    : '<svg viewBox="0 0 20 20"><path d="M3 2h5v16H3zm9 0h5v16h-5z"/></svg>';
-  $("#pause").ariaLabel = paused ? "繼續" : "暫停";
+  let title = "",
+    html = "";
+  const m = game;
+  switch (viewName) {
+    case "pause":
+      title = "暫停";
+      html =
+        "<p>" +
+        modes[m.mode].note +
+        " " +
+        assistLabel() +
+        "</p>" +
+        button("close", "繼續", true) +
+        '<div class="row">' +
+        button("help", "玩法") +
+        button("settings", "設定") +
+        "</div>" +
+        '<div class="row">' +
+        button("restart", "重新開始") +
+        button("lobby", "返主選單") +
+        "</div>";
+      break;
+    case "kit":
+      title = "揀球衣";
+      html =
+        kits
+          .map((kit, i) => {
+            const locked = i === 3 && !prefs.champion;
+            return (
+              '<button data-kit="' +
+              i +
+              '" class="outfit" aria-pressed="' +
+              (prefs.kit === i) +
+              '" ' +
+              (locked ? "disabled" : "") +
+              '><i style="background:' +
+              hex(kit.color) +
+              '"></i>' +
+              kit.name +
+              (locked ? " · 贏海灣盃解鎖" : "") +
+              icon("check") +
+              "</button>"
+            );
+          })
+          .join("") + button("close", "完成", true);
+      break;
+    case "settings":
+      title = "設定";
+      html =
+        toggle("assist", "輔助跑位", prefs.auto) +
+        toggle("sound", "音效", prefs.sound) +
+        '<p>畫質</p><div class="switch">' +
+        ["慳電", "自動", "高清"]
+          .map(
+            (s, i) =>
+              '<button data-quality="' +
+              i +
+              '" aria-pressed="' +
+              (i === prefs.quality) +
+              '">' +
+              s +
+              "</button>",
+          )
+          .join("") +
+        "</div>" +
+        "<p>「自動」會按幀率調節解像度。</p>";
+      if (!home && m.mode !== "cup")
+        html +=
+          '<p>球場時段</p><div class="switch">' +
+          skies
+            .map(
+              (s, i) =>
+                '<button data-sky="' +
+                i +
+                '" aria-pressed="' +
+                (i === prefs.sky) +
+                '">' +
+                s +
+                "</button>",
+            )
+            .join("") +
+          "</div>";
+      if (home)
+        html +=
+          '<div class="record">' +
+          row(
+            "落點挑戰 · " + levels[prefs.level].name,
+            prefs.bests["target-" + prefs.level] || 0,
+          ) +
+          row(
+            "極限救波 · " + levels[prefs.level].name,
+            prefs.bests["rush-" + prefs.level] || 0,
+          ) +
+          row("海灣盃冠軍", prefs.bests.cups || 0) +
+          "</div>";
+      html += button(home ? "close" : "pause", "完成", true);
+      break;
+    case "help":
+      title = "點樣打？";
+      html =
+        "<strong>走位同擊球</strong><p>用 WASD、方向鍵或左邊搖桿走位。" +
+        assistLabel() +
+        "輕按即打，長按儲力，放手擊球。出拍時向左或右瞄準，鍵盤亦可用 Q / E。細圈係預計落點。</p>" +
+        '<div class="record">' +
+        row("Space　平擊", "穩定回球") +
+        row("J　扣殺", "高波強攻") +
+        row("K　吊球", "輕落網前") +
+        row("L　旋轉", "彎飛側彈") +
+        row("I　高吊", "越過對手") +
+        "</div>" +
+        "<p>發球可揀平擊或旋轉。低波扣殺會轉平擊。發球同第一次回球要先彈地，企喺網前淺色區亦要等波彈地。Esc 可以暫停。</p>" +
+        "<strong>玩法</strong><p>快速對戰每球由你發球。經典單打只計發球方得分，先取 11 分兼領先兩分，失去發球權後由對手發球。海灣盃由贏波嗰方發球，每場轉對手同時段。落點挑戰打中靶心 100 分、外圈 60 分，連中有獎勵。極限救波越打越快。</p>" +
+        button(home ? "close" : "pause", "知道了", true);
+      break;
+    case "result":
+      [title, html] = result();
+      break;
+  }
+  menu.dataset.view = viewName;
+  $("#home").classList.toggle("kit", viewName === "kit");
+  put("#title", title);
+  panel.innerHTML = html;
+  panel.scrollTop = 0;
+  $("#close").hidden = viewName === "result";
+  if (!menu.open) menu.showModal();
+  menu.scrollTop = 0;
 }
+function dismiss() {
+  if (menu.dataset.view === "result") {
+    lobby();
+    return;
+  }
+  if (!home && menu.dataset.view !== "pause") {
+    modal("pause");
+    return;
+  }
+  $("#home").classList.remove("kit");
+  menu.close();
+  reset();
+}
+menu.oncancel = (e) => {
+  e.preventDefault();
+  dismiss();
+};
+$("#close").onclick = dismiss;
+function event(what, m) {
+  view.event(what, m);
+  fx.play(what, m);
+  if (what === "hit") {
+    if (m.shots === 1) replay.clear();
+    replay.add(m, true);
+  }
+  if (what === "point") {
+    replay.add(m, true);
+    held = null;
+    const left = $("#flash");
+    left.hidden = false;
+    left.classList.toggle("lost", !m.lastWon);
+    const [why, outcome] = m.label.split(" · ");
+    put("#flash strong", outcome || why);
+    put(
+      "#flash span",
+      m.drill
+        ? m.mode === "target"
+          ? m.stats.hits + " / " + m.round + " 命中"
+          : m.lives + " 次機會"
+        : why + " · " + m.shots + " 拍",
+    );
+  } else if (what === "done") {
+    if (m.drill) {
+      const k = recordKey();
+      newBest = m.points > (prefs.bests[k] || 0);
+      if (newBest) prefs.bests[k] = m.points;
+    } else if (m.mode === "cup" && m.won) {
+      prefs.stage = (m.stage + 1) % 3;
+      if (prefs.stage === 0) {
+        prefs.champion = true;
+        prefs.bests.cups = (prefs.bests.cups || 0) + 1;
+      }
+    }
+    save();
+    modal("result");
+  } else if (what === "miss" || what === "cord") {
+    flash =
+      what === "cord"
+        ? "擦網！"
+        : m.close && !m.legal
+          ? "等波彈地"
+          : "未到擊球位置";
+    flashUntil = m.clock + 0.32;
+  } else if (what === "hit") flashUntil = -1;
+}
+document.addEventListener("pointerdown", () => fx.unlock(), { passive: true });
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn || btn.disabled || btn.dataset.shot) return;
+  const d = btn.dataset,
+    cmd = d.cmd || d.open;
+  if (btn.classList.contains("sound") || cmd === "sound") {
+    prefs.sound = !prefs.sound;
+    fx.set(prefs.sound);
+    fx.unlock();
+    if (menu.open) btn.setAttribute("aria-pressed", prefs.sound);
+  } else if (d.level !== undefined) {
+    prefs.level = +d.level;
+    game.start("quick", prefs.level);
+  } else if (d.sky !== undefined) {
+    prefs.sky = +d.sky;
+    selected("#panel [data-sky]", prefs.sky);
+  } else if (d.quality !== undefined) {
+    prefs.quality = +d.quality;
+    selected("[data-quality]", prefs.quality);
+    view.scale = 1;
+    view.resize();
+  } else if (d.kit !== undefined) {
+    prefs.kit = +d.kit;
+    selected("[data-kit]", prefs.kit);
+  } else if (btn.id === "assist" || cmd === "assist") {
+    prefs.auto = !prefs.auto;
+    btn.setAttribute("aria-pressed", prefs.auto);
+    put("#movement span", prefs.auto ? "輔助跑位" : "手動走位");
+  } else if (d.mode) begin(d.mode);
+  else if (cmd === "replay") playReplay();
+  else if (cmd === "leave") stopReplay();
+  else if (cmd === "rate") {
+    replay.speed = replay.speed === 0.5 ? 1 : 0.5;
+    put("#rate", replay.speed + "×");
+  } else if (cmd === "run") {
+    if (replay.elapsed >= replay.duration) replay.elapsed = 0;
+    replay.playing = !replay.playing;
+  } else if (cmd === "lobby") lobby();
+  else if (cmd === "retry" || cmd === "restart") begin(game.mode);
+  else if (cmd === "close") dismiss();
+  else if (cmd) modal(cmd);
+  controls();
+  fx.play("tap");
+});
 function press(type, id) {
-  if (held || dialog.open) return;
-  if (paused) {
-    pause();
+  if (held || menu.open || replay.active) return;
+  fx.unlock();
+  if (home) {
+    begin("quick");
     return;
   }
-  if (game.over) {
-    game.input(type, 0, 0);
+  if (game.phase === "break" || game.over) return;
+  if (!game.live && !game.server && !["drive", "spin"].includes(type)) {
+    flash = "用平擊或旋轉發球";
+    flashUntil = game.clock + 1.12;
     return;
   }
-  if (!game.live && ["drop", "smash"].includes(type)) {
-    game.label = "請用平擊或旋轉球發球";
-    return;
-  }
-  held = { type, id, start: performance.now() };
+  held = { type, id, since: performance.now() };
 }
-const power = () =>
-  held ? Math.min(1, (performance.now() - held.start) / 800) : 0;
 function release(id) {
-  if (held?.id !== id) return;
+  if (!held || held.id !== id) return;
   game.input(held.type, power(), aim());
   held = null;
 }
-$("#pause").onclick = pause;
-let resume = false;
-$("#help").onclick = () => {
-  resume = !paused;
-  if (resume) pause();
-  dialog.showModal();
-};
-$("#close").onclick = () => dialog.close();
-dialog.onclose = () => {
-  if (resume) pause();
-};
-for (const btn of buttons) {
+for (const btn of shots) {
+  btn.style.setProperty("--tone", hex(colors[btn.dataset.shot]));
   btn.onclick = (e) => {
     if (e.detail === 0) {
       press(btn.dataset.shot, "click");
@@ -151,31 +554,55 @@ for (const btn of buttons) {
     }
   };
   btn.onpointerdown = (e) => {
+    if (e.button !== 0) return;
     btn.setPointerCapture(e.pointerId);
     press(btn.dataset.shot, e.pointerId);
   };
   btn.onpointerup = (e) => release(e.pointerId);
-  btn.onpointercancel = (e) => {
+  btn.onlostpointercapture = (e) => {
     if (held?.id === e.pointerId) held = null;
   };
   btn.oncontextmenu = (e) => e.preventDefault();
 }
 window.onkeydown = (e) => {
-  if (dialog.open) return;
+  if (menu.open) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (replay.active) {
+    if (e.code === "Escape") stopReplay();
+    return;
+  }
+  if (e.code === "KeyR" && !home && game.phase === "ready" && replay.n > 1) {
+    playReplay();
+    return;
+  }
+  if (e.code === "Escape" && !e.repeat && !home) {
+    e.preventDefault();
+    modal("pause");
+    return;
+  }
+  if (home && e.code !== "Space") return;
+  if (home && e.target.closest("button")) return;
   keys.add(e.code);
   if (bindings[e.code]) {
     e.preventDefault();
     if (!e.repeat) press(bindings[e.code], e.code);
   }
-  if (e.code === "Escape" && !e.repeat) pause();
 };
 window.onkeyup = (e) => {
   keys.delete(e.code);
   release(e.code);
 };
-window.onblur = () => {
+function away() {
   reset();
-  if (game.live && !paused) pause();
+  if (replay.active) {
+    replay.playing = false;
+    return;
+  }
+  if (!home && !menu.open && !game.over) modal("pause");
+}
+window.onblur = away;
+document.onvisibilitychange = () => {
+  if (document.hidden) away();
 };
 const pad = $("#pad");
 pad.onpointerdown = (e) => {
@@ -186,9 +613,9 @@ pad.onpointermove = (e) => {
   if (!pad.hasPointerCapture(e.pointerId)) return;
   const a = pad.getBoundingClientRect(),
     d = a.width * 0.32;
-  let x = (e.clientX - a.left - a.width / 2) / d,
-    y = (e.clientY - a.top - a.height / 2) / d,
-    n = Math.max(1, Math.hypot(x, y));
+  const x = (e.clientX - a.left - a.width / 2) / d,
+    y = (e.clientY - a.top - a.height / 2) / d;
+  const n = Math.max(1, Math.hypot(x, y));
   joy = [x / n, y / n];
   $("#stick").style.transform =
     "translate(" + joy[0] * d + "px," + joy[1] * d + "px)";
@@ -197,112 +624,206 @@ pad.onlostpointercapture = () => {
   joy = [0, 0];
   $("#stick").style.transform = "";
 };
-function write(q, text) {
-  if ($(q).textContent !== text) $(q).textContent = text;
-}
 function hud() {
-  write("#you", game.score[0]);
-  write("#cpu", game.score[1]);
-  write(
-    "#action",
-    paused ? "繼續" : game.over ? "再玩" : game.live ? "平擊" : "發球",
+  const m = game,
+    stage = m.mode === "cup",
+    target = m.mode === "target",
+    rush = m.mode === "rush",
+    rival = rivals[m.level];
+  const ready = m.phase === "ready",
+    waiting = m.phase === "break" || m.over;
+  put("#leftName", m.drill ? "得分" : "你");
+  put("#rightName", target ? "球" : rush ? "命" : rival.name);
+  $("#leftName").classList.toggle("serve", !m.drill && !m.server);
+  $("#rightName").classList.toggle("serve", !m.drill && !!m.server);
+  put("#you", m.drill ? m.points : m.score[0]);
+  put(
+    "#cpu",
+    target
+      ? Math.min(10, m.round + (waiting ? 0 : 1)) + "/10"
+      : rush
+        ? m.lives
+        : m.score[1],
   );
-  let msg = game.label || "按住蓄力 · 放手發球";
-  if (game.live) {
+  put(
+    "#rule",
+    target
+      ? "落點"
+      : rush
+        ? "救波"
+        : m.sideout
+          ? "11 分制"
+          : stage
+            ? "第 " + (m.stage + 1) + " 關"
+            : "搶 5 分",
+  );
+  put(
+    "#action",
+    ready ? (m.drill ? "開波" : m.server ? "接發" : "發球") : "平擊",
+  );
+  put(
+    "#count",
+    m.live
+      ? target
+        ? m.goal[2]
+        : rush
+          ? "連救 " + m.points
+          : m.shots + " 拍"
+      : "",
+  );
+  put(
+    "#speed",
+    m.live
+      ? (m.receiving && !m.drill ? rival.name + " " : "") +
+          names[m.type] +
+          "  " +
+          m.speed +
+          " km/h"
+      : "",
+  );
+  $("#flash").hidden = m.phase !== "break";
+  $("#again").hidden = !(ready && replay.n > 1);
+  let msg = "",
+    state = "";
+  if (ready) {
+    msg = m.drill
+      ? target
+        ? "打中靶心 · 10 球挑戰"
+        : "守住 3 條命 · 接連環球"
+      : m.server
+        ? "對手發球 · 撳「接發」準備"
+        : stage
+          ? rival.name + " · " + rival.style + " · 你發球"
+          : "按住蓄力 · 放手發球";
+  } else if (m.receiving) {
+    if (m.canSmash) {
+      msg = "高波！ 可以扣殺";
+      state = "smash";
+    } else if (m.legal && m.close) {
+      msg = "出拍！";
+      state = "go";
+    } else if (
+      m.highCue &&
+      !m.bounced &&
+      m.contactTime - m.clock > 0.035 &&
+      m.contactTime - m.clock < 0.55
+    ) {
+      msg = "高波嚟緊 · 準備扣殺";
+      state = "high";
+    } else if (!m.bounced && !m.legal)
+      msg = m.you.pos.z <= 2.19 ? "禁區 · 等球彈地" : "等球彈一次";
+    else msg = m.auto ? "準備接波" : "追住黃圈";
+  } else
     msg =
-      game.notice ||
-      names[game.type] +
-        (game.power > 0.8 ? "  MAX" : "") +
-        "  ·  回合 " +
-        game.shots;
-    if (game.receiving)
-      msg = game.canSmash
-        ? "高波！ 可以扣殺"
-        : game.legal && game.close
-          ? "擊球！"
-          : !game.bounced && game.shots === 2
-            ? "等球彈一次"
-            : !game.bounced && game.you.pos.z <= 2.13
-              ? "禁區 · 等球彈地"
-              : "追住黃圈";
-  }
-  if (held)
+      m.qualityAtHit > 0.92 && !m.serve
+        ? "靚擊！  " + names[m.type]
+        : names[m.type] + "  ·  " + m.speed + " km/h";
+  if (held) {
+    const percent = Math.round(power() * 100);
     msg =
-      (game.receiving ? msg + " · " : "") +
+      (state || (m.receiving && !m.legal) ? msg + " · " : "") +
       names[held.type] +
-      "  " +
-      Math.round(power() * 100) +
+      " " +
+      percent +
       "%";
-  write("#tip", paused ? "暫停中" : msg);
+    $("#fill").style.width = percent + "%";
+    $("#fill").style.background = hex(colors[held.type]);
+  }
+  if (flashUntil > m.clock && !state) msg = flash;
+  $("#instructions").hidden = waiting;
   $("#meter").hidden = !held;
-  if (held) $("#fill").style.width = power() * 100 + "%";
-  for (let btn of buttons)
+  put("#tip", msg);
+  if ($("#tip").dataset.state !== state) $("#tip").dataset.state = state;
+  for (const btn of shots) {
     btn.classList.toggle("active", btn.dataset.shot === held?.type);
+    btn.classList.toggle(
+      "ready",
+      (state === "smash" || state === "high") && btn.dataset.shot === "smash",
+    );
+  }
 }
-function draw(now) {
-  let dt = T.MathUtils.clamp((now - prev) / 1000, 0, 0.1);
+function playReplay() {
+  if (!replay.start()) return;
+  reset();
+  if (menu.open) menu.close();
+  $("#play").hidden = true;
+  $("#replay").hidden = false;
+  put("#rate", "0.5×");
+  view.resetReplay();
+}
+function stopReplay() {
+  replay.active = false;
+  reset();
+  $("#play").hidden = false;
+  $("#replay").hidden = true;
+  view.layout = "";
+  if (game.phase === "done") modal("result");
+}
+$("#seek").oninput = (e) => {
+  replay.elapsed = replay.duration * (e.target.value / 1000);
+  replay.playing = false;
+  view.resetReplay();
+};
+function frameLoop(now) {
+  const real = Math.min(0.12, Math.max(0, (now - prev) * 0.001));
   prev = now;
-  if (game.live && !paused && dt > 0.05) {
-    if (++slowFrames >= 12 && quality > 0.66) {
-      quality *= 0.8;
-      slowFrames = 0;
-      resize();
-    }
-  } else slowFrames = 0;
-  if (!paused || !lastShots) {
-    if (paused) dt = 0;
-    time += dt;
-    const dx = aim(),
-      dz = joy[1] + axis("KeyS", "ArrowDown") - axis("KeyW", "ArrowUp");
-    for (let t = dt; t > 0; t -= 0.006) game.step(Math.min(t, 0.006), dx, dz);
-    if (game.shots !== lastShots) {
-      if (!game.live) held = null;
-      trailAge = 0;
-      lastShots = game.shots;
-      for (let m of trail) {
-        m.position.copy(game.ball);
-        m.material.color.setHex(colors[game.type]);
+  if (replay.active) {
+    const previous = replay.elapsed;
+    const frame = replay.tick(real);
+    view.drawReplay(frame, replay.elapsed - previous);
+    put(
+      "#shotType",
+      (frame.receiving
+        ? frame.drill
+          ? "教練"
+          : rivals[frame.level].name
+        : "你") +
+        " · " +
+        names[frame.type] +
+        "  " +
+        frame.speed +
+        " km/h",
+    );
+    put(
+      "#run",
+      replay.playing
+        ? "暫停"
+        : replay.elapsed >= replay.duration
+          ? "再睇"
+          : "播放",
+    );
+    $("#seek").value = (1000 * replay.elapsed) / replay.duration;
+    requestAnimationFrame(frameLoop);
+    return;
+  }
+  const editing = menu.open && menu.dataset.view === "kit";
+  if (menu.open && !editing && view.layout && !needsDraw) {
+    requestAnimationFrame(frameLoop);
+    return;
+  }
+  needsDraw = false;
+  if (!home) {
+    if (game.live) view.adjust(real);
+    const aiming = game.auto && (held || game.pending) && game.receiving;
+    const dx = aiming ? 0 : horizontal(),
+      dz = joy[1] + pressed("KeyS", "ArrowDown") - pressed("KeyW", "ArrowUp");
+    const span = menu.open ? 0 : real * (game.live ? game.tempo : 1);
+    for (let rem = span; rem > 0; rem -= 1 / 160) {
+      game.step(Math.min(rem, 1 / 160), dx, dz);
+      if (game.live) {
+        view.fx.sample(game);
+        replay.add(game);
       }
     }
-    trailAge += dt;
-    for (let i = trail.length - 1; i >= 0; i--) {
-      let m = trail[i];
-      m.visible = game.live && trailAge > 0.01;
-      m.position.lerp(
-        i ? trail[i - 1].position : game.ball,
-        Math.min(1, dt * 76),
-      );
-    }
-    me(time, dt, game.ball, power());
-    bot(time, dt, game.ball, 0);
-    ball.position.copy(game.ball);
-    if (!game.live)
-      ball.position.y += 0.018 * Math.sin(time * 3) + 0.12 * power();
-    if (game.live) {
-      ball.rotation.x += dt * 9;
-      ball.rotation.y += dt * (game.type === "spin" ? 24 : 4);
-    }
-    marker.position.copy(game.ball);
-    marker.visible = game.live;
-    shadow.position.set(game.ball.x, 0.01, game.ball.z);
-    ring.visible = game.live && game.receiving && !game.bounced;
-    ring.position.set(game.target.x, 0.012, game.target.z);
-    ring.scale.setScalar(1 + 0.1 * Math.sin(time * 10));
-    const p = game.you.pos,
-      portrait = cam.aspect < 0.85;
-    cam.position.set(
-      p.x * (portrait ? 0.74 : 0.52),
-      portrait ? 4.25 : 3.28,
-      p.z + (portrait ? 6.45 : 5.48),
-    );
-    cam.lookAt(
-      p.x * (portrait ? 0.43 : 0.18),
-      portrait ? 0.53 : 0.67,
-      p.z - 4.1,
-    );
+    hud();
   }
-  hud();
-  r.render(scene, cam);
-  requestAnimationFrame(draw);
+  view.draw(real, home, editing, held?.type, power(), aim());
+  requestAnimationFrame(frameLoop);
 }
-requestAnimationFrame(draw);
+let needsDraw = true;
+window.addEventListener("resize", () => {
+  needsDraw = true;
+});
+lobby();
+$("#loading").hidden = true;
+requestAnimationFrame(frameLoop);

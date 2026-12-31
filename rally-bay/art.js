@@ -98,3 +98,47 @@ export function batch(p, cast = true) {
   p.add(mesh);
   return mesh;
 }
+
+// Elliptical rings, in metres. Interpolate smooth normals around the seam
+// without needing an external model or a second skeleton for each outfit.
+export function loft(p, c, rings, n = 24) {
+  const pos = [],
+    indices = [];
+  rings.forEach(([y, w, d, z = 0, x = 0], j) => {
+    for (let i = 0; i < n; i++) {
+      let a = (i * pi * 2) / n;
+      pos.push(x + w * Math.sin(a), y, z + d * Math.cos(a));
+      if (j > 0) {
+        let u = n * j + i,
+          v = n * j + ((i + 1) % n);
+        indices.push(u - n, v - n, u, u, v - n, v);
+      }
+    }
+  });
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return shape(p, c, g, 0, 0, 0);
+}
+export function softShadow(scene, width, depth, strength) {
+  const m = label(
+    scene,
+    texture(64, 64, (c) => {
+      const fade = c.createRadialGradient(32, 32, 0, 32, 32, 31);
+      fade.addColorStop(0, "rgba(3,17,47,1)");
+      fade.addColorStop(0.47, "rgba(3,17,47,.58)");
+      fade.addColorStop(1, "rgba(3,17,47,0)");
+      c.fillStyle = fade;
+      c.fillRect(0, 0, 64, 64);
+    }),
+    0,
+    0.006,
+    0,
+    width,
+    depth,
+  );
+  m.rotation.x = -pi / 2;
+  m.material.opacity = strength;
+  return m;
+}

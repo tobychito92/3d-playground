@@ -13,6 +13,8 @@ import {
   ink,
   lime,
 } from "./art.js";
+import { seascape } from "./coast.js";
+import { netHeight } from "./physics.mjs";
 let seed = 713;
 function rng() {
   seed = (seed * 16807) % 2147483647;
@@ -25,7 +27,7 @@ function palm(g, x, z, h, lean) {
       b = (i + 1) / 10;
     rod(
       trunk,
-      i % 2 ? 0x925339 : 0xa06742,
+      i % 2 ? 0x874738 : 0x9b5842,
       [lean * a * a, h * a, 0],
       [lean * b * b, h * b, 0],
       0.17 - a * 0.078,
@@ -37,15 +39,15 @@ function palm(g, x, z, h, lean) {
   for (let j = 0; j < 13; j++) {
     let branch = group(crown);
     branch.rotation.y = j * 2.4;
-    let l = 2.15 + rng() * 0.95,
+    let l = 1.94 + rng() * 0.87,
       up = 0.19 + j * 0.118;
     const y = (t) => l * (up * t - 1.02 * t * t);
-    let green = [0x04664c, 0x169451, 0x57b441, 0x118149][j % 4];
+    let green = [0x006254, 0x108d54, 0x64b83d, 0x078463][j % 4];
     let verts = [];
     for (let k = 0; k < 21; k++) {
       let t = k / 21,
         u = (k + 1) / 21,
-        w = Math.sin(pi * t) ** 0.6 * 0.49;
+        w = Math.sin(pi * t) ** 0.64 * 0.46;
       for (let s of [-1, 1]) {
         let tip = Math.min(1.03, t + (w * 0.54) / l);
         verts.push(
@@ -66,9 +68,9 @@ function palm(g, x, z, h, lean) {
           u * l,
           y(u),
           0,
-          t * l,
-          y(t) - 0.055,
-          s * w * 0.5,
+          (t + 0.032) * l,
+          y(t + 0.032) - 0.055,
+          s * w * 0.82,
         );
       }
     }
@@ -91,10 +93,50 @@ function umbrella(g, x, z, c) {
       2.12,
       z,
     );
+  for (let i = 0; i < 12; i++) {
+    let a = (i * pi) / 6,
+      b = ((i + 1) * pi) / 6;
+    const ax = x + 1.32 * Math.sin(a),
+      az = z + 1.32 * Math.cos(a);
+    rod(g, cream, [x, 2.38, z], [ax, 1.85, az], 0.013, 0.013, 5);
+    const fringe = box(
+      g,
+      i % 2 ? cream : c,
+      (ax + x + 1.32 * Math.sin(b)) / 2,
+      1.785,
+      (az + z + 1.32 * Math.cos(b)) / 2,
+      0.687,
+      0.138,
+      0.032,
+    );
+    fringe.rotation.y = (a + b) * 0.5;
+  }
   orb(g, c, x, 2.41, z, 0.07);
   for (let s of [-1, 1]) {
     box(g, cream, x + s * 0.69, 0.32, z + 0.48, 0.67, 0.12, 1.42, 0.04);
     box(g, c, x + s * 0.69, 0.55, z - 0.22, 0.61, 0.08, 0.8).rotation.x = 0.68;
+    for (let j = -2; j <= 2; j++)
+      box(
+        g,
+        cream,
+        x + s * 0.69 + j * 0.124,
+        0.587,
+        z - 0.202,
+        0.056,
+        0.06,
+        0.8,
+      ).rotation.x = 0.68;
+    box(
+      g,
+      cream,
+      x + s * 0.69,
+      0.775,
+      z - 0.377,
+      0.52,
+      0.106,
+      0.19,
+      0.037,
+    ).rotation.x = 0.68;
     for (let d of [-1, 1])
       box(
         g,
@@ -108,215 +150,280 @@ function umbrella(g, x, z, c) {
       );
   }
 }
-function islands(g) {
-  for (let side of [-1, 1]) {
-    for (let j = 0; j < 17; j++) {
-      const x = side * (8 + j * 2.6),
-        h = 2 + Math.sin(j * 0.74) * 1.8 + j * 0.58 + rng() * 3;
-      orb(g, 0x4291a5, x, -1, -54 - rng() * 9, 5, h, 6, 10);
-    }
-    for (let i = 0; i < 13; i++) {
-      let x = side * (12 + i * 1.75),
-        h = 1 + i * 0.51 + Math.sin(i * 0.74) * 1.5;
-      orb(g, 0x347969, x, -1.6, -32, 4, h + 1, 4, 10);
-      for (let j = 0; j < 4; j++) {
-        let a = x + rng() * 2,
-          z = -28 - j * 0.78,
-          y = -0.48 + h * j * 0.16 + rng() * 0.53;
-        box(
-          g,
-          [cream, 0xffbc70, 0xff9074, 0xffdb9e][Math.floor(rng() * 4)],
-          a,
-          y,
-          z,
-          1.15,
-          1.6,
-          1,
-        );
-        box(g, 0xc45538, a, y + 0.85, z, 1.26, 0.19, 1.1);
-        for (let k of [-0.29, 0.29])
-          box(g, ink, a + k, y + 0.39, z + 0.51, 0.18, 0.29, 0.03);
-      }
-    }
-  }
-  for (let [x, z, scale] of [
-    [-7, -22, 1],
-    [5.9, -26, 0.75],
-    [10, -19, 0.54],
-    [-2.6, -36, 0.5],
-  ]) {
-    let boat = group(g, x, -0.57, z);
-    boat.scale.setScalar(scale);
-    orb(boat, cream, 0, 0, 0, 1.18, 0.26, 0.46);
-    rod(boat, ink, [0, 0, 0], [0, 2.9, 0], 0.022);
-    for (let s of [-1, 1]) {
-      let geo = new T.BufferGeometry();
-      geo.setAttribute(
-        "position",
-        new T.Float32BufferAttribute(
-          [
-            s * 0.06,
-            0.4,
-            0,
-            s * 0.06,
-            s < 0 ? 2.85 : 2.36,
-            0,
-            s * 1.04,
-            0.4,
-            0.16,
-          ],
-          3,
-        ),
+function planters(props, s) {
+  for (let i = 0; i < 4; i++) {
+    const x = s * 5.99,
+      z = -7.6 + i * 4.6;
+    box(props, 0xffe3b6, x, 0.25, z, 0.73, 0.5, 2.84, 0.04);
+    box(props, 0xc27340, x, 0.423, z, 0.76, 0.055, 2.87);
+    for (let j = 0; j < 14; j++) {
+      let a = x + rng() * 0.49 - 0.245,
+        b = z + rng() * 2.52 - 1.26;
+      const h = 0.18 + rng() * 0.24;
+      orb(
+        props,
+        [0x026857, 0x399746, 0x116d40][j % 3],
+        a,
+        0.53,
+        b,
+        0.268,
+        h,
+        0.238,
+        6,
       );
-      geo.computeVertexNormals();
-      shape(boat, s < 0 ? cream : 0xff7544, geo, 0, 0, 0);
+      for (let k = 0; k < 3; k++) {
+        const leaf = orb(
+          props,
+          k % 2 ? 0x51a842 : 0x157440,
+          a + rng() * 0.25 - 0.12,
+          0.56 + h * 0.5,
+          b + rng() * 0.24,
+          0.063,
+          0.18,
+          0.062,
+          5,
+        );
+        leaf.rotation.z = rng() * 2 - 1;
+        leaf.rotation.x = rng() * 2 - 1;
+      }
+      const c = [0xff2459, 0xff6f9a, 0xff6015, 0xff8b1f][i];
+      for (let k = 0; k < 3; k++)
+        orb(
+          props,
+          c,
+          a + 0.093 * Math.sin(k * 2.1),
+          0.47 + h + rng() * 0.099,
+          b + 0.082 * Math.cos(k * 2.1),
+          0.069,
+          0.056,
+          0.071,
+          5,
+        );
     }
   }
 }
-export function bay(scene) {
-  scene.fog = new T.FogExp2(0xd7f2ff, 0.016);
-  scene.add(new T.HemisphereLight(0xfffbff, 0xb7dafa, 1.91));
-  let sun = new T.DirectionalLight(0xffedd3, 2.18);
-  sun.position.set(-8, 10, 4);
-  sun.castShadow = true;
-  Object.assign(sun.shadow.camera, {
-    left: -12,
-    right: 12,
-    top: 12,
-    bottom: -12,
-    near: 0.1,
-    far: 35,
-  });
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.normalBias = 0.017;
-  sun.shadow.bias = -0.00028;
-  scene.add(sun);
-  let sky = texture(2048, 512, (c, w, h) => {
-    const grad = c.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#0782dc");
-    grad.addColorStop(0.57, "#5ed2fb");
-    grad.addColorStop(1, "#ffefc7");
-    c.fillStyle = grad;
-    c.fillRect(0, 0, w, h);
-    for (let j = 0; j < 29; j++) {
-      const x = rng() * w,
-        y = 205 + rng() * 240;
-      c.fillStyle = "rgba(255,255,247,.77)";
-      c.beginPath();
-      for (let i = -4; i <= 4; i++) {
-        let u = x + i * 23;
-        c.moveTo(u, y);
-        c.ellipse(
-          u,
-          y - 8,
-          26 + rng() * 16,
-          5 + (5 - Math.abs(i)) * rng() * 9,
-          0,
-          0,
-          pi * 2,
-        );
+function bench(g, s, z) {
+  const x = s * 4.93;
+  for (let j = -2; j <= 2; j++)
+    box(g, 0xbd6835, x + j * 0.103, 0.45, z, 0.093, 0.06, 2.05, 0.008);
+  for (let j = 0; j < 3; j++)
+    box(g, 0xd78b45, x + 0.23 * s, 0.608 + j * 0.107, z, 0.057, 0.09, 2.05);
+  for (let k of [-1, 1]) {
+    box(g, ink, x, 0.24, z + k * 0.81, 0.46, 0.48, 0.062);
+    box(g, ink, x + s * 0.24, 0.63, z + k * 0.81, 0.05, 0.44, 0.062);
+  }
+  box(g, cream, x, 0.52, z - 0.51, 0.39, 0.09, 0.48, 0.035);
+  for (let k of [-1, 1]) {
+    const a = x - 0.04,
+      b = z + 0.57 + k * 0.107;
+    rod(g, k === 1 ? 0xff7822 : 0x04bfd6, [a, 0.48, b], [a, 0.744, b], 0.059);
+    rod(g, cream, [a, 0.736, b], [a, 0.798, b], 0.06, 0.027);
+  }
+  const rack = group(g, x, 0.014, z - 1.42);
+  box(rack, ink, 0, 0.22, 0, 0.45, 0.44, 0.41, 0.042);
+  box(rack, cream, 0, 0.39, 0, 0.46, 0.056, 0.429, 0.02);
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++)
+      orb(
+        rack,
+        lime,
+        (i - 1) * 0.132,
+        0.44 + rng() * 0.054,
+        (j - 1) * 0.123,
+        0.066,
+        0.066,
+        0.066,
+        8,
+      );
+}
+function lights(scene, props) {
+  const bulbs = group(scene);
+  for (let s of [-1, 1]) {
+    for (let z = -9; z <= 9; z += 6) {
+      rod(props, ink, [s * 5.46, 0, z], [s * 5.46, 3.27, z], 0.035, 0.029);
+      rod(props, 0xf5c471, [s * 5.46, 3.05, z], [s * 5.46, 3.26, z], 0.033);
+      if (z === 9) break;
+      const pt = (i) => [
+        s * 5.46,
+        3.21 - 0.4 * Math.sin((i * pi) / 12),
+        z + i * 0.5,
+      ];
+      for (let j = 0; j < 12; j++) {
+        const [x, y, a] = pt(j);
+        rod(props, ink, pt(j), pt(j + 1), 0.011, 0.011, 5);
+        rod(props, ink, [x, y, a], [x, y - 0.077, a], 0.027, 0.027, 6);
+        orb(bulbs, cream, x, y - 0.136, a, 0.064, 0.078, 0.064, 8);
       }
-      c.fill();
     }
+  }
+  const lamp = batch(bulbs, false);
+  lamp.material = new T.MeshBasicMaterial();
+  const glow = texture(64, 64, (c) => {
+    let grad = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (let [t, v] of [
+      [0, 1],
+      [0.14, 0.66],
+      [0.33, 0.25],
+      [0.65, 0.067],
+      [1, 0],
+    ])
+      grad.addColorStop(t, "rgba(255,176,73," + v + ")");
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 64, 64);
   });
-  let backdrop = label(scene, sky, 0, 19, -72, 184, 46);
-  backdrop.material.fog = false;
-  backdrop.material.transparent = false;
-  let sea = box(scene, 0x00b9d3, 0, -0.77, -25, 160, 0.2, 75);
-  let far = group(scene);
-  islands(far);
-  for (let j = 0; j < 700; j++)
-    box(
-      far,
-      [0x93f8ee, 0x1ea4ca, cream, 0x17d7ce][j % 4],
-      rng() * 58 - 29,
-      -0.66,
-      -10 - rng() * 31,
-      0.22 + rng() * 1.7,
-      0.01,
-      0.024 + rng() * 0.088,
-    );
-  batch(far, false);
+  const pts = [];
+  for (let s of [-1, 1])
+    for (let j = 0; j < 36; j++)
+      pts.push(
+        s * 5.46,
+        3.074 - 0.4 * Math.sin(((j % 12) * pi) / 12),
+        -9 + j * 0.5,
+      );
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pts, 3));
+  const halos = new T.Points(
+    geo,
+    new T.PointsMaterial({
+      map: glow,
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      size: 1.33,
+    }),
+  );
+  scene.add(halos);
+  return (theme) => {
+    lamp.material.color.setHex([0xfffbda, 0xffe699, 0xfff0ab][theme]);
+    halos.visible = theme !== 0;
+  };
+}
+function deck(scene) {
   const props = group(scene);
-  box(props, 0xe9ac73, 0, -0.125, 0, 19, 0.2, 20.8);
-  for (let i = -34; i <= 34; i++)
-    box(props, 0xbf8759, 0, -0.023, i * 0.3, 18.99, 0.004, 0.016);
+  box(props, 0xe8a05f, 0, -0.153, 0, 19.9, 0.246, 22);
+  for (let i = -36; i <= 36; i++)
+    box(props, 0xb87347, 0, -0.028, i * 0.3, 19.91, 0.005, 0.014);
   for (let s of [-1, 1]) {
     for (let [z, h, lean, x] of [
-      [-9.35, 4.55, -0.77, 6.45],
-      [-7.8, 5.96, -1.15, 8.9],
-      [-2.5, 5.5, -0.54, 8.6],
-      [3.4, 5.72, -0.85, 8],
+      [-10.26, 5.23, -0.41, 6.49],
+      [-8.74, 6.31, -0.87, 9.21],
+      [-2.11, 5.92, -0.77, 8.53],
+      [4.25, 5.68, -0.85, 8.69],
     ])
       palm(props, s * x, z, h, s * lean);
-    for (let z of [-5.5, 0.1, 6.2])
-      umbrella(props, s * 7.47, z, s < 0 ? 0xff6141 : 0x09b0be);
-    for (let j = 0; j < 4; j++) {
-      let x = s * 5.93,
-        z = -7.75 + j * 4.62;
-      box(props, 0xffefd4, x, 0.205, z, 0.67, 0.41, 2.95, 0.06);
-      for (let i = 0; i < 17; i++) {
-        let u = x + rng() * 0.5 - 0.25,
-          v = z + rng() * 2.68 - 1.34;
-        orb(
-          props,
-          [0x167148, 0x469b39, 0x008759][i % 3],
-          u,
-          0.47,
-          v,
-          0.26,
-          0.17 + rng() * 0.24,
-          0.29,
-          7,
-        );
-        orb(
-          props,
-          i % 2 ? 0xff4378 : 0xff9b18,
-          u,
-          0.76,
-          v,
-          0.094,
-          0.091,
-          0.09,
-          6,
-        );
-      }
-    }
+    for (let z of [-6, 0.5, 7.36])
+      umbrella(props, s * 7.77, z, s === 1 ? 0xff5e24 : 0x00b8c3);
+    planters(props, s);
     for (let z = -9; z <= 9; z += 2)
-      box(props, ink, s * 5.45, 0.5, z, 0.067, 1, 0.067);
-    for (let y of [0.33, 0.59, 0.92])
-      box(props, y > 0.9 ? cream : ink, s * 5.45, y, 0, 0.055, 0.046, 18);
-    for (let z of [-7.35, -1.5, 4.9])
-      box(props, ink, s * 5.38, 0.48, z, 0.075, 0.86, 2.96, 0.03);
-    box(props, ink, 3.34 * s, 0.51, 0, 0.117, 1.02, 0.117, 0.016);
-    box(props, lime, 3.34 * s, 0.933, 0, 0.122, 0.064, 0.123);
-    box(props, ink, 3.34 * s, 0.063, 0, 0.22, 0.09, 0.54, 0.035);
+      box(props, ink, s * 5.46, 0.49, z, 0.065, 0.98, 0.065);
+    for (let y of [0.21, 0.58, 0.94])
+      box(props, y > 0.9 ? 0xffc881 : ink, s * 5.46, y, 0, 0.06, 0.048, 18);
+    for (let z of [-7, -1.35, 5.02]) {
+      box(props, ink, s * 5.38, 0.49, z, 0.07, 0.85, 2.97, 0.02);
+      for (let k of [-1, 1])
+        box(
+          props,
+          0xc8ec4c,
+          s * 5.338,
+          0.49,
+          z + k * 1.38,
+          0.009,
+          0.815,
+          0.033,
+        );
+    }
+    bench(props, s, 1.56);
+    box(props, ink, 3.34 * s, 0.507, 0, 0.122, 1.014, 0.122, 0.022);
+    box(props, lime, 3.34 * s, 0.943, 0, 0.127, 0.07, 0.127);
+    box(props, ink, 3.34 * s, 0.067, 0, 0.237, 0.11, 0.5, 0.039);
+    for (const z of [-0.18, 0.18])
+      orb(props, 0x3b5367, 3.34 * s, 0.071, z, 0.074, 0.071, 0.071, 8);
   }
   for (let j = -6; j <= 6; j++)
-    box(props, 0x21506a, j * 1.48, 0.32, -9.99, 0.053, 0.69, 0.053);
-  for (let y of [0.28, 0.64]) box(props, cream, 0, y, -9.99, 18, 0.036, 0.045);
-  batch(props);
-  let brand = texture(768, 160, (c, w, h) => {
-    c.fillStyle = "#dfff39";
+    box(props, 0x194659, j * 1.62, 0.303, -10.66, 0.052, 0.65, 0.053);
+  for (let y of [0.29, 0.62])
+    box(props, y < 0.4 ? ink : 0xffc484, 0, y, -10.66, 19.5, 0.035, 0.045);
+  const lighting = lights(scene, props);
+  const set = batch(props);
+  const brand = texture(768, 168, (c, w, h) => {
+    c.fillStyle = "#edff61";
     c.font = "italic 1000 104px Arial";
     c.textAlign = "center";
     c.fillText("RALLY BAY", w / 2, 118);
   });
+  const ball = texture(768, 168, (c, w, h) => {
+    c.fillStyle = "#edff61";
+    for (let j = -1; j <= 1; j++) {
+      const u = 384 + j * 181;
+      c.beginPath();
+      c.arc(u, 84, 58, 0, pi * 2);
+      c.fill();
+      c.globalCompositeOperation = "destination-out";
+      for (let i = -1; i < 6; i++) {
+        const a = (i * pi) / 3 + 0.35;
+        c.beginPath();
+        c.arc(
+          u + (i < 0 ? 0 : Math.cos(a) * 35),
+          84 + (i < 0 ? 0 : Math.sin(a) * 35),
+          10,
+          0,
+          pi * 2,
+        );
+        c.fill();
+      }
+      c.globalCompositeOperation = "source-over";
+    }
+  });
   for (let s of [-1, 1])
-    for (let z of [-7.35, -1.5, 4.9])
-      label(scene, brand, s * 5.33, 0.5, z, 2.5, 0.55).rotation.y =
-        (-s * pi) / 2;
-  let court = texture(1536, 2880, (c, w, h) => {
-    c.fillStyle = "#088b82";
+    for (let z of [-7, -1.35, 5.02])
+      label(
+        scene,
+        z < 0 && z > -5 ? ball : brand,
+        s * 5.33,
+        0.49,
+        z,
+        2.55,
+        0.574,
+      ).rotation.y = (-s * pi) / 2;
+  return (theme) => {
+    lighting(theme);
+    set.material.color.setHex([0xffffff, 0xffd2c8, 0x91a9d8][theme]);
+  };
+}
+function court(scene) {
+  const surface = texture(1536, 2880, (c, w, h) => {
+    const gradient = c.createLinearGradient(0, 0, w, h);
+    gradient.addColorStop(0, "#139c91");
+    gradient.addColorStop(1, "#007c7a");
+    c.fillStyle = gradient;
     c.fillRect(0, 0, w, h);
+    c.save();
     c.translate(w / 2, h / 2);
     c.scale(144, 144);
-    c.fillStyle = "#235db2";
+    for (let s of [-1, 1]) {
+      c.save();
+      c.translate(s * 4.15, 0);
+      c.rotate((s * pi) / 2);
+      c.font = "italic 1000 .52px Arial";
+      c.textAlign = "center";
+      c.fillStyle = "#effff94a";
+      c.fillText("RALLY BAY", 0, 0.18);
+      for (let i = -10; i < 10; i++) {
+        c.beginPath();
+        c.moveTo(i, 0.8);
+        c.lineTo(i + 0.42, 0.8);
+        c.lineTo(i + 1.95, 1.21);
+        c.lineTo(i + 1.5, 1.21);
+        c.fillStyle = "#79fcff22";
+        c.fill();
+      }
+      c.restore();
+    }
+    c.fillStyle = "#21549e";
     c.fillRect(-3.05, -6.7, 6.1, 13.4);
-    c.fillStyle = "#009bc0";
+    c.fillStyle = "#168fbc";
     c.fillRect(-3.05, -2.13, 6.1, 4.26);
-    c.strokeStyle = "#fffef3";
-    c.lineWidth = 0.052;
+    c.strokeStyle = "#fffdf0";
+    c.lineWidth = 0.049;
     c.strokeRect(-3.05, -6.7, 6.1, 13.4);
     for (let s of [-1, 1]) {
       c.beginPath();
@@ -325,36 +432,175 @@ export function bay(scene) {
       c.moveTo(0, s * 2.13);
       c.lineTo(0, s * 6.7);
       c.stroke();
-      c.save();
-      c.translate(s * 4.17, 0);
-      c.rotate((s * pi) / 2);
-      c.font = "italic 1000 .59px Arial";
-      c.textAlign = "center";
-      c.fillStyle = "#ffffff4a";
-      c.fillText("RALLY BAY", 0, 0.21);
-      c.restore();
     }
+    c.restore();
+    // Fully repeatable court grit, kept subtle enough to read the ball shadow.
     const img = c.getImageData(0, 0, w, h);
     for (let i = 0; i < img.data.length; i += 4) {
-      let d = (rng() - 0.5) * 17;
+      const d = (rng() - 0.5) * 21;
       for (let j = 0; j < 3; j++) img.data[i + j] += d;
     }
     c.putImageData(img, 0, 0);
   });
-  let ground = new T.Mesh(
+  const floor = new T.Mesh(
     new T.PlaneGeometry(1536 / 144, 20),
-    new T.MeshLambertMaterial({ map: court }),
+    new T.MeshLambertMaterial({ map: surface }),
   );
-  scene.add(ground);
-  ground.rotation.x = -pi / 2;
-  ground.receiveShadow = true;
-  const net = texture(2048, 256, (c, w, h) => {
-    c.fillStyle = "#061d39";
-    for (let x = 0; x < w; x += 18) c.fillRect(x, 0, 2.8, h);
-    for (let y = 0; y < h; y += 18) c.fillRect(0, y, w, 2.8);
-    c.fillRect(0, h - 8, w, 8);
+  floor.rotation.x = -pi / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  return floor;
+}
+function net(scene) {
+  const webbing = texture(2048, 256, (c, w, h) => {
+    c.fillStyle = "#001330";
+    for (let x = 0; x < w; x += 17) c.fillRect(x, 0, 3.1, h);
+    for (let y = 0; y < h; y += 17) c.fillRect(0, y, w, 3.1);
+    c.fillRect(0, h - 7, w, 7);
   });
-  let web = label(scene, net, 0, 0.48, 0, 6.68, 0.845);
-  web.material.side = T.DoubleSide;
-  box(scene, cream, 0, 0.913, 0, 6.68, 0.054, 0.038).castShadow = true;
+  const fabric = new T.PlaneGeometry(6.68, 1, 48, 6);
+  const tape = new T.PlaneGeometry(6.68, 1, 48, 1);
+  const web = new T.Mesh(
+    fabric,
+    new T.MeshBasicMaterial({
+      map: webbing,
+      transparent: true,
+      side: T.DoubleSide,
+      depthWrite: false,
+      opacity: 0.94,
+    }),
+  );
+  const top = new T.Mesh(
+    tape,
+    new T.MeshLambertMaterial({ color: cream, side: T.DoubleSide }),
+  );
+  web.renderOrder = 1;
+  top.castShadow = true;
+  scene.add(web, top);
+  let start = -10,
+    offset = 0,
+    sign = 1,
+    moving = true;
+  function update(t) {
+    if (!moving) return;
+    let u = t - start;
+    for (let g of [fabric, tape]) {
+      const p = g.attributes.position,
+        uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i),
+          v = uv.getY(i);
+        const ripple =
+          sign *
+          Math.exp(-u * 5 - Math.abs(x - offset) * 1.2) *
+          Math.sin(u * 27 - Math.abs(x - offset) * 2) *
+          0.17 *
+          Math.cos((x * pi) / 6.68);
+        p.setY(
+          i,
+          netHeight(x) -
+            (g === tape ? 0.052 : netHeight(x) - 0.039) * (1 - v) -
+            (g === tape ? 0 : 0.05),
+        );
+        p.setZ(
+          i,
+          ripple * (g === tape ? 0.32 : 0.32 + 0.65 * Math.sin(v * pi)),
+        );
+      }
+      p.needsUpdate = true;
+    }
+    if (u > 1.15) moving = false;
+  }
+  update(0);
+  return {
+    update,
+    bump(t, x, d) {
+      start = t;
+      offset = x;
+      sign = d;
+      moving = true;
+    },
+  };
+}
+export function bay(scene) {
+  seed = 713;
+  const sea = seascape(scene, rng);
+  const floor = court(scene),
+    web = net(scene),
+    props = deck(scene);
+  const sky = new T.HemisphereLight(),
+    sun = new T.DirectionalLight(),
+    edge = new T.DirectionalLight();
+  edge.position.set(1, 3, -6);
+  sun.castShadow = true;
+  Object.assign(sun.shadow.camera, {
+    left: -11.5,
+    right: 11.5,
+    top: 11.5,
+    bottom: -11.5,
+    near: 0.2,
+    far: 44,
+  });
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.normalBias = 0.018;
+  sun.shadow.bias = -0.0002;
+  scene.add(sky, sun, edge);
+  const setups = [
+    [
+      0xfffbf4,
+      0xb3cbea,
+      1.72,
+      0xffe2bd,
+      2.54,
+      [-9, 13, 5],
+      0xfffed7,
+      0.59,
+      0xdef9ff,
+    ],
+    [
+      0xffbdc1,
+      0x93a2ed,
+      1.88,
+      0xffc37d,
+      2.82,
+      [8, 6, -10],
+      0xff9958,
+      1.45,
+      0xffceb2,
+    ],
+    [
+      0x94b5ff,
+      0x698ad6,
+      1.53,
+      0xe3f5ff,
+      2.64,
+      [-5, 14, 4],
+      0x5efcff,
+      1.58,
+      0x243f78,
+    ],
+  ];
+  let theme = -1;
+  return {
+    bump: web.bump,
+    update(t, id, cam) {
+      if (theme !== id) {
+        theme = id;
+        props(id);
+        const [a, b, c, d, e, pos, f, h, air] = setups[id];
+        sky.color.setHex(a);
+        sky.groundColor.setHex(b);
+        sky.intensity = c;
+        sun.color.setHex(d);
+        sun.intensity = e;
+        sun.position.set(...pos);
+        edge.color.setHex(f);
+        edge.intensity = h;
+        scene.fog = new T.FogExp2(air, id === 2 ? 0.016 : 0.011);
+        floor.material.color.setHex([0xffffff, 0xffebfd, 0xa4b4f4][id]);
+      }
+      sea(t, id, cam);
+      web.update(t);
+    },
+  };
 }

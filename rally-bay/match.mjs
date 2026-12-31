@@ -1,219 +1,489 @@
-import { Vector3, MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
+import { court, fly, solve, forecast } from "./physics.mjs";
+import { contact, move, permitted, Opponent } from "./opponent.mjs";
 const { clamp } = MathUtils;
-const gravity = 9.8,
-  floor = 0.105;
-export const names = {
-  drive: "平擊",
-  smash: "扣殺",
-  drop: "吊球",
-  spin: "旋轉球",
+export const modes = {
+  quick: { name: "快速對戰", note: "每球得分，先取 5 分。", icon: "bolt" },
+  singles: {
+    name: "經典單打",
+    note: "發球方得分，先到 11 分兼領先 2 分。",
+    icon: "court",
+  },
+  cup: { name: "海灣盃", note: "連闖三場，每場搶 5 分。", icon: "trophy" },
+  target: {
+    name: "落點挑戰",
+    note: "10 次回球，瞄準對面嘅彩色靶心。",
+    icon: "target",
+  },
+  rush: {
+    name: "極限救波",
+    note: "3 次機會，連續接住愈來愈快嘅來球。",
+    icon: "heart",
+  },
 };
-export const colors = {
-  drive: 0xdeff36,
-  smash: 0xff6835,
-  drop: 0x60efff,
-  spin: 0xdf8bff,
-};
-const player = () => ({
-  pos: new Vector3(),
-  swing: 0,
-  type: "drive",
-  reach: new Vector3(),
-});
+function player(side) {
+  return {
+    pos: new Vector3(),
+    velocity: new Vector3(),
+    side,
+    swing: 0,
+    type: "drive",
+    reach: new Vector3(),
+  };
+}
+const targets = [
+  [0, 4.87, "平擊"],
+  [-2.25, 5.25, "向左平擊"],
+  [2.25, 4.61, "向右旋轉"],
+  [0, 1.55, "吊球"],
+  [2.25, 1.72, "向右吊球"],
+  [-2.25, 4.37, "向左扣殺"],
+  [0, 5.98, "高吊"],
+  [-2.25, 1.68, "向左吊球"],
+  [2.25, 5.96, "向右高吊"],
+  [0, 4.2, "扣殺"],
+];
 export class Match {
-  constructor(random = Math.random) {
+  constructor(random = Math.random, onEvent = () => {}) {
     this.random = random;
-    this.you = player();
-    this.cpu = player();
+    this.emit = onEvent;
+    this.you = player(1);
+    this.cpu = player(-1);
+    this.bot = new Opponent(this);
+    this.auto = false;
+    this.runTo = new Vector3();
     this.ball = new Vector3();
     this.v = new Vector3();
+    this.a = new Vector3();
     this.target = new Vector3();
-    this.score = [0, 0];
-    this.ready("");
+    this.start();
   }
-  ready(label) {
-    this.label = label;
-    this.live = false;
+  start(mode = "quick", level = 1, stage = 0) {
+    this.mode = mode;
+    this.drill = mode === "target" || mode === "rush";
+    this.level = mode === "cup" ? stage : level;
+    this.stage = stage;
+    this.score = [0, 0];
+    this.server = this.drill ? 1 : 0;
+    this.round = 0;
+    this.points = 0;
+    this.combo = 0;
+    this.lives = 3;
+    this.manual = 0;
+    this.stats = {
+      cpuVolleys: 0,
+      blocks: 0,
+      longest: 0,
+      returns: 0,
+      smashes: 0,
+      volleys: 0,
+      clean: 0,
+      speed: 0,
+      cpuReturns: 0,
+      hits: 0,
+    };
+    this.over = false;
+    this.label = "";
+    this.won = false;
+    this.clock = 0;
+    this.ready();
+  }
+  ready() {
+    this.phase = "ready";
     this.pending = null;
     this.shots = 0;
-    this.you.pos.set(1.16, 0, 7.05);
-    this.cpu.pos.set(-1.3, 0, -5.65);
-    this.you.swing = this.cpu.swing = 0;
-    this.ball.set(0.665, 0.98, 6.79);
+    this.manual = 0;
+    const x = (this.score[this.server] % 2 ? -1 : 1) * (this.server ? -1 : 1);
+    this.you.pos.set(
+      this.drill ? 0 : x * (this.server ? -1.25 : 1.24),
+      0,
+      this.drill ? 5.55 : this.server ? 6.24 : 7.05,
+    );
+    this.cpu.pos.set(
+      this.drill ? 0 : x * (this.server ? 1.24 : -1.25),
+      0,
+      this.drill ? -5.75 : this.server ? -7.05 : -6.24,
+    );
+    for (const p of [this.you, this.cpu]) {
+      p.velocity.set(0, 0, 0);
+      p.swing = 0;
+    }
+    this.goal = targets[this.round % targets.length];
+    this.setBall();
+  }
+  setBall() {
+    const p = this.server ? this.cpu : this.you;
+    this.ball
+      .copy(p.pos)
+      .add(new Vector3(-p.side * 0.495, 0.98, -p.side * 0.26));
+    this.v.set(0, 0, 0);
+    this.serve = false;
     this.type = "drive";
     this.power = 0;
     this.receiving = false;
     this.bounced = false;
-    this.notice = "";
+    this.cord = false;
   }
-  point(won) {
-    this.score[won ? 0 : 1]++;
-    this.over = this.score.includes(5);
-    this.ready(
-      this.over
-        ? won
-          ? "你贏咗！"
-          : "電腦勝出"
-        : won
-          ? "好波！  +1"
-          : "電腦  +1",
+  get live() {
+    return this.phase === "playing";
+  }
+  get legal() {
+    return (
+      this.live &&
+      this.receiving &&
+      (this.drill
+        ? this.bounced || this.you.pos.z > court.kitchen + 0.06
+        : permitted(this, this.you.pos))
     );
   }
-  input(type, power, aim) {
-    if (this.over) {
-      this.score = [0, 0];
-      this.over = false;
-      this.ready("");
+  get quality() {
+    return contact(this.you.pos, this.ball, 1, 0.12);
+  }
+  get close() {
+    return this.quality > 0;
+  }
+  get canSmash() {
+    return this.legal && this.close && this.ball.y >= 1.18;
+  }
+  get sideout() {
+    return this.mode === "singles";
+  }
+  get goalSize() {
+    return [1.34, 1.06, 0.83][this.level];
+  }
+  get tempo() {
+    return this.mode === "target"
+      ? 0.89
+      : this.mode === "rush"
+        ? Math.min(1.15, 0.82 + this.level * 0.076 + this.points * 0.017)
+        : [0.84, 0.94, 1][this.level];
+  }
+  input(type = "drive", power = 0, aim = 0) {
+    if (this.phase === "ready") {
+      this.phase = "playing";
+      this.label = "";
+      if (this.drill) {
+        this.feed();
+        return;
+      }
+      const cpu = this.server === 1;
+      const hitter = cpu ? this.cpu : this.you;
+      const side = -Math.sign(hitter.pos.x);
+      const width = cpu
+        ? 1.14 + this.random() * 1.32
+        : clamp(1.65 + side * aim * 0.94, 0.57, 2.73);
+      if (cpu) power = 0.28 + this.random() * 0.48;
+      this.launch(
+        hitter,
+        cpu
+          ? this.random() < 0.33
+            ? "spin"
+            : "drive"
+          : type === "spin"
+            ? "spin"
+            : "drive",
+        side * width,
+        -hitter.side * (4.56 + power * 1.34),
+        power,
+        1,
+        true,
+      );
       return;
     }
-    if (!this.live) {
-      this.live = true;
-      this.launch(
-        this.you,
-        type === "spin" ? "spin" : "drive",
-        -1.6,
-        -4.8,
-        1.31 - 0.25 * power,
-        power,
-      );
-    } else if (this.receiving) this.pending = { type, power, aim, left: 0.36 };
+    if (this.live && this.receiving)
+      this.pending = { type, power, aim, left: 0.34 };
   }
-  launch(hitter, type, x, z, t, power) {
+  feed() {
+    this.phase = "playing";
+    this.label = "";
+    const rush = this.mode === "rush";
+    const high = !rush || this.points % 5 === 3;
+    const type = high
+      ? "lob"
+      : this.points >= 5 && this.points % 4 === 1
+        ? "smash"
+        : this.points % 3 === 2
+          ? "spin"
+          : "drive";
+    const x = rush
+      ? (this.random() - 0.5) * Math.min(4.95, 2.5 + this.points * 0.24)
+      : 0;
+    this.ball.set(
+      this.cpu.pos.x + 0.34,
+      type === "smash" ? 2.08 : 1.09,
+      this.cpu.pos.z + 0.36,
+    );
+    this.launch(
+      this.cpu,
+      type,
+      x,
+      rush ? 3.62 + this.random() * 1.53 : 4.42,
+      rush ? Math.min(0.97, 0.18 + this.points * 0.059) : 0.14,
+      1,
+    );
+  }
+  launch(hitter, type, x, z, power, quality, serve = false) {
     const b = this.ball;
-    hitter.swing = 0.4;
+    hitter.swing = 0.38;
     hitter.type = type;
     hitter.reach.subVectors(b, hitter.pos);
     this.receiving = hitter === this.cpu;
     this.shots++;
+    this.serve = serve;
+    this.serverX = hitter.pos.x;
     this.bounced = false;
-    this.type = type;
+    this.crossed = false;
+    this.cord = false;
     this.pending = null;
+    this.type = type;
     this.power = power;
-    this.notice = "";
-    this.target.set(x, floor, z);
-    // Solve the arc for the chosen landing point and allow clearance for the ball.
-    const f = b.z / (b.z - z);
-    if (f > 0 && f < 1) {
-      const clear = type === "smash" ? 1.07 : 1.14;
-      t = Math.max(
-        t,
-        Math.sqrt(
-          Math.max(0, clear - b.y * (1 - f) - floor * f) /
-            (gravity * 0.5 * f * (1 - f)),
-        ),
-      );
+    this.qualityAtHit = quality;
+    this.hitTime = this.clock;
+    this.highCue = false;
+    this.target.set(x, court.radius, z);
+    this.duration = solve(
+      b,
+      this.target,
+      this.v,
+      this.a,
+      type,
+      power,
+      quality,
+      serve,
+      Math.sign(x - b.x * 0.33) || 1,
+    );
+    this.speed = Math.round(this.v.length() * 3.6);
+    const s = this.stats;
+    s.longest = Math.max(s.longest, this.shots);
+    if (!this.receiving) {
+      if (!serve) {
+        s.returns++;
+        if (quality > 0.92) s.clean++;
+      }
+      if (type === "smash") s.smashes++;
+      s.speed = Math.max(s.speed, this.speed);
+      if (!this.drill) this.bot.see();
+    } else if (!this.drill) {
+      if (!serve) s.cpuReturns++;
+      this.bot.recoverTo();
     }
-    this.curve = type === "spin" ? Math.sign(x || 1) * (5.7 + power * 2) : 0;
-    this.v.subVectors(this.target, b).divideScalar(t);
-    this.v.y += (gravity * t) / 2;
-    this.v.x -= (this.curve * t) / 2;
-    this.delay = type === "spin" ? 0.42 : type === "smash" ? 0.25 : 0.135;
+    if (this.receiving) {
+      this.contactTime = this.clock + this.duration;
+      const future = forecast(this);
+      // Follow the first playable bounce, or hold at the kitchen line for a volley.
+      const stay =
+        (this.you.pos.z < 3.95 || type === "lob") &&
+        (this.shots > 2 || this.drill);
+      this.runTo.set(this.target.x, 0, this.target.z + 0.89);
+      for (let i = 0; i < 125; i++) {
+        const event = fly(future, 0.024),
+          b = future.ball;
+        if (event && event !== "bounce") break;
+        if (
+          (stay && b.z >= 2.23 && b.y < 1.87 && !future.bounced) ||
+          (future.bounced && b.y > 0.32)
+        ) {
+          this.contactTime = this.clock + (i + 1) * 0.024;
+          this.highCue = b.y > 1.36;
+          this.runTo.set(b.x, 0, b.z + (future.bounced ? 0.78 : 0.69));
+          break;
+        }
+      }
+      this.runTo.z = clamp(this.runTo.z, 1.26, 8.28);
+      this.runTo.x = clamp(this.runTo.x, -3.72, 3.72);
+    } else
+      this.runTo.set(
+        this.drill ? 0 : this.target.x * 0.15,
+        0,
+        this.drill
+          ? 5.55
+          : this.serve
+            ? 6.26
+            : this.you.pos.z < 3.98
+              ? 2.75
+              : 4.78,
+      );
+    this.emit("hit", this);
   }
-  get legal() {
-    return (
-      this.receiving &&
-      (this.bounced || (this.shots > 2 && this.you.pos.z > 2.13))
-    );
-  }
-  get close() {
-    const b = this.ball,
-      p = this.you.pos;
-    return (
-      b.z > 0 &&
-      Math.abs(b.x - p.x) < 1.24 &&
-      Math.abs(b.z - p.z + 0.36) < 1.2 &&
-      b.y < 2.36
-    );
-  }
-  get canSmash() {
-    return this.legal && this.close && this.ball.y >= 1.04;
+  // Player aim is separate from e.g. AI aim and the assisted pre-serve.
+  aim(type, power, direction) {
+    const p = this.you.pos;
+    const neutral = this.drill
+      ? 0
+      : this.auto
+        ? -Math.sign(this.cpu.pos.x || 1) * (0.9 + power * 1.26)
+        : -p.x * 0.57;
+    const x =
+      Math.abs(direction) > 0.17
+        ? direction * (this.mode === "target" ? 2.25 : 2.52 + 0.29 * power)
+        : neutral;
+    const z = {
+      drive: 4.72 + power * 1.33,
+      smash: 4.24 + power * 1.14,
+      drop: 1.42 + power * 0.64,
+      spin: 4.5 + power * 1.06,
+      lob: 5.63 + power * 0.65,
+    }[type];
+    return { x: clamp(x, -2.82, 2.82), z: -z };
   }
   returnShot() {
     let { type, power, aim } = this.pending;
-    const p = this.you.pos;
-    const low = type === "smash" && !this.canSmash;
-    if (low) type = "drive";
-    let x = clamp(Math.abs(aim) > 0.2 ? aim * 2.78 : -p.x * 0.76, -2.8, 2.8);
-    if (type === "spin" && Math.abs(x) < 0.8) x = x < 0 ? -1.65 : 1.65;
-    const [z, t] = {
-      drive: [-4.6 - power * 1.2, 1.21 - 0.34 * power],
-      drop: [-1.32 - power * 0.72, 1.38 - 0.18 * power],
-      spin: [-4.25 - power * 0.9, 1.17 - 0.24 * power],
-      smash: [-4.05 - power, 0.76 - 0.2 * power],
-    }[type];
-    this.launch(this.you, type, x, z, t, power);
-    if (low) this.notice = "低波 · 平擊";
+    const q = this.quality;
+    if (type === "smash" && !this.canSmash) type = "drive";
+    if (!this.bounced) this.stats.volleys++;
+    let { x, z } = this.aim(type, power, aim);
+    const error = Math.max(0, 0.87 - q) * (0.38 + power * 1.28);
+    x += error * (this.random() * 2 - 1);
+    z += error * (this.random() * 2 - 1);
+    this.launch(this.you, type, x, z, power * (0.72 + 0.28 * q), q);
   }
-  step(dt, dx, dz) {
-    if (!this.live) return;
+  finish(success, reason) {
+    this.phase = "break";
+    this.pending = null;
+    this.round++;
+    this.lastWon = success;
+    this.label = reason;
+    const old = this.server;
+    if (this.drill) {
+      if (this.mode === "target") {
+        const [x, z] = this.goal;
+        const d = Math.hypot(this.ball.x - x, this.ball.z + z) / this.goalSize;
+        this.lastWon = success && d <= 1;
+        if (this.lastWon) {
+          const center = d < 0.45;
+          const gain = (center ? 100 : 60) + 10 * Math.min(5, this.combo++);
+          this.points += gain;
+          this.stats.hits++;
+          this.label = (center ? "靶心" : "命中") + "  +" + gain;
+        } else {
+          this.combo = 0;
+          if (success) this.label = "偏離目標";
+        }
+        this.over = this.round === targets.length;
+      } else {
+        if (success) {
+          this.points++;
+          this.label = "救波成功";
+        } else this.lives--;
+        this.over = this.lives === 0;
+      }
+    } else {
+      const winner = success ? 0 : 1;
+      if (!this.sideout || old === winner) this.score[winner]++;
+      if (this.mode !== "quick") this.server = winner;
+      const [a, b] = this.score;
+      this.over = this.sideout
+        ? Math.max(a, b) >= 11 && Math.abs(a - b) >= 2
+        : Math.max(a, b) >= 5;
+      this.won = this.over && success;
+      this.label =
+        reason +
+        " · " +
+        (this.sideout && old !== winner
+          ? "換發球"
+          : success
+            ? "你得分"
+            : "對手得分");
+    }
+    this.hold =
+      this.mode === "rush" && success ? 0.43 : this.drill ? 0.94 : 0.96;
+    this.emit("point", this);
+  }
+  assist(dt, dx, dz) {
+    // A short adjustment for a buffered swing. Directional movement remains
+    // in the player's control; never warp a player to the predicted landing.
     const p = this.you.pos,
-      q = this.cpu.pos,
-      b = this.ball,
-      v = this.v;
-    const speed = (5.9 * dt) / Math.max(1, Math.hypot(dx, dz));
-    p.x = clamp(p.x + dx * speed, -4, 4);
-    p.z = clamp(p.z + dz * speed, 0.65, 8.4);
-    this.delay -= dt;
-    const tx = this.receiving ? 0 : this.target.x,
-      tz = this.receiving ? -4.9 : this.target.z - 0.48;
-    let mx = tx - q.x,
-      mz = tz - q.z;
-    const rate = this.receiving
-      ? 1.9
-      : Math.max(1.65, 3.45 - this.shots * 0.21);
-    const move =
-      this.delay > 0
-        ? 0
-        : Math.min(1, (rate * dt) / Math.max(0.001, Math.hypot(mx, mz)));
-    q.x += mx * move;
-    q.z += mz * move;
-    const last = b.z;
-    b.addScaledVector(v, dt);
-    b.y -= (gravity * dt * dt) / 2;
-    b.x += (this.curve * dt * dt) / 2;
-    v.y -= gravity * dt;
-    v.x += this.curve * dt;
-    if (last * b.z <= 0 && b.y < 1.01) return this.point(this.receiving);
-    if (b.y <= floor) {
-      if (this.bounced) return this.point(!this.receiving);
-      if (Math.abs(b.x) > 3.06 || Math.abs(b.z) > 6.71)
-        return this.point(this.receiving);
-      this.bounced = true;
-      b.y = floor;
-      v.y *= -{ smash: 0.39, drop: 0.49, spin: 0.59, drive: 0.69 }[this.type];
-      v.x = v.x * 0.58 + this.curve * 0.26;
-      this.curve = 0;
-      v.z *= this.type === "drop" ? 0.34 : 0.61;
+      b = this.ball;
+    if (Math.hypot(dx, dz) > 0.12) this.manual = 0.16;
+    else this.manual -= dt;
+    if (this.auto && this.manual <= 0) {
+      const tx = this.runTo.x - p.x,
+        tz = this.runTo.z - p.z;
+      const d = Math.hypot(tx, tz);
+      const speed = Math.min(
+        this.receiving ? 5.16 : 3.17,
+        d * 10,
+        Math.sqrt(2 * 32 * d),
+      );
+      move(
+        this.you,
+        tx / Math.max(0.001, d),
+        tz / Math.max(0.001, d),
+        speed,
+        32,
+        dt,
+      );
+      return;
     }
     if (
-      !this.receiving &&
-      this.bounced &&
-      Math.abs(b.z - q.z) < 1.03 &&
-      Math.abs(b.x - q.x) < 1.01 &&
-      b.y > 0.38 &&
-      b.y < 1.95
+      this.pending &&
+      !this.close &&
+      Math.hypot(dx, dz) < 0.12 &&
+      b.z > p.z - 2.05
     ) {
-      const high = this.shots % 4 === 1 || this.type === "drop";
-      this.launch(
-        this.cpu,
-        "drive",
-        (this.random() - 0.5) * 4.6,
-        4.35 + this.random() * 1.05,
-        high ? 1.54 : 1.22,
-        0,
+      dx = clamp((b.x - p.x) * 0.83, -0.87, 0.87);
+      dz = clamp((b.z + 0.53 - p.z) * 0.78, -0.78, 0.78);
+    }
+    move(this.you, dx, dz, 6.08, 39, dt);
+  }
+  step(dt, dx = 0, dz = 0) {
+    this.clock += dt;
+    for (const p of [this.you, this.cpu]) p.swing = Math.max(0, p.swing - dt);
+    if (this.phase === "break") {
+      this.hold -= dt;
+      if (this.hold <= 0) {
+        if (this.over) {
+          this.phase = "done";
+          this.emit("done", this);
+        } else if (this.drill) {
+          const old = this.you.pos.clone();
+          this.ready();
+          if (this.mode === "rush" && this.lastWon) this.you.pos.copy(old);
+          this.feed();
+        } else this.ready();
+      }
+      return;
+    }
+    if (!this.live) return;
+    this.assist(dt, dx, dz);
+    const cord = this.cord,
+      event = fly(this, dt);
+    if (!cord && this.cord) this.emit("cord", this);
+    if (event === "net" || event === "out")
+      return this.finish(this.receiving, event === "net" ? "落網" : "出界");
+    if (event === "second")
+      return this.finish(
+        !this.receiving,
+        this.receiving ? "未接到" : "對手未接到",
       );
-    } else if (this.pending) {
+    if (event === "bounce") {
+      this.emit("bounce", this);
+      if (this.drill && !this.receiving) return this.finish(true, "");
+    }
+    if (!this.drill) this.bot.update(dt);
+    if (this.pending) {
       this.pending.left -= dt;
-      if (this.pending.left <= 0) this.pending = null;
-      else if (
-        this.close &&
-        this.legal &&
-        (this.canSmash ||
-          this.pending.type !== "smash" ||
-          this.pending.left < 0.04 ||
-          v.y < 0)
-      )
-        this.returnShot();
+      if (this.legal && this.close) {
+        const rising = this.v.y > 0.18,
+          front = this.you.pos.z - this.ball.z;
+        const last = this.pending.left < 0.035 || front < 0.06;
+        const low = rising && this.ball.y < 0.34 && front > 0.32;
+        const waitHigh =
+          this.pending.type === "smash" && !this.canSmash && rising;
+        if (
+          last ||
+          (!low &&
+            !waitHigh &&
+            (this.quality > 0.87 ||
+              front < 0.68 ||
+              (this.ball.y < 0.38 && !rising)))
+        )
+          this.returnShot();
+      }
+      if (this.pending?.left <= 0) {
+        this.pending = null;
+        this.emit("miss", this);
+      }
     }
   }
 }
