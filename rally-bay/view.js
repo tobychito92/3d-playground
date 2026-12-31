@@ -154,7 +154,7 @@ export class View {
     this.clock += dt;
     this.env.update(
       this.clock,
-      m.mode === "cup" ? m.stage : prefs.sky,
+      m.mode === "cup" ? m.stage : (this.game.roomSky ?? prefs.sky),
       cam,
       this.game.venue ?? prefs.venue,
     );
@@ -264,7 +264,7 @@ export class View {
     this.env.spectators(t, m);
     this.env.update(
       t,
-      !home && m.mode === "cup" ? m.stage : prefs.sky,
+      !home && m.mode === "cup" ? m.stage : (m.roomSky ?? prefs.sky),
       cam,
       m.venue ?? prefs.venue,
     );

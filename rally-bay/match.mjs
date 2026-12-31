@@ -5,6 +5,11 @@ import { contact, move, permitted, Opponent } from "./opponent.mjs";
 const { clamp } = MathUtils;
 export const modes = {
   quick: { name: "快速對戰", note: "每球得分，先取 5 分。", icon: "bolt" },
+  friends: {
+    name: "好友對戰",
+    note: "雙方使用標準球拍，每球得分，贏波一方發球。",
+    icon: "friends",
+  },
   doubles: {
     name: "雙打",
     note: "兩人一組，每球得分，搶 5 分。你負責發球同接發，隊友會補位。",
@@ -76,6 +81,11 @@ export class Match {
     this.rallyScoring = rallyScoring;
     this.serviceOnly = false;
     this.mode = mode;
+    this.online = mode === "friends";
+    this.limit = 5;
+    this.roomSky = null;
+    this.reward = null;
+    this.venue = null;
     this.doubles = mode === "doubles";
     this.focusSkill = false;
     this.gear = 0;
@@ -123,6 +133,7 @@ export class Match {
   }
   ready() {
     this.phase = "ready";
+    this.awaitReply = false;
     this.guard = null;
     this.pending = null;
     this.shots = 0;
@@ -203,7 +214,8 @@ export class Match {
   get pressure() {
     if (this.drill || this.over) return "";
     const [a, b] = this.score;
-    if (this.mode !== "singles") return Math.max(a, b) === 4 ? "決勝分" : "";
+    if (this.mode !== "singles")
+      return Math.max(a, b) === this.limit - 1 ? "決勝分" : "";
     if (a === b && a >= 10) return "刁時";
     if (Math.max(a, b) >= 10 && (!this.sideout || this.server === +(b > a)))
       return "決勝分";
@@ -224,6 +236,7 @@ export class Match {
   }
   input(type = "drive", power = 0, aim = 0) {
     if (this.phase === "ready") {
+      if (this.online && this.server) return;
       this.phase = "playing";
       this.label = "";
       if (this.drill) {
@@ -323,6 +336,7 @@ export class Match {
       if (
         !this.bounced &&
         !this.drill &&
+        (!this.online || hitter === this.you) &&
         hitter.velocity.z * hitter.side < -0.3
       )
         this.guard = { hitter, left: 0.23 };
@@ -349,7 +363,7 @@ export class Match {
       power,
       quality,
       serve,
-      Math.sign(x - b.x * 0.33) || 1,
+      Math.sign(x - b.x * 0.33) || hitter.side,
     );
     this.speed = Math.round(this.v.length() * 3.6);
     const s = this.stats;
@@ -361,10 +375,10 @@ export class Match {
       }
       if (type === "smash") s.smashes++;
       s.speed = Math.max(s.speed, this.speed);
-      if (!this.drill) this.bot.see();
+      if (!this.drill && !this.online) this.bot.see();
     } else if (!this.drill) {
       if (!serve) s.cpuReturns++;
-      this.bot.recoverTo();
+      if (!this.online) this.bot.recoverTo();
     }
     if (this.receiving) {
       this.contactTime = this.clock + this.duration;
@@ -486,7 +500,7 @@ export class Match {
       this.over =
         this.mode === "singles"
           ? Math.max(a, b) >= 11 && Math.abs(a - b) >= 2
-          : Math.max(a, b) >= 5;
+          : Math.max(a, b) >= this.limit;
       this.won = this.over && success;
       this.label = reason;
     }
@@ -570,6 +584,11 @@ export class Match {
     if (!cord && this.cord) this.emit("cord", this);
     if (event === "out" && !this.receiving)
       this.landings.push([this.ball.x, this.ball.z, false]);
+    if (this.online && !this.receiving && event && event !== "bounce") {
+      this.guard = null;
+      this.awaitReply = true;
+      return;
+    }
     if (event === "net" || event === "out")
       return this.finish(this.receiving, event === "net" ? "落網" : "出界");
     if (event === "second")
@@ -583,7 +602,7 @@ export class Match {
       if (this.drill && !this.receiving) return this.finish(true, "");
     }
     if (this.doubles) pairs(this, dt);
-    else if (!this.drill) this.bot.update(dt);
+    else if (!this.drill && !this.online) this.bot.update(dt);
     if (this.guard) {
       const g = this.guard,
         p = g.hitter;

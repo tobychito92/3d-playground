@@ -93,6 +93,12 @@
       <symbol id="check" viewBox="0 0 24 24">
         <path d="m4 12 5 6L20 6" stroke-width="3" />
       </symbol>
+      <symbol id="friends" viewBox="0 0 24 24">
+        <path
+          d="M3 9a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 15a5 5 0 0 1 6 0"
+        />
+        <circle cx="12" cy="19" r="1.4" fill="currentColor" />
+      </symbol>
       <symbol id="runner" viewBox="0 0 24 24">
         <circle cx="15" cy="4" r="2" />
         <path d="m4 12 3-4 5-.5 4 5h4M12 8l-3 6 5 2 1 6m-6-8-2 5H2" />
@@ -110,7 +116,7 @@
           <svg aria-hidden="true"><use href="#mark" /></svg
           ><span>RALLY <i>BAY</i></span>
         </h1>
-        <div class="wordline">P I C K L E B A L L　4.5</div>
+        <div class="wordline">P I C K L E B A L L　5.0</div>
         <div
           id="difficulty"
           class="switch"
@@ -118,7 +124,10 @@
           aria-label="難度"
         ></div>
         <nav id="modes" aria-label="玩法"></nav>
-        <div class="club"><button data-open="venues" id="ground"></button><button data-open="shop">裝備</button></div>
+        <div class="club">
+          <button data-open="venues" id="ground"></button
+          ><button data-open="shop">裝備</button>
+        </div>
         <button id="assist">
           <svg class="icon"><use href="#runner" /></svg>輔助跑位<span
             class="toggle"
@@ -151,7 +160,8 @@
     </div>
     <section id="play" hidden>
       <div class="game-name">
-        <svg><use href="#mark" /></svg><span id="matchName"></span>
+        <svg><use href="#mark" /></svg><span id="matchName"></span
+        ><small id="latency" hidden></small>
       </div>
       <div id="score">
         <div class="who" id="leftName">你</div>
@@ -166,10 +176,23 @@
           <svg class="icon"><use href="#bars" /></svg>
         </button>
       </div>
-      <button id="spinMode" data-cmd="rotate">側旋 ↻</button><div id="stats"><meter id="energy" aria-label="體力" min="0" max="1" low=".3" high=".6" optimum="1"></meter><b id="count"></b><span id="speed"></span></div>
+      <button id="spinMode" data-cmd="rotate">側旋 ↻</button>
+      <div id="stats">
+        <meter
+          id="energy"
+          aria-label="體力"
+          min="0"
+          max="1"
+          low=".3"
+          high=".6"
+          optimum="1"
+        ></meter
+        ><b id="count"></b><span id="speed"></span>
+      </div>
       <button id="again" data-cmd="replay" hidden>
         <span>↺</span> 睇上一球
       </button>
+      <div id="linkState" role="status" hidden></div>
       <div id="flash" role="status" hidden><strong></strong><span></span></div>
       <div id="pad"><div id="stick"></div></div>
       <div id="instructions">
@@ -192,7 +215,8 @@
         <b>REPLAY</b><span id="shotType"></span>
       </div>
       <div class="bar replay-track">
-        <button data-cmd="angle">視角</button><button id="run" data-cmd="run">暫停</button>
+        <button data-cmd="angle">視角</button
+        ><button id="run" data-cmd="run">暫停</button>
         <input
           type="range"
           aria-label="重播進度"
