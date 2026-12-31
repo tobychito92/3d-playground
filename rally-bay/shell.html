@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="zh-HK">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <title>Rally Bay • Pickleball</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #77cfff;
+      color: white;
+      font:
+        bold 16px Arial,
+        "Noto Sans CJK TC",
+        sans-serif;
+      --navy: #0c1b36;
+      --lime: #dfff39;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+    }
+    header,
+    main,
+    aside,
+    footer,
+    #tip,
+    #pad,
+    #meter {
+      position: fixed;
+      display: flex;
+      align-items: center;
+    }
+    header {
+      top: 3.6%;
+      left: 3%;
+      gap: 10px;
+      font: italic 1000 clamp(20px, 2.3vw, 38px)/1 Arial;
+      letter-spacing: -1.5px;
+      text-shadow:
+        0 2px 5px #103463b5,
+        0 0 12px #114965ab;
+    }
+    header svg {
+      width: 1.62em;
+      height: 1.4em;
+      filter: drop-shadow(0 2px 3px #00356040);
+    }
+    header small {
+      display: block;
+      margin: 4px 0 0 4px;
+      letter-spacing: 0.39em;
+      font: 800 0.34em Arial;
+      letter-spacing: 0.39em;
+    }
+    main,
+    footer,
+    #tip,
+    #meter {
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+    }
+    main,
+    aside button,
+    footer,
+    #tip {
+      background: #0b1b36f5;
+      box-shadow:
+        0 5px 12px #08244433,
+        inset 0 1px 1px #ffffff36;
+      border-radius: 16px;
+    }
+    main {
+      top: 3%;
+      height: 64px;
+      padding: 0 23px;
+      gap: 16px;
+      font-size: 15px;
+    }
+    main strong {
+      font: 900 32px Arial;
+      font-variant-numeric: tabular-nums;
+    }
+    main span {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    main span:before {
+      content: "";
+      width: 6px;
+      height: 20px;
+      transform: skew(-13deg);
+      border-radius: 3px;
+      background: #996aff;
+    }
+    main span:last-child:before {
+      background: #ff794b;
+      order: 1;
+    }
+    main small {
+      color: var(--lime);
+      padding: 4px 10px;
+      font-size: 13px;
+      border: 1px solid #deff3944;
+      border-radius: 20px;
+    }
+    aside {
+      right: 3%;
+      top: 3.5%;
+      gap: 10px;
+    }
+    button {
+      border: none;
+      cursor: pointer;
+      color: inherit;
+      font: inherit;
+    }
+    aside button {
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+    }
+    aside svg {
+      width: 21px;
+      fill: white;
+    }
+    footer {
+      bottom: max(3%, env(safe-area-inset-bottom));
+      padding: 7px;
+      gap: 3px;
+    }
+    footer button {
+      display: flex;
+      gap: 9px;
+      align-items: center;
+      border-radius: 11px;
+      padding: 0 16px;
+      height: 50px;
+      background: transparent;
+    }
+    kbd {
+      font: 800 15px Arial;
+      background: #ffffff18;
+      border: 1px solid #ffffff46;
+      border-bottom-width: 3px;
+      border-radius: 7px;
+      min-width: 29px;
+      padding: 4px 6px;
+    }
+    #hit {
+      background: var(--lime);
+      color: var(--navy);
+    }
+    #hit kbd {
+      border-color: #0c1b3655;
+    }
+    footer button:not(#hit) kbd {
+      color: var(--tone);
+    }
+    button:active,
+    footer button.active {
+      filter: brightness(0.88);
+      background: var(--tone, var(--lime));
+      color: var(--navy);
+    }
+    footer button.active kbd {
+      color: var(--navy) !important;
+    }
+    #tip {
+      bottom: calc(3% + 77px);
+      padding: 8px 17px;
+      font-size: 14px;
+      gap: 9px;
+    }
+    #tip em {
+      font: 800 13px Arial;
+      color: #dcff45;
+    }
+    #tip:empty,
+    #meter[hidden],
+    #pad {
+      display: none;
+    }
+    #meter {
+      bottom: calc(3% + 126px);
+      background: var(--navy);
+      padding: 4px;
+      border-radius: 12px;
+      width: 182px;
+      height: 15px;
+    }
+    #fill {
+      height: 100%;
+      border-radius: 8px;
+      background: var(--lime);
+    }
+    #pad {
+      width: 108px;
+      height: 108px;
+      left: 5%;
+      bottom: 6%;
+      border: 2px solid #fff9;
+      border-radius: 50%;
+      background: #061d3747;
+      justify-content: center;
+    }
+    #stick {
+      background: #fffd;
+      border-radius: 50%;
+      width: 46%;
+      height: 46%;
+      box-shadow: 0 3px 8px #10234345;
+    }
+    @media (max-height: 640px) {
+      main {
+        height: 46px;
+        font-size: 14px;
+        gap: 10px;
+        padding: 0 16px;
+      }
+      main strong {
+        font-size: 24px;
+      }
+      footer button {
+        height: 38px;
+        font-size: 14px;
+        padding: 0 11px;
+      }
+      #tip {
+        bottom: calc(3% + 58px);
+        font-size: 12px;
+        padding: 5px 12px;
+      }
+      #meter {
+        bottom: calc(3% + 100px);
+      }
+    }
+    @media (pointer: coarse), (max-width: 740px) {
+      #pad {
+        display: flex;
+      }
+      footer {
+        left: auto;
+        right: 4%;
+        transform: none;
+        bottom: 5%;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 5px;
+        padding: 6px;
+      }
+      footer button {
+        font-size: 14px;
+        justify-content: center;
+        height: 45px;
+        padding: 0 10px;
+        background: #ffffff0c;
+        color: var(--tone);
+      }
+      kbd,
+      #move {
+        display: none;
+      }
+      #tip {
+        bottom: auto;
+        top: calc(3% + 70px);
+        font-size: 13px;
+      }
+      #meter {
+        bottom: auto;
+        top: calc(3% + 111px);
+      }
+    }
+    @media (max-width: 740px) {
+      header {
+        display: none;
+      }
+      main {
+        left: 4%;
+        transform: none;
+        gap: 10px;
+        padding: 0 12px;
+        height: 45px;
+        font-size: 14px;
+      }
+      main strong {
+        font-size: 23px;
+      }
+      aside {
+        top: 3%;
+        gap: 5px;
+      }
+      aside button {
+        width: 40px;
+        height: 44px;
+      }
+      #tip {
+        top: calc(3% + 55px);
+      }
+    }
+    @media (max-height: 500px) {
+      #tip {
+        top: auto;
+        bottom: 4%;
+        padding: 5px 8px;
+        font-size: 12px;
+      }
+      #meter {
+        top: auto;
+        bottom: 14%;
+      }
+      #pad {
+        width: 88px;
+        height: 88px;
+      }
+      footer button {
+        height: 36px;
+      }
+      header small {
+        display: none;
+      }
+    }
+    @media (max-height: 500px) and (min-width: 741px) and (pointer: fine) {
+      #tip {
+        top: 18%;
+        bottom: auto;
+      }
+      #meter {
+        top: 29%;
+        bottom: auto;
+      }
+    }
+    @media (max-width: 359px) {
+      main {
+        gap: 5px;
+        padding: 0 9px;
+      }
+      main small {
+        font-size: 11px;
+      }
+      #pad {
+        width: 86px;
+        height: 86px;
+      }
+    }
+  </style>
+  <header>
+    <svg viewBox="0 0 62 50">
+      <path fill="#fff" d="M23 11H7l14 5zm-5 10H0l17 5zm0 10H7l14 5z" />
+      <circle cx="39" cy="25" r="21" fill="#deff37" />
+      <g fill="#123356" transform="rotate(28 39 25)">
+        <circle cx="39" cy="25" r="4.5" />
+        <circle cx="39" cy="12" r="3.3" />
+        <circle cx="39" cy="38" r="3.3" />
+        <circle cx="27" cy="19" r="3.3" />
+        <circle cx="27" cy="31" r="3.3" />
+        <circle cx="51" cy="19" r="3.3" />
+        <circle cx="51" cy="31" r="3.3" />
+      </g>
+    </svg>
+    <div>RALLY BAY<small>PICKLEBALL</small></div>
+  </header>
+  <main>
+    <span>你</span><strong id="you">0</strong><small>搶 5 分</small
+    ><strong id="cpu">0</strong><span>CPU</span>
+  </main>
+  <aside>
+    <button id="help" aria-label="玩法">?</button
+    ><button id="pause" aria-label="暫停">
+      <svg viewBox="0 0 20 20"><path d="M3 2h5v16H3zm9 0h5v16h-5z" /></svg>
+    </button>
+  </aside>
+  <div id="pad"><div id="stick"></div></div>
+  <div id="meter" hidden><div id="fill"></div></div>
+  <div id="tip"></div>
+  <footer>
+    <button id="hit" data-shot="drive">
+      <kbd>Space</kbd><span id="action">發球</span>
+    </button>
+    <button data-shot="smash" style="--tone: #ff9168"><kbd>J</kbd>扣殺</button>
+    <button data-shot="drop" style="--tone: #67eeff"><kbd>K</kbd>吊球</button>
+    <button data-shot="spin" style="--tone: #dda5ff"><kbd>L</kbd>旋轉球</button>
+  </footer>
+  <dialog>
+    <h2>單打練習</h2>
+    <p>
+      用
+      WASD、方向鍵或左邊搖桿走位。追住黃圈，企喺落點後面半步，擊球時向左或右控制方向。
+    </p>
+    <p>
+      輕按即打，按住儲力，放手出拍。發球用平擊或旋轉球。發球同第一次回球都要先彈地，網前淺色區內唔可以截擊。
+    </p>
+    <p>
+      J　高波扣殺，低波自動平擊<br />K　輕吊網前，拉對手上網<br />L　側旋彎飛，落地後側彈
+    </p>
+    <p>每球得分，玩家發球，先攞 5 分贏。</p>
+    <button id="close">返球場</button>
+  </dialog>
+  <style>
+    dialog {
+      max-width: min(92%, 410px);
+      max-height: 92%;
+      border: 0;
+      border-radius: 21px;
+      background: #0c1b36;
+      color: white;
+      padding: 22px 27px;
+      touch-action: pan-y;
+    }
+    dialog * {
+      touch-action: pan-y;
+    }
+    dialog::backdrop {
+      background: #081d3466;
+    }
+    dialog h2 {
+      margin: 0;
+    }
+    dialog p {
+      font-size: 14px;
+      line-height: 1.68;
+      color: #e2edff;
+    }
+    dialog button {
+      width: 100%;
+      padding: 12px;
+      background: var(--lime);
+      color: var(--navy);
+      border-radius: 10px;
+    }
+  </style>
+  <script>
+    /*GAME*/
+  </script>
+</html>
