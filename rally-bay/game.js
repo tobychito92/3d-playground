@@ -141,7 +141,7 @@ function lobby() {
     .join("");
   const hints = {
     quick: "每球得分 · 搶 5 分",
-    singles: "發球得分 · 11 分制",
+    singles: "11 分制 · 揀計分方式",
     cup: "第 " + (prefs.stage + 1) + " 關 / 3  ·  " + rivals[prefs.stage].name,
     target: "10 球瞄準靶心",
     rush: "3 次機會 · 連續回擊",
@@ -166,14 +166,14 @@ function lobby() {
     .join("");
   controls();
 }
-function begin(mode) {
+function begin(mode, rallyScoring = false) {
   if (menu.open) menu.close();
   home = false;
   replay.clear();
   reset();
   flashUntil = -1;
   newBest = false;
-  game.start(mode, prefs.level, prefs.stage);
+  game.start(mode, prefs.level, prefs.stage, rallyScoring);
   document.body.dataset.screen = "play";
   $("#play").hidden = false;
   $("#home").hidden = true;
@@ -292,11 +292,21 @@ function modal(viewName) {
     html = "";
   const m = game;
   switch (viewName) {
+    case "scoring":
+      title = "經典單打 · 11 分制";
+      html =
+        "<p>先取 11 分兼領先兩分勝出。贏咗嗰球嘅一方發下一球。</p>" +
+        button("rally11", "每球得分 · 贏一球加一分", true) +
+        button("side11", "傳統制 · 只計發球方得分") +
+        "<p>傳統制下，接發方贏波只會攞到發球權，比分維持不變。</p>";
+      break;
     case "pause":
       title = "暫停";
       html =
         "<p>" +
-        modes[m.mode].note +
+        (m.mode === "singles" && !m.sideout
+          ? "每球得分，先到 11 分兼領先 2 分。"
+          : modes[m.mode].note) +
         " " +
         assistLabel() +
         "</p>" +
@@ -399,7 +409,7 @@ function modal(viewName) {
         row("I　高吊", "越過對手") +
         "</div>" +
         "<p>發球可揀平擊或旋轉。低波扣殺會轉平擊。發球同第一次回球要先彈地，企喺網前淺色區亦要等波彈地。Esc 可以暫停。</p>" +
-        "<strong>玩法</strong><p>快速對戰每球由你發球。經典單打只計發球方得分，先取 11 分兼領先兩分，失去發球權後由對手發球。海灣盃由贏波嗰方發球，每場轉對手同時段。落點挑戰打中靶心 100 分、外圈 60 分，連中有獎勵。極限救波越打越快。</p>" +
+        "<strong>玩法</strong><p>快速對戰每球由你發球。經典單打可揀每球得分或傳統發球得分制，先取 11 分兼領先兩分勝出。傳統制接發方贏波只換發球權。海灣盃由贏波嗰方發球，每場轉對手同時段。落點挑戰打中靶心 100 分、外圈 60 分，連中有獎勵。極限救波越打越快。</p>" +
         button(home ? "close" : "pause", "知道了", true);
       break;
     case "result":
@@ -446,15 +456,26 @@ function event(what, m) {
     const left = $("#flash");
     left.hidden = false;
     left.classList.toggle("lost", !m.lastWon);
-    const [why, outcome] = m.label.split(" · ");
-    put("#flash strong", outcome || why);
+    const winner = m.lastWon ? "你" : rivals[m.level].name;
+    put(
+      "#flash strong",
+      m.drill
+        ? m.label
+        : m.serviceOnly
+          ? winner + "攞到發球權"
+          : winner + " +1",
+    );
     put(
       "#flash span",
       m.drill
         ? m.mode === "target"
           ? m.stats.hits + " / " + m.round + " 命中"
           : m.lives + " 次機會"
-        : why + " · " + m.shots + " 拍",
+        : (m.serviceOnly
+            ? "接發贏波，比分不變"
+            : m.label + " · " + m.shots + " 拍") +
+            "　" +
+            m.score.join(" – "),
     );
   } else if (what === "done") {
     if (m.drill) {
@@ -509,7 +530,10 @@ document.addEventListener("click", (e) => {
     prefs.auto = !prefs.auto;
     btn.setAttribute("aria-pressed", prefs.auto);
     put("#movement span", prefs.auto ? "輔助跑位" : "手動走位");
-  } else if (d.mode) begin(d.mode);
+  } else if (d.mode === "singles") modal("scoring");
+  else if (cmd === "rally11" || cmd === "side11")
+    begin("singles", cmd === "rally11");
+  else if (d.mode) begin(d.mode);
   else if (cmd === "replay") playReplay();
   else if (cmd === "leave") stopReplay();
   else if (cmd === "rate") {
@@ -519,7 +543,8 @@ document.addEventListener("click", (e) => {
     if (replay.elapsed >= replay.duration) replay.elapsed = 0;
     replay.playing = !replay.playing;
   } else if (cmd === "lobby") lobby();
-  else if (cmd === "retry" || cmd === "restart") begin(game.mode);
+  else if (cmd === "retry" || cmd === "restart")
+    begin(game.mode, game.rallyScoring);
   else if (cmd === "close") dismiss();
   else if (cmd) modal(cmd);
   controls();
@@ -651,8 +676,10 @@ function hud() {
       ? "落點"
       : rush
         ? "救波"
-        : m.sideout
-          ? "11 分制"
+        : m.mode === "singles"
+          ? m.sideout
+            ? "發球制"
+            : "每球得分"
           : stage
             ? "第 " + (m.stage + 1) + " 關"
             : "搶 5 分",

@@ -323,3 +323,30 @@ test("Replay seeks both players and the ball independently of the live match", (
   assert(m.you.pos.equals(p));
   assert(m.cpu.pos.equals(cpu));
 });
+test("11-point rally scoring awards receivers a point and keeps win by two on restart", () => {
+  const m = setup();
+  m.start("singles", 1, 0, true);
+  function award(win) {
+    m.input();
+    m.finish(win, "未接到");
+    until(m, () => m.phase !== "break");
+  }
+  for (let i = 1; i <= 10; i++) {
+    award(false);
+    assert.equal(m.server, 1);
+    assert.equal(m.serviceOnly, false);
+    award(true);
+    assert.equal(m.server, 0);
+    assert.deepEqual(m.score, [i, i]);
+  }
+  award(true);
+  assert(!m.over);
+  award(true);
+  assert(m.won);
+  assert.deepEqual(m.score, [12, 10]);
+  m.start("singles");
+  m.input();
+  m.finish(false, "落網");
+  assert(m.serviceOnly);
+  assert.deepEqual(m.score, [0, 0]);
+});

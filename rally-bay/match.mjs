@@ -58,7 +58,9 @@ export class Match {
     this.target = new Vector3();
     this.start();
   }
-  start(mode = "quick", level = 1, stage = 0) {
+  start(mode = "quick", level = 1, stage = 0, rallyScoring = false) {
+    this.rallyScoring = rallyScoring;
+    this.serviceOnly = false;
     this.mode = mode;
     this.drill = mode === "target" || mode === "rush";
     this.level = mode === "cup" ? stage : level;
@@ -146,7 +148,7 @@ export class Match {
     return this.legal && this.close && this.ball.y >= 1.18;
   }
   get sideout() {
-    return this.mode === "singles";
+    return this.mode === "singles" && !this.rallyScoring;
   }
   get goalSize() {
     return [1.34, 1.06, 0.83][this.level];
@@ -369,21 +371,16 @@ export class Match {
       }
     } else {
       const winner = success ? 0 : 1;
-      if (!this.sideout || old === winner) this.score[winner]++;
+      this.serviceOnly = this.sideout && old !== winner;
+      if (!this.serviceOnly) this.score[winner]++;
       if (this.mode !== "quick") this.server = winner;
       const [a, b] = this.score;
-      this.over = this.sideout
-        ? Math.max(a, b) >= 11 && Math.abs(a - b) >= 2
-        : Math.max(a, b) >= 5;
+      this.over =
+        this.mode === "singles"
+          ? Math.max(a, b) >= 11 && Math.abs(a - b) >= 2
+          : Math.max(a, b) >= 5;
       this.won = this.over && success;
-      this.label =
-        reason +
-        " · " +
-        (this.sideout && old !== winner
-          ? "換發球"
-          : success
-            ? "你得分"
-            : "對手得分");
+      this.label = reason;
     }
     this.hold =
       this.mode === "rush" && success ? 0.43 : this.drill ? 0.94 : 0.96;
