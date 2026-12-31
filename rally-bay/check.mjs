@@ -381,3 +381,48 @@ test("Top spin kicks forward and slice checks up", () => {
   assert(kick("slice") < kick("drive"));
   assert(kick("dink") < kick("slice"));
 });
+import { award, train, equip, restore, tour } from "./career.mjs";
+test("Career saves promotions, ownership and training, caps upgrades and wraps after a title", () => {
+  let c = restore();
+  assert(!equip(c, 1));
+  award(c, false);
+  assert.equal(c.rank, 0);
+  for (const stage of tour) award(c, true);
+  c = restore(JSON.parse(JSON.stringify(c)));
+  assert.equal(c.rank, 0);
+  assert.equal(c.titles, 1);
+  assert(equip(c, 1));
+  const balance = c.coins;
+  equip(c, 0);
+  equip(c, 1);
+  assert.equal(c.coins, balance);
+  for (let i = 0; i < 5; i++) assert(train(c));
+  assert(!train(c));
+  assert.equal(restore(c).bat, 1);
+});
+test("All four players return in doubles, recorded correctly and matches finish", () => {
+  const hits = new Set(),
+    r = new Replay();
+  for (let j = 0; j < 6; j++) {
+    const m = new Match(seed(j * 1723 + 1), (event, m) => {
+      if (event === "hit") {
+        hits.add(+m.receiving + 2 * +m.partnerHit);
+        r.add(m, true);
+      }
+    });
+    r.clear();
+    m.auto = true;
+    m.start("doubles", j % 3);
+    for (let i = 0; i < 46000 && m.phase !== "done"; i++) {
+      if (m.phase === "ready") m.input();
+      if (m.legal && m.close && !m.pending && !m.helping)
+        m.input(m.canSmash ? "smash" : "drive", 0.78, j % 2 ? 1 : -1);
+      m.step(step);
+    }
+    assert(m.over);
+    assert.equal(Math.max(...m.score), 5);
+    assert(r.start());
+    assert(r.read(0).mate.pos.z > 0 && r.read(0).wing.pos.z < 0);
+  }
+  assert.equal(hits.size, 4);
+});

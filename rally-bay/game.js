@@ -1,3 +1,4 @@
+import { restore, award, equip, train, venues, gear, tour } from "./career.mjs";
 import { Replay } from "./replay.mjs";
 import { Match, modes } from "./match.mjs";
 import { levels, rivals } from "./opponent.mjs";
@@ -21,6 +22,8 @@ const spins = ["spin", "top", "slice"];
 const styles = ["底線防守", "旋轉控球", "上網進攻", "戰術調動", "適應型"];
 const storageKey = "rallybay.v3";
 const prefs = {
+  career: restore(),
+  venue: 0,
   profile: -1,
   history: [],
   kit: 0,
@@ -36,6 +39,9 @@ const prefs = {
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
+    prefs.career = restore(saved.career);
+    if (Number.isInteger(saved.venue) && venues[saved.venue])
+      prefs.venue = saved.venue;
     if (Number.isInteger(saved.profile) && styles[saved.profile])
       prefs.profile = saved.profile;
     if (Array.isArray(saved.history))
@@ -48,7 +54,7 @@ try {
       if (
         Number.isInteger(saved[key]) &&
         saved[key] >= 0 &&
-        saved[key] <= (key === "kit" ? 3 : 2)
+        saved[key] <= (key === "kit" ? 4 : 2)
       )
         prefs[key] = saved[key];
     for (const key of ["auto", "sound", "champion"])
@@ -120,6 +126,7 @@ function controls() {
     "--rival",
     hex(rivals[game.level].color),
   );
+  put("#ground", "球場 · " + venues[prefs.venue]);
   toggleSound();
   save();
 }
@@ -128,6 +135,7 @@ function lobby() {
   home = true;
   replay.clear();
   reset();
+  game.venue = null;
   game.start("quick", prefs.level);
   document.body.dataset.screen = "home";
   $("#home").hidden = false;
@@ -153,6 +161,8 @@ function lobby() {
     )
     .join("");
   const hints = {
+    doubles: "2 對 2",
+    career: tour[prefs.career.rank][0],
     quick: "每球得分 · 搶 5 分",
     singles: "11 分制 · 揀計分方式",
     cup: "第 " + (prefs.stage + 1) + " 關 / 3  ·  " + rivals[prefs.stage].name,
@@ -186,8 +196,21 @@ function begin(mode, rallyScoring = false) {
   reset();
   flashUntil = -1;
   newBest = false;
-  game.start(mode, prefs.level, prefs.stage, rallyScoring);
-  if (prefs.profile >= 0 && !game.drill && mode !== "cup")
+  const stage = tour[prefs.career.rank];
+  game.start(
+    mode,
+    mode === "career" ? stage[2] : prefs.level,
+    prefs.stage,
+    rallyScoring,
+  );
+  game.venue = mode === "career" ? stage[1] : null;
+  game.focusSkill = prefs.career.xp >= 300;
+  game.gear = prefs.career.bat;
+  game.training = prefs.career.training;
+  game.reward = null;
+  if (mode === "career") game.profile = stage[3];
+
+  if (prefs.profile >= 0 && !game.drill && mode !== "cup" && mode !== "career")
     game.profile = prefs.profile;
   document.body.dataset.screen = "play";
   $("#play").hidden = false;
@@ -198,7 +221,9 @@ function begin(mode, rallyScoring = false) {
     "#matchName",
     mode === "cup"
       ? "海灣盃  " + (game.stage + 1) + "/3"
-      : modes[mode].name + " · " + levels[game.level].name,
+      : mode === "career"
+        ? stage[0]
+        : modes[mode].name + " · " + levels[game.level].name,
   );
   put("#movement span", prefs.auto ? "輔助跑位" : "手動走位");
   controls();
@@ -262,6 +287,16 @@ function result() {
     '<div class="result">' +
     (m.drill ? m.points : m.score.join(" – ")) +
     "</div>";
+  if (m.reward) {
+    const { coins, xp, final } = m.reward;
+    if (final) {
+      title = "世界冠軍！";
+      html += "<p>已解鎖翡翠球衣</p>";
+    } else if (m.won) title = "晉級！";
+    html +=
+      row("巡迴賽獎勵", "+" + coins + " 金幣　+" + xp + " XP") +
+      row("下一場", tour[prefs.career.rank][0]);
+  }
   const s = m.stats;
   if (m.drill) {
     if (newBest) html += "<strong>刷新個人紀錄！</strong>";
@@ -280,7 +315,7 @@ function result() {
       row(modes[m.mode].name, rival.name + " · " + levels[m.level].name) +
       row("完美擊球 / 失誤", s.perfects + " / " + s.faults) +
       row("最長來回", s.longest + " 拍") +
-      row("成功扣殺 / 截擊", s.smashes + " / " + s.volleys) +
+      row("扣殺 / 截擊次數", s.smashes + " / " + s.volleys) +
       row("最快球速", s.speed + " km/h") +
       "</div>";
     if (m.landings.length)
@@ -311,7 +346,13 @@ function result() {
   html +=
     button(
       "retry",
-      next ? "下一關" : cup && !m.won ? "重試呢關" : "再玩一局",
+      m.reward
+        ? "繼續巡迴賽"
+        : next
+          ? "下一關"
+          : cup && !m.won
+            ? "重試呢關"
+            : "再玩一局",
       true,
     ) +
     (replay.n > 1 ? button("replay", "重播上一球") : "") +
@@ -323,7 +364,66 @@ function modal(viewName) {
   let title = "",
     html = "";
   const m = game;
+  const c = prefs.career;
   switch (viewName) {
+    case "venues":
+      title = "揀球場";
+      html =
+        venues
+          .map((v, i) => button("venue" + i, v, i === prefs.venue))
+          .join("") + "<p>巡迴賽會按賽程轉換球場。主選單右上角可以揀時段。</p>";
+      break;
+    case "shop":
+      title = "裝備 · " + c.coins + " 金幣";
+      html =
+        "<p>打生涯巡迴賽賺金幣。揀已擁有嘅球拍就可以換裝。</p>" +
+        gear
+          .map(([name, ability, cost], i) =>
+            button(
+              "gear" + i,
+              name +
+                " · " +
+                ability +
+                "　" +
+                (i === c.bat ? "已裝備" : c.owned[i] ? "裝備" : cost + " 金幣"),
+              i === c.bat,
+            ),
+          )
+          .join("") +
+        button(
+          "train",
+          "體能訓練 " +
+            c.training +
+            "/5" +
+            (c.training === 5 ? " · 已滿" : " · 80 金幣"),
+        ) +
+        "<p>每級降低衝刺消耗，提升體力恢復速度。</p>" +
+        button("kit", "換球衣") +
+        button("career", "生涯巡迴賽");
+      break;
+    case "career":
+      title = "生涯巡迴賽";
+      html =
+        row(
+          "Lv. " + (1 + Math.floor(c.xp / 150)) + " · " + c.xp + " XP",
+          c.coins + " 金幣",
+        ) +
+        row("世界冠軍 × " + c.titles, gear[c.bat][0]) +
+        '<div class="record">' +
+        tour
+          .map(([name, v], i) =>
+            row(
+              (i < c.rank ? "✓ " : i === c.rank ? "▶ " : "") + name,
+              venues[v],
+            ),
+          )
+          .join("") +
+        "</div>" +
+        "<p>搶 5 分。300 XP 解鎖完美擊球體力回復，奪冠解鎖翡翠球衣。每場結束自動儲存喺呢個瀏覽器。</p>" +
+        button("tour", "開賽 · " + tour[c.rank][0], true) +
+        button("shop", "裝備同訓練");
+      break;
+
     case "scoring":
       title = "經典單打 · 11 分制";
       html =
@@ -357,7 +457,8 @@ function modal(viewName) {
       html =
         kits
           .map((kit, i) => {
-            const locked = i === 3 && !prefs.champion;
+            const locked =
+              (i === 3 && !prefs.champion) || (i === 4 && !c.titles);
             return (
               '<button data-kit="' +
               i +
@@ -369,7 +470,11 @@ function modal(viewName) {
               hex(kit.color) +
               '"></i>' +
               kit.name +
-              (locked ? " · 贏海灣盃解鎖" : "") +
+              (locked
+                ? i === 4
+                  ? " · 贏世界賽解鎖"
+                  : " · 贏海灣盃解鎖"
+                : "") +
               icon("check") +
               "</button>"
             );
@@ -511,7 +616,13 @@ function event(what, m) {
     const left = $("#flash");
     left.hidden = false;
     left.classList.toggle("lost", !m.lastWon);
-    const winner = m.lastWon ? "你" : rivals[m.level].name;
+    const winner = m.doubles
+      ? m.lastWon
+        ? "我方"
+        : "對方"
+      : m.lastWon
+        ? "你"
+        : rivals[m.level].name;
     put(
       "#flash strong",
       m.drill
@@ -533,6 +644,7 @@ function event(what, m) {
             m.score.join(" – "),
     );
   } else if (what === "done") {
+    if (m.mode === "career") m.reward = award(prefs.career, m.won);
     if (m.drill) {
       const k = recordKey();
       newBest = m.points > (prefs.bests[k] || 0);
@@ -589,7 +701,26 @@ document.addEventListener("click", (e) => {
     prefs.auto = !prefs.auto;
     btn.setAttribute("aria-pressed", prefs.auto);
     put("#movement span", prefs.auto ? "輔助跑位" : "手動走位");
-  } else if (d.mode === "singles") modal("scoring");
+  } else if (cmd?.startsWith("venue") && cmd !== "venues") {
+    prefs.venue = Number(cmd.slice(5));
+    prefs.sky = [0, 2, 0, 2, 1][prefs.venue];
+    dismiss();
+  } else if (cmd?.startsWith("gear") || cmd === "train") {
+    const ok =
+      cmd === "train"
+        ? train(prefs.career)
+        : equip(prefs.career, Number(cmd.slice(4)));
+    modal("shop");
+    if (!ok)
+      put(
+        "#title",
+        cmd === "train" && prefs.career.training === 5
+          ? "體能已滿級"
+          : "金幣不足 · 去打巡迴賽",
+      );
+  } else if (d.mode === "career") modal("career");
+  else if (cmd === "tour") begin("career");
+  else if (d.mode === "singles") modal("scoring");
   else if (cmd === "rally11" || cmd === "side11")
     begin("singles", cmd === "rally11");
   else if (d.mode) begin(d.mode);
@@ -726,8 +857,11 @@ function hud() {
   const ready = m.phase === "ready",
     waiting = m.phase === "break" || m.over;
   $("#energy").value = m.you.energy;
-  put("#leftName", m.drill ? "得分" : "你");
-  put("#rightName", target ? "球" : rush ? "命" : rival.name);
+  put("#leftName", m.doubles ? "我方" : m.drill ? "得分" : "你");
+  put(
+    "#rightName",
+    m.doubles ? "對方" : target ? "球" : rush ? "命" : rival.name,
+  );
   $("#leftName").classList.toggle("serve", !m.drill && !m.server);
   $("#rightName").classList.toggle("serve", !m.drill && !!m.server);
   put("#you", m.drill ? m.points : m.score[0]);
@@ -771,7 +905,13 @@ function hud() {
   put(
     "#speed",
     m.live
-      ? (m.receiving && !m.drill ? rival.name + " " : "") +
+      ? (m.doubles
+          ? m.receiving
+            ? "對方 "
+            : "我方 "
+          : m.receiving && !m.drill
+            ? rival.name + " "
+            : "") +
           names[m.type] +
           "  " +
           m.speed +
@@ -824,6 +964,12 @@ function hud() {
       " " +
       m.speed +
       " km/h";
+  if (m.doubles && ready)
+    msg = m.server ? "接發 · 隊友幫你守另一邊" : "你發球 · 隊友幫你守另一邊";
+  if (m.live && m.doubles) {
+    if (m.receiving && m.helping) msg = "隊友補位";
+    else if (!m.receiving && m.partnerHit) msg = "隊友 · " + names[m.type];
+  }
   if (held) {
     const percent = Math.round(power() * 100);
     msg =
@@ -879,11 +1025,15 @@ function frameLoop(now) {
     view.drawReplay(frame, replay.elapsed - previous);
     put(
       "#shotType",
-      (frame.receiving
-        ? frame.drill
-          ? "教練"
-          : rivals[frame.level].name
-        : "你") +
+      (frame.partnerHit
+        ? frame.receiving
+          ? "對方"
+          : "隊友"
+        : frame.receiving
+          ? frame.drill
+            ? "教練"
+            : rivals[frame.level].name
+          : "你") +
         " · " +
         names[frame.type] +
         "  " +

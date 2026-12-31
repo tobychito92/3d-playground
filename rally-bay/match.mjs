@@ -1,9 +1,20 @@
+import { assign, pairs } from "./pairs.mjs";
 import { MathUtils, Vector3 } from "three";
 import { court, fly, solve, forecast } from "./physics.mjs";
 import { contact, move, permitted, Opponent } from "./opponent.mjs";
 const { clamp } = MathUtils;
 export const modes = {
   quick: { name: "快速對戰", note: "每球得分，先取 5 分。", icon: "bolt" },
+  doubles: {
+    name: "雙打",
+    note: "兩人一組，每球得分，搶 5 分。你負責發球同接發，隊友會補位。",
+    icon: "runner",
+  },
+  career: {
+    name: "生涯巡迴賽",
+    note: "每場搶 5 分，勝出晉級。",
+    icon: "trophy",
+  },
   singles: {
     name: "經典單打",
     note: "發球方得分，先到 11 分兼領先 2 分。",
@@ -49,6 +60,9 @@ export class Match {
     this.emit = onEvent;
     this.you = player(1);
     this.cpu = player(-1);
+    this.cover = new Vector3();
+    this.mate = player(1);
+    this.wing = player(-1);
     this.bot = new Opponent(this);
     this.auto = false;
     this.runTo = new Vector3();
@@ -62,6 +76,14 @@ export class Match {
     this.rallyScoring = rallyScoring;
     this.serviceOnly = false;
     this.mode = mode;
+    this.doubles = mode === "doubles";
+    this.focusSkill = false;
+    this.gear = 0;
+    this.training = 0;
+    this.actors = this.doubles
+      ? [this.you, this.cpu, this.mate, this.wing]
+      : [this.you, this.cpu];
+    this.mate.energy = this.wing.energy = 1;
     this.landings = [];
     this.trend = 0;
     this.guard = null;
@@ -116,7 +138,16 @@ export class Match {
       0,
       this.drill ? -5.75 : this.server ? -7.05 : -6.24,
     );
-    for (const p of [this.you, this.cpu]) {
+    this.helping = false;
+    this.partnerHit = false;
+    for (const [p, leader] of [
+      [this.mate, this.you],
+      [this.wing, this.cpu],
+    ]) {
+      p.lane = -Math.sign(leader.pos.x);
+      p.pos.set(p.lane * 1.52, 0, 5.76 * p.side);
+    }
+    for (const p of this.actors) {
       p.velocity.set(0, 0, 0);
       p.swing = 0;
       p.energy = Math.min(1, p.energy + 0.24);
@@ -155,9 +186,12 @@ export class Match {
       this.you.pos,
       this.ball,
       1,
-      this.pending && this.you.energy > 0.32 && this.you.velocity.length() > 3.6
-        ? 0.42
-        : 0.12,
+      (this.gear === 2 ? 0.1 : 0) +
+        (this.pending &&
+        this.you.energy > 0.32 &&
+        this.you.velocity.length() > 3.6
+          ? 0.42
+          : 0.12),
     );
   }
   get close() {
@@ -257,15 +291,22 @@ export class Match {
     hitter.swing = 0.38;
     hitter.type = type;
     hitter.reach.subVectors(b, hitter.pos);
-    this.receiving = hitter === this.cpu;
+    this.receiving = hitter.side < 0;
+    this.partnerHit = hitter === this.mate || hitter === this.wing;
+    if (hitter === this.you && !serve) {
+      if (this.gear === 1) power *= 1.1;
+      if (this.gear === 3 && ["top", "spin", "slice"].includes(type))
+        power *= 1.15;
+    }
     this.perfect =
-      !this.receiving &&
+      hitter === this.you &&
       !serve &&
       quality >= 0.92 &&
       this.pending?.left > 0.215;
     if (this.perfect) {
       power = Math.min(1.14, power + 0.14);
       this.stats.perfects++;
+      if (this.focusSkill) hitter.energy = Math.min(1, hitter.energy + 0.065);
     }
     if (!serve) {
       const stretch = Math.abs(hitter.reach.x) > 1.05;
@@ -361,6 +402,7 @@ export class Match {
               ? 2.75
               : 4.78,
       );
+    if (this.doubles) assign(this);
     this.emit("hit", this);
   }
   // Player aim is separate from e.g. AI aim and the assisted pre-serve.
@@ -491,9 +533,8 @@ export class Match {
   }
   step(dt, dx = 0, dz = 0) {
     this.clock += dt;
-    for (const p of [this.you, this.cpu])
-      p.celebrate = Math.max(0, p.celebrate - dt);
-    for (const p of [this.you, this.cpu]) p.swing = Math.max(0, p.swing - dt);
+    for (const p of this.actors) p.celebrate = Math.max(0, p.celebrate - dt);
+    for (const p of this.actors) p.swing = Math.max(0, p.swing - dt);
     if (this.phase === "break") {
       this.hold -= dt;
       if (this.hold <= 0) {
@@ -510,9 +551,16 @@ export class Match {
       return;
     }
     if (!this.live) return;
-    for (const p of [this.you, this.cpu])
+    for (const p of this.actors)
       p.energy = clamp(
-        p.energy + dt * (p.velocity.length() > 3.85 ? -0.093 : 0.045),
+        p.energy +
+          dt *
+            (p.velocity.length() > 3.85 ? -0.093 : 0.045) *
+            (p === this.you
+              ? p.velocity.length() > 3.85
+                ? 1 - this.training * 0.08
+                : 1 + this.training * 0.18
+              : 1),
         0,
         1,
       );
@@ -534,12 +582,13 @@ export class Match {
       this.emit("bounce", this);
       if (this.drill && !this.receiving) return this.finish(true, "");
     }
-    if (!this.drill) this.bot.update(dt);
+    if (this.doubles) pairs(this, dt);
+    else if (!this.drill) this.bot.update(dt);
     if (this.guard) {
       const g = this.guard,
         p = g.hitter;
       if (Math.abs(p.pos.z) <= court.kitchen + 0.06)
-        return this.finish(p === this.cpu, "截擊後踩入禁區");
+        return this.finish(p.side < 0, "截擊後踩入禁區");
       if ((g.left -= dt) <= 0 || p.velocity.z * p.side >= 0) this.guard = null;
     }
     if (this.pending) {

@@ -21,6 +21,7 @@ export const kits = [
   { name: "珊瑚紅", color: 0xe21c50, trim: 0xff825b, accent: 0xffe569 },
   { name: "冰川藍", color: 0x0765c7, trim: 0x33e0fb, accent: 0xa5fff4 },
   { name: "冠軍金", color: 0x152143, trim: 0xffb231, accent: 0xffec86 },
+  { name: "翡翠之星", color: 0x007c67, trim: 0x45ffe3, accent: 0xffca45 },
 ];
 const { clamp, lerp, damp } = T.MathUtils;
 const vec = (...v) => new T.Vector3(...v);
@@ -157,7 +158,7 @@ function makeHead(body, skin, hair, shirt, accent, cpu) {
   }
   return { head, hairTail };
 }
-function uniform(body, skin, shirt, trim, accent, cpu) {
+function uniform(body, skin, shirt, trim, accent, cpu, partner) {
   const torso = group(body);
   rod(torso, skin, [0, 0.426, 0], [0, 0.64, 0], 0.088, 0.093);
   loft(torso, shirt, [
@@ -207,7 +208,7 @@ function uniform(body, skin, shirt, trim, accent, cpu) {
     c.font = "italic 900 59px Arial";
     c.fillText(cpu ? "BAY" : "RALLY", 192, 72);
     c.font = "italic 1000 296px Arial";
-    c.fillText(cpu ? "01" : "07", 184, 349);
+    c.fillText(partner ? (cpu ? "02" : "12") : cpu ? "01" : "07", 184, 349);
     c.fillStyle = "#" + accent.toString(16).padStart(6, "0");
     c.fillRect(122, 387, 140, 11);
   });
@@ -462,7 +463,13 @@ function setGrip(arms, paddle, local, normal, bendSide, amount) {
   );
   paddle.quaternion.slerp(face, amount);
 }
-export function athlete(scene, cpu, look = cpu ? 1 : 0) {
+export function athlete(
+  scene,
+  cpu,
+  look = cpu ? 1 : 0,
+  tint = 0,
+  partner = false,
+) {
   const root = group(scene),
     body = group(root, 0, 0.824, 0);
   const skin = cpu ? [0xe3975e, 0xaf593b, 0xb96d44][look] : 0xf69d6b,
@@ -479,11 +486,11 @@ export function athlete(scene, cpu, look = cpu ? 1 : 0) {
       }
     : kits[look];
   root.rotation.y = cpu ? pi : 0;
-  uniform(body, skin, shirt, trim, accent, cpu);
+  uniform(body, skin, shirt, trim, accent, cpu, partner);
   const { head, hairTail } = makeHead(body, skin, hair, shirt, accent, cpu);
   const legs = [-1, 1].map((s) => makeLeg(root, s, skin, shirt, trim, accent));
   const arms = [-1, 1].map((s) => makeArm(body, s, skin, shirt, trim));
-  const paddle = bat(arms[1].elbow, accent, trim);
+  const paddle = bat(arms[1].elbow, tint || accent, tint || trim);
   const shadow = softShadow(root, 1.09, 0.62, 0.45);
   let phase = 0,
     run = 0;
@@ -510,7 +517,7 @@ export function athlete(scene, cpu, look = cpu ? 1 : 0) {
     const side = bx < -0.07 ? -1 : 1;
     const slam = data.type === "smash" ? f : 0;
     const spin = data.type === "spin" ? follow : 0,
-      drop = data.type === "drop" ? follow : 0;
+      drop = data.type === "drop" || data.type === "dink" ? follow : 0;
     const near = incoming
       ? 1 -
         T.MathUtils.smoothstep((data.pos.z - ball.z) * data.side, 0.75, 2.65)

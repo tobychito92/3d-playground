@@ -1,3 +1,4 @@
+import { gear } from "./career.mjs";
 import * as T from "three";
 import { bay } from "./bay.js";
 import { athlete } from "./athlete.js";
@@ -51,9 +52,39 @@ export class View {
   // Small fixed set of kits. Keep the geometry for each once it is used.
   outfit(id, cpu) {
     const cache = this.playerCache[+cpu];
-    if (!cache.has(id)) cache.set(id, athlete(this.scene, cpu, id));
+    const look = id,
+      bat = cpu ? 0 : this.prefs.career.bat;
+    id += bat * 5;
+    if (!cache.has(id))
+      cache.set(id, athlete(this.scene, cpu, look, gear[bat][3]));
     for (const [i, fn] of cache) fn.root.visible = i === id;
     return cache.get(id);
+  }
+  team(m, dt) {
+    if (m.doubles) {
+      this.teamCache ??= new Map();
+      const id = this.prefs.kit === 2 ? 0 : 2,
+        look = m.level === 0 ? 2 : 0;
+      for (const [k, f] of this.teamCache) f.root.visible = false;
+      if (!this.teamCache.has(id))
+        this.teamCache.set(id, athlete(this.scene, false, id, 0, true));
+      if (!this.teamCache.has(look + 5))
+        this.teamCache.set(look + 5, athlete(this.scene, true, look, 0, true));
+      this.extras = [this.teamCache.get(id), this.teamCache.get(look + 5)];
+    }
+    this.extras?.forEach((fn, i) => {
+      fn.root.visible = m.doubles;
+      if (m.doubles)
+        fn(
+          i ? m.wing : m.mate,
+          m.clock,
+          dt,
+          m.ball,
+          0,
+          false,
+          m.receiving !== !!i,
+        );
+    });
   }
   event(what, m) {
     if (what === "hit") {
@@ -121,7 +152,12 @@ export class View {
     }
     this.fx.sample(m);
     this.clock += dt;
-    this.env.update(this.clock, m.mode === "cup" ? m.stage : prefs.sky, cam);
+    this.env.update(
+      this.clock,
+      m.mode === "cup" ? m.stage : prefs.sky,
+      cam,
+      this.game.venue ?? prefs.venue,
+    );
     this.outfit(prefs.kit, false)(
       m.you,
       m.clock,
@@ -140,6 +176,7 @@ export class View {
       false,
       !m.receiving && !m.drill,
     );
+    this.team(m, dt);
     this.fx.update(m, this.clock, dt, cam, 0, null);
     this.r.render(this.scene, cam);
   }
@@ -204,6 +241,10 @@ export class View {
         p.z - 4.04,
       );
     }
+    if (m.doubles && !home) {
+      pos.set(p.x * 0.25, 5.1, portrait ? 15.8 : 14.2);
+      focus.set(0, 0.45, 2.8);
+    }
     const follow = change || !this.motion ? 1 : 1 - Math.exp(-dt * 10.5);
     cam.position.lerp(pos, follow);
     this.shake = damp(this.shake, 0, 19, dt);
@@ -221,7 +262,12 @@ export class View {
     const t = this.clock;
     this.camera(dt, home, kit);
     this.env.spectators(t, m);
-    this.env.update(t, !home && m.mode === "cup" ? m.stage : prefs.sky, cam);
+    this.env.update(
+      t,
+      !home && m.mode === "cup" ? m.stage : prefs.sky,
+      cam,
+      m.venue ?? prefs.venue,
+    );
     const me = this.outfit(prefs.kit, false),
       cpu = this.outfit(m.level, true);
     me(
@@ -243,6 +289,7 @@ export class View {
       m.phase === "ready" && !!m.server,
       m.live && !m.receiving && !m.drill,
     );
+    this.team(m, dt);
     let guide = null;
     if (held && m.live && m.receiving) {
       guide = m.aim(held, charge, aim);

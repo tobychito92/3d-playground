@@ -1,3 +1,4 @@
+import { scenery } from "./venues.js";
 import * as T from "three";
 import {
   group,
@@ -580,12 +581,16 @@ export function bay(scene) {
       0x243f78,
     ],
   ];
-  let theme = -1;
+  const show = scenery(scene);
+  let theme = -1,
+    place = -1;
   return {
     bump: web.bump,
     spectators: gallery(scene),
-    update(t, id, cam) {
-      if (theme !== id) {
+    update(t, id, cam, venue = 0) {
+      show(t, venue);
+      if (theme !== id || place !== venue) {
+        place = venue;
         theme = id;
         props(id);
         const [a, b, c, d, e, pos, f, h, air] = setups[id];
@@ -598,7 +603,10 @@ export function bay(scene) {
         edge.color.setHex(f);
         edge.intensity = h;
         scene.fog = new T.FogExp2(air, id === 2 ? 0.016 : 0.011);
-        floor.material.color.setHex([0xffffff, 0xffebfd, 0xa4b4f4][id]);
+        floor.material.color.setHex(
+          [0, 0x99cbff, 0xffafdc, 0xc3a1ff, 0x8dffbb][venue] ||
+            [0xffffff, 0xffebfd, 0xa4b4f4][id],
+        );
       }
       sea(t, id, cam);
       web.update(t);
@@ -644,6 +652,52 @@ function gallery(scene) {
           0.088,
         );
       }
+    }
+  }
+  // Officials at the ends of the net, outside the doubles sidelines.
+  for (const s of [-1, 1]) {
+    const x = 4.62 * s,
+      z = 0.28,
+      skin = s === 1 ? 0xcc8259 : 0xf2a677;
+    for (const d of [-1, 1]) {
+      rod(
+        base,
+        ink,
+        [x, 0.9, z + d * 0.11],
+        [x + 0.04 * s, 0.13, z + d * 0.16],
+        0.087,
+      );
+      box(
+        base,
+        cream,
+        x - s * 0.035,
+        0.084,
+        z + d * 0.16,
+        0.32,
+        0.13,
+        0.15,
+        0.04,
+      );
+      rod(
+        base,
+        skin,
+        [x, 1.31, z + d * 0.218],
+        [x - s * 0.32, s === 1 ? 1.48 : 1.08, z + d * 0.105],
+        0.062,
+      );
+    }
+    box(base, s === 1 ? ink : cream, x, 1.105, z, 0.31, 0.58, 0.43, 0.077);
+    orb(base, skin, x, 1.57, z, 0.165, 0.211, 0.179);
+    orb(base, ink, x, 1.695, z, 0.182, 0.122, 0.19);
+    box(base, ink, x - s * 0.14, 1.68, z, 0.27, 0.04, 0.31);
+    if (s === 1) {
+      box(base, 0x162333, x - 0.267, 1.52, z, 0.24, 0.245, 0.33, 0.04);
+      rod(base, ink, [x - 0.31, 1.52, z], [x - 0.64, 1.52, z], 0.118);
+      rod(base, 0x3975bc, [x - 0.64, 1.52, z], [x - 0.65, 1.52, z], 0.09);
+    } else {
+      for (let j = -2; j <= 2; j++)
+        box(base, ink, x + 0.158, 1.12, z + j * 0.073, 0.015, 0.45, 0.035);
+      box(base, ink, x + 0.32, 1.09, z, 0.055, 0.25, 0.35);
     }
   }
   batch(base);

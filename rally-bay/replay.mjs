@@ -5,6 +5,8 @@ const actor = () => ({
   reach: new Vector3(),
 });
 const frame = () => ({
+  mate: actor(),
+  wing: actor(),
   you: actor(),
   cpu: actor(),
   ball: new Vector3(),
@@ -20,6 +22,8 @@ function pose(out, a, b, t) {
 }
 function blend(out, a, b, t = 0) {
   for (const key of [
+    "doubles",
+    "partnerHit",
     "phase",
     "clock",
     "server",
@@ -39,6 +43,10 @@ function blend(out, a, b, t = 0) {
     out[key] = a[key];
   out.ball.lerpVectors(a.ball, b.ball, t);
   out.target.copy(a.target);
+  if (a.doubles) {
+    pose(out.mate, a.mate, b.mate, t);
+    pose(out.wing, a.wing, b.wing, t);
+  }
   pose(out.you, a.you, b.you, t);
   pose(out.cpu, a.cpu, b.cpu, t);
   return out;

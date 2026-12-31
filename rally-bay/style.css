@@ -1168,3 +1168,69 @@ h2 {
     font-size: 11px;
   }
 }
+#modes {
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(5px, 1vh, 10px);
+}
+.mode.primary {
+  grid-column: span 2;
+}
+.mode:not(.primary) {
+  min-width: 0;
+  gap: 8px;
+  height: clamp(43px, 8.1vh, 84px);
+  padding: 0 9px;
+}
+.mode:not(.primary) .icon {
+  width: 19px;
+}
+.mode:not(.primary) .icon:last-child {
+  display: none;
+}
+.mode:not(.primary) strong {
+  font-size: clamp(13px, 4.6cqw, 20px);
+}
+.mode:not(.primary) small {
+  font-size: clamp(10px, 3.35cqw, 14px);
+}
+.mode[data-mode="career"] {
+  background: linear-gradient(125deg, #693e81, #342158);
+  border: 1px solid #f8c68999;
+}
+.club {
+  display: flex;
+  gap: 7px;
+}
+.club button {
+  background: #0a2341ef;
+  border: 1px solid #ffffff52;
+  border-radius: 12px;
+  font-weight: 800;
+  height: clamp(35px, 5vh, 54px);
+  font-size: 14px;
+  flex: 1;
+}
+.club button:first-child {
+  flex: 2;
+}
+@media (orientation: portrait) {
+  .mode:not(.primary) {
+    height: clamp(37px, 5.8vh, 68px);
+  }
+}
+@media (max-height: 520px) {
+  .mode:not(.primary) {
+    height: 10vh;
+    min-height: 29px;
+  }
+  .mode:not(.primary) small {
+    display: none;
+  }
+  .club button {
+    height: 29px;
+    font-size: 12px;
+  }
+  .menu {
+    gap: 1.45vh;
+  }
+}
