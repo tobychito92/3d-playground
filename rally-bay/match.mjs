@@ -161,6 +161,7 @@ export class Match {
       0,
       this.drill ? -5.75 : this.server ? -7.05 : -6.24,
     );
+    this.bot.recover.copy(this.cpu.pos);
     this.helping = false;
     this.partnerHit = false;
     for (const [p, leader] of [
@@ -508,6 +509,7 @@ export class Match {
     this.lastWon = success;
     this.label = reason;
     const old = this.server;
+    this.pointServer = old;
     if (this.drill) {
       if (this.session) {
         const feedback = grade(

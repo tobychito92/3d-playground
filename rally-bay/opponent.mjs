@@ -92,6 +92,7 @@ export function intercept(game, level, bias) {
     cpu = game.cpu;
   const p = cpu.pos,
     velocity = cpu.velocity;
+  const sprint = level.speed * (0.76 + 0.24 * cpu.energy);
   const result = { goal: new Vector3(), cost: Infinity, wait: 0 };
   for (let i = 1; i <= 145; i++) {
     const dt = 0.02,
@@ -113,11 +114,11 @@ export function intercept(game, level, bias) {
       dz = z - p.z,
       d = Math.hypot(dx, dz);
     const towards = (dx * velocity.x + dz * velocity.z) / Math.max(0.01, d);
-    const runUp = Math.min(t, (level.speed - towards) / level.accel);
+    const runUp = clamp((sprint - towards) / level.accel, 0, t);
     const reach =
       towards * runUp +
       level.accel * 0.5 * runUp * runUp +
-      level.speed * (t - runUp);
+      sprint * (t - runUp);
     const gap = Math.max(0, d - reach);
     const cost =
       gap * 1.35 +
@@ -141,12 +142,18 @@ export class Opponent {
   see() {
     const m = this.m,
       d = levels[m.level];
+    const ready = m.cpu.velocity.length() < 2.15;
+    this.fast = m.type === "smash" || (m.speed > 53 && m.type !== "lob");
     this.delay =
       (1 - m.cpu.energy) * 0.12 +
       d.reaction *
         (0.8 + 0.38 * m.random()) *
-        (m.type === "smash" && m.cpu.velocity.length() < 1.8 ? 0.68 : 1);
+        (this.fast && ready ? (m.type === "smash" ? 0.56 : 0.86) : 1);
     this.bias = (m.random() * 2 - 1) * d.error * (m.type === "spin" ? 1.75 : 1);
+    // A wide shot has to be clearly out before a player lets it pass.
+    this.leave =
+      Math.abs(m.target.x) > court.half + 0.08 + d.error * 0.48 ||
+      Math.abs(m.target.z) > court.line + 0.12 + d.error * 0.45;
     this.next = 0;
     this.plan = null;
   }
@@ -161,9 +168,14 @@ export class Opponent {
           ? -2.68
           : -3.95;
     if (!m.serve && (m.type === "drop" || p.z > -3.13)) z = -2.63;
-    // Cover the probable return angle, retaining a little of the current side.
+    else if (!m.serve && m.level === 1 && m.target.z > 4.35) z = -3.39;
+    // Shade towards a repeated lane. Switching sides can catch this lean.
+    const habit =
+      Math.sign(m.trend) * clamp((Math.abs(m.trend) - 0.36) * 1.72, 0, 1);
     this.recover.set(
-      m.target.x * 0.16 + p.x * 0.21 + (m.profile === 4 ? m.trend * 0.95 : 0),
+      m.target.x * 0.175 +
+        p.x * 0.13 +
+        habit * [0.18, 0.46, 0.41, 0.57, 0.84][m.profile],
       0,
       m.serve ? z : m.profile === 0 ? -5 : m.profile === 2 ? -2.76 : z,
     );
@@ -173,7 +185,14 @@ export class Opponent {
       level = levels[m.level],
       cpu = m.cpu;
     if (m.receiving) {
-      approach(cpu, this.recover, level, dt, 0.67);
+      // Brake close to the predicted contact instead of running through
+      // a split step. Only use the trajectory of the CPU's own last shot.
+      const near = m.duration - (m.clock - m.hitTime) < 0.15;
+      approach(cpu, this.recover, level, dt, near ? 0.31 : 0.76);
+      return;
+    }
+    if (this.leave && !m.bounced && !m.cord) {
+      move(cpu, 0, 0, 0, level.accel, dt);
       return;
     }
     this.delay -= dt;
@@ -190,7 +209,15 @@ export class Opponent {
     if (plan.cost !== Infinity) approach(cpu, plan.goal, level, dt);
     else move(cpu, 0, 0, 0, level.accel, dt);
     plan.wait -= dt;
-    const q = contact(cpu.pos, m.ball, -1);
+    // A sprinting player can reach a little further with the paddle,
+    // sacrificing control. No movement beyond the existing acceleration cap.
+    const extension =
+      this.fast && m.shots > 2 ? [0.055, 0.173, 0.21][m.level] * cpu.energy : 0;
+    const normal = contact(cpu.pos, m.ball, -1);
+    const q =
+      normal ||
+      (extension && Math.min(0.6, contact(cpu.pos, m.ball, -1, extension)));
+    if (!normal && q && plan.wait > 0.04 && m.ball.z > cpu.pos.z + 0.38) return;
     if (!q || !permitted(m, cpu.pos)) return;
     const imminent =
       m.ball.z < cpu.pos.z + 0.32 ||
@@ -212,8 +239,17 @@ export class Opponent {
       p = m.cpu.pos,
       b = m.ball;
     const fast = m.v.length() > 12 || m.type === "smash";
+    const pressure = clamp((m.shots - 5) / 12, 0, 1);
+    const pattern = clamp((Math.abs(m.trend) - 0.45) * 2, 0, 1);
+    const counter =
+      m.shots > 2 &&
+      q > 0.71 &&
+      b.y > 0.65 &&
+      m.cpu.energy > 0.3 &&
+      m.random() < 0.08 + 0.09 * m.level + 0.47 * pattern + 0.26 * pressure;
     const saving =
-      q < 0.66 || b.y < 0.36 || (fast && m.random() > m.level * 0.16);
+      !counter &&
+      (q < 0.66 || b.y < 0.36 || (fast && m.random() > m.level * 0.16));
     const short = m.you.pos.z < 3.53;
     let type = "drive";
     const roll = m.random();
@@ -235,28 +271,51 @@ export class Opponent {
         type = "drop";
       else if (m.profile === 4 && m.trend > 0.4 && roll < 0.6) type = "top";
     }
+    // With a balanced contact the defender can take pace off, change
+    // direction or drive into open court instead of feeding a slow loop.
+    if (counter) {
+      if (b.y > 1.31 && roll < 0.72) type = "smash";
+      else if (short && roll < 0.45) type = "lob";
+      else if (m.you.pos.z > 4.95 && roll < 0.35) type = "drop";
+      else type = m.profile === 1 ? "top" : "drive";
+    }
+    // Reset a hard pass into the kitchen with a short, compact block.
+    // A high defensive lob is risky against a player already at the net.
+    const reset =
+      m.level > 0 &&
+      saving &&
+      m.shots > 2 &&
+      fast &&
+      p.z > -5.34 &&
+      b.y > 0.33 &&
+      q > 0.34 &&
+      roll < (m.type === "smash" ? 0.51 : 0.32);
+    if (reset) type = p.z > -3.46 ? "dink" : "drop";
     const side =
-      m.profile === 3 && Math.abs(m.you.pos.x) < 1
-        ? -1
-        : m.random() < 0.52 + 0.16 * m.level
-          ? -Math.sign(m.you.pos.x || 1)
-          : m.random() < 0.5
-            ? -1
-            : 1;
+      counter && Math.abs(m.you.pos.x) > 0.42
+        ? -Math.sign(m.you.pos.x)
+        : m.profile === 3 && Math.abs(m.you.pos.x) < 1
+          ? -1
+          : m.random() < 0.52 + 0.16 * m.level
+            ? -Math.sign(m.you.pos.x || 1)
+            : m.random() < 0.5
+              ? -1
+              : 1;
     // Step into a soft mid-court reply. Going for the line also leaves
     // less margin for aim error than a defensive block down the middle.
     const attack =
-      !saving &&
-      m.shots > 2 &&
-      type !== "drop" &&
-      type !== "lob" &&
-      (m.power < 0.6 || b.y > 1.3) &&
-      m.random() < 0.24 + m.level * 0.09;
-    const width = l.wide * (saving ? 0.68 : 1);
+      counter ||
+      (!saving &&
+        m.shots > 2 &&
+        type !== "drop" &&
+        type !== "lob" &&
+        (m.power < 0.6 || b.y > 1.3) &&
+        m.random() < 0.24 + m.level * 0.09);
+    const width = l.wide * (reset ? 0.92 : saving ? 0.68 : 1);
     const x =
       side *
         (attack
-          ? 2.67 + m.random() * 0.25
+          ? (counter ? 2.415 : 2.67) + m.random() * 0.25
           : width * (0.23 + 0.84 * m.random())) +
       (m.random() - 0.5) * l.error;
     const power = clamp(
@@ -290,10 +349,13 @@ export class Opponent {
       1.6,
     );
     const deviation =
-      (0.15 + (attack ? l.error * 1.6 : 0) + stress * stress) *
+      (0.15 +
+        (attack ? l.error * 1.6 : 0) +
+        stress * stress +
+        pressure * (0.3 + 0.35 * strain)) *
       (1.18 - m.level * 0.24);
-    const ex = deviation * (m.random() * 2 - 1);
-    const ez = deviation * (m.random() * 2 - 1);
+    const ex = deviation * (m.random() * 2 - 1) * (counter ? 0.88 : 1);
+    const ez = deviation * (m.random() * 2 - 1) * (reset ? 0.73 : 1);
     const grade = clamp(q - 0.27 * deviation * m.random(), 0.16, 1);
     m.launch(
       m.cpu,

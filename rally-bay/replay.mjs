@@ -54,8 +54,8 @@ function blend(out, a, b, t = 0) {
 // Record poses, not pixels or a second run of the AI. The fixed-size ring
 // contains just this rally, ending at the actual point of contact or landing.
 export class Replay {
-  constructor() {
-    this.ring = Array.from({ length: 324 }, frame);
+  constructor(capacity = 324) {
+    this.ring = Array.from({ length: capacity }, frame);
     this.view = frame();
     this.clear();
   }
@@ -78,8 +78,14 @@ export class Replay {
     blend(this.at(this.n++), m, m);
     this.last = m.clock;
   }
+  snapshot() {
+    if (this.n < 2 || this.last <= this.at(0).clock) return null;
+    const copy = new Replay(this.n);
+    for (let i = 0; i < this.n; i++) copy.add(this.at(i), true);
+    return copy;
+  }
   start() {
-    if (this.n < 2) return false;
+    if (this.n < 2 || this.last <= this.at(0).clock) return false;
     this.active = true;
     this.speed = 0.5;
     this.duration = this.last - this.at(0).clock;

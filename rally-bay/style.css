@@ -1629,3 +1629,73 @@ footer button.coach:not(.active):not([data-shot="drive"]):not(.ready) {
     padding: 6px 10px;
   }
 }
+
+/* Point decisions and replay clips */
+.decisions {
+  display: grid;
+  gap: 7px;
+}
+.decision {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 8px;
+  border-radius: 14px;
+  background: #0a1f3b;
+  border: 1px solid #b2d7ff2b;
+  text-align: left;
+  padding: 10px 12px;
+  align-items: center;
+  width: 100%;
+  font:
+    700 15px/1.4 Arial,
+    "Noto Sans CJK TC",
+    sans-serif;
+  color: #ffffff;
+}
+.decision b {
+  color: #8babc8;
+  font:
+    20px/1 Racing,
+    sans-serif;
+  text-align: center;
+}
+.decision span {
+  color: #ffb499;
+}
+.decision.won span {
+  color: #baff93;
+}
+.decision small {
+  display: block;
+  color: #d9eaff;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.decision i {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--lime);
+  border-radius: 10px;
+  background: #d9ff3820;
+  padding: 7px;
+}
+button.decision:hover {
+  border-color: var(--lime);
+}
+[data-view="review"] #panel p b {
+  color: #ffe181;
+}
+@media (max-width: 360px) {
+  .decision {
+    grid-template-columns: 21px 1fr auto;
+    padding: 9px 7px;
+    gap: 5px;
+  }
+  .decision i {
+    padding: 6px 4px;
+  }
+  .decision small {
+    font-size: 11px;
+  }
+}

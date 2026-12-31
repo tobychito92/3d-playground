@@ -3,6 +3,7 @@ import { courseList, briefing, learned, guidance } from "./school.js";
 import { club } from "./club.js";
 import { nickname } from "./friend-room.mjs";
 import { restore, award, equip, train, venues, gear, tour } from "./career.mjs";
+import { Review } from "./review.mjs";
 import { Replay } from "./replay.mjs";
 import { Match, modes } from "./match.mjs";
 import { levels, rivals } from "./opponent.mjs";
@@ -85,7 +86,15 @@ function save() {
     localStorage.setItem(storageKey, JSON.stringify(prefs));
   } catch {}
 }
-const replay = new Replay();
+const rolling = new Replay();
+const review = new Review();
+let replay = rolling,
+  reviewScroll = 0;
+function clearClips() {
+  review.clear();
+  replay = rolling;
+  replay.clear();
+}
 const fx = courtSound(),
   game = new Match(Math.random, event);
 function makeView() {
@@ -204,7 +213,7 @@ function lobby() {
   $("#replay").hidden = true;
   if (menu.open) menu.close();
   home = true;
-  replay.clear();
+  clearClips();
   reset();
   game.venue = null;
   game.start("quick", prefs.level);
@@ -265,7 +274,7 @@ function lobby() {
 function begin(mode, rallyScoring = false) {
   if (menu.open) menu.close();
   home = false;
-  replay.clear();
+  clearClips();
   $("#replay").hidden = true;
   $("#linkState").hidden = true;
   reset();
@@ -409,6 +418,8 @@ function result() {
       row("扣殺 / 截擊次數", s.smashes + " / " + s.volleys) +
       row("最快球速", s.speed + " km/h") +
       "</div>";
+    if (review.log.length)
+      html += button("review", "逐球分析 · " + review.log.length + " 球");
     if (m.landings.length)
       html +=
         '<p>我方落點 · 紅色出界</p><svg viewBox="-4 -8 8 8.5" style="width:100%;height:118px"><rect x="-3.05" y="-6.7" width="6.1" height="6.7" fill="#194876" stroke="white" stroke-width=".06"/><path d="M-3 -2.13H3M0 -6.7V-2.13" stroke="#abc" stroke-width=".05"/>' +
@@ -550,6 +561,10 @@ function modal(viewName) {
           button("side11", "傳統制 · 只計發球方得分") +
           "<p>傳統制下，接發方贏波只會攞到發球權，比分維持不變。</p>";
         break;
+      case "review":
+        title = "逐球分析";
+        html = review.panel(m, button, row);
+        break;
       case "pause":
         title = "暫停";
         html =
@@ -563,6 +578,7 @@ function modal(viewName) {
           assistLabel() +
           "</p>" +
           button("close", "繼續", true) +
+          (review.log.length && !m.online ? button("review", "逐球分析") : "") +
           '<div class="row">' +
           button("help", "玩法") +
           button("settings", "設定") +
@@ -715,6 +731,10 @@ function modal(viewName) {
   online.sync();
 }
 function dismiss() {
+  if (menu.dataset.view === "review") {
+    modal(game.phase === "done" ? "result" : "pause");
+    return;
+  }
   if (menu.dataset.view === "link") {
     online.disconnect();
     lobby();
@@ -743,11 +763,12 @@ function event(what, m) {
   view.event(what, m);
   fx.play(what, m);
   if (what === "hit") {
-    if (m.shots === 1) replay.clear();
-    replay.add(m, true);
+    if (m.shots === 1) rolling.clear();
+    rolling.add(m, true);
   }
   if (what === "point") {
-    replay.add(m, true);
+    rolling.add(m, true);
+    review.point(m, rolling);
     held = null;
     const left = $("#flash");
     left.hidden = false;
@@ -885,7 +906,11 @@ document.addEventListener("click", (e) => {
     begin("singles", cmd === "rally11");
   else if (d.mode) begin(d.mode);
   else if (cmd === "replay") playReplay();
-  else if (cmd === "leave") stopReplay();
+  else if (cmd === "backReport") dismiss();
+  else if (cmd?.startsWith("clip-")) {
+    reviewScroll = menu.scrollTop;
+    playReplay(review.log[Number(cmd.slice(5))]?.clip);
+  } else if (cmd === "leave") stopReplay();
   else if (cmd === "angle") view.angle = ((view.angle || 0) + 1) % 3;
   else if (cmd === "rotate") {
     rotation = (rotation + 1) % 3;
@@ -1232,8 +1257,9 @@ function hud() {
     );
   }
 }
-function playReplay() {
-  if (!replay.start()) return;
+function playReplay(clip = rolling) {
+  if (!clip?.start()) return;
+  replay = clip;
   reset();
   if (menu.open) menu.close();
   $("#play").hidden = true;
@@ -1247,7 +1273,11 @@ function stopReplay() {
   $("#play").hidden = false;
   $("#replay").hidden = true;
   view.layout = "";
-  if (game.phase === "done") modal("result");
+  if (replay !== rolling) {
+    replay = rolling;
+    modal("review");
+    menu.scrollTop = reviewScroll;
+  } else if (game.phase === "done") modal("result");
 }
 $("#seek").oninput = (e) => {
   replay.elapsed = replay.duration * (e.target.value / 1000);
@@ -1319,7 +1349,7 @@ function frameLoop(now) {
       else game.step(Math.min(rem, 1 / 160), dx, dz);
       if (game.live) {
         view.fx.sample(game);
-        replay.add(game);
+        rolling.add(game);
       }
     }
     hud();

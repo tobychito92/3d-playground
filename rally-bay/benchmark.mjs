@@ -10,7 +10,8 @@ export function seed(n) {
 // count a successful return if the reply clears the net and would land in
 // bounds without interference. Do not confuse these trials with win rates.
 export function trial(type, power, aim, level = 1, rand = seed(973)) {
-  let got = 0,
+  let dinks = 0,
+    got = 0,
     total = 0,
     volley = 0,
     inBounds = 0;
@@ -29,7 +30,8 @@ export function trial(type, power, aim, level = 1, rand = seed(973)) {
         m.ball.set(x, y, z);
         m.pending = { type, power, aim, left: 0.35 };
         m.returnShot();
-        if (m.type !== type) throw Error("Unexpected shot substitution");
+        if (type === "drop" && m.type === "dink" && m.you.pos.z < 3.45) dinks++;
+        else if (m.type !== type) throw Error("Unexpected shot substitution");
         for (let i = 0; i < 1000 && m.live && !m.receiving; i++)
           m.step(0.005, 0, 0);
         total++;
@@ -46,16 +48,26 @@ export function trial(type, power, aim, level = 1, rand = seed(973)) {
           }
         }
       }
-  return { got, total, volley, inBounds };
+  return { got, total, volley, inBounds, dinks };
 }
 if (import.meta.url.endsWith(process.argv[1]))
   for (let level = 0; level <= 2; level++) {
-    for (const type of ["drive", "spin", "smash", "drop", "lob"]) {
+    for (const type of [
+      "drive",
+      "spin",
+      "smash",
+      "drop",
+      "lob",
+      "slice",
+      "top",
+    ]) {
       const row = [0, 0.55, 1].map((aim) => trial(type, 1, aim, level));
       console.log(
         level,
         type,
-        "in bounds by angle",
+        type === "drop"
+          ? "incl. " + row[0].dinks + " dinks per angle"
+          : "in bounds by angle",
         row.map((r) => r.inBounds).join(" / "),
         "of 60 each, contacts",
         row.reduce((s, r) => s + r.got, 0),
