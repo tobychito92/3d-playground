@@ -13,6 +13,7 @@ import {
 import noon from "./assets/day.webp";
 import sunset from "./assets/sunset.webp";
 import night from "./assets/night.webp";
+export const panoramas = [noon, sunset, night];
 export const skies = ["晴空", "日落", "夜賽"];
 // Cylindrical environment for the distant capes. Sample the panorama just
 // above the waterline for reflections on a separate world-space sea surface.
@@ -115,7 +116,7 @@ function sailing(g, scale, color, x, z) {
 }
 export function seascape(scene, rng) {
   const load = new T.TextureLoader();
-  const textures = [noon, sunset, night].map((url) => {
+  const textures = panoramas.map((url) => {
     let map = load.load(url);
     map.colorSpace = T.SRGBColorSpace;
     return map;

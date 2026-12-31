@@ -8,6 +8,7 @@ import { names, colors } from "./physics.mjs";
 import { skies } from "./coast.js";
 import { kits } from "./athlete.js";
 import { View } from "./view.js";
+import { CanvasCourt } from "./canvas-court.js";
 import { courtSound } from "./sound.js";
 
 const $ = (s) => document.querySelector(s);
@@ -82,7 +83,39 @@ function save() {
 const replay = new Replay();
 const fx = courtSound(),
   game = new Match(Math.random, event);
-const view = new View(game, prefs);
+function makeView() {
+  if (new URLSearchParams(location.search).get("renderer") !== "lite") {
+    const canvas = document.createElement("canvas");
+    let context;
+    try {
+      context = canvas.getContext("webgl2", {
+        alpha: true,
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {}
+    if (context) {
+      const glView = new View(game, prefs, canvas, context);
+      canvas.addEventListener("webglcontextlost", () => {
+        // Three.js will restore its resources if the browser brings the GPU
+        // back promptly. Otherwise preserve the ongoing match in Canvas.
+        if (view !== glView) return;
+        away();
+        setTimeout(() => {
+          if (view !== glView || !context.isContextLost()) return;
+          const next = new CanvasCourt(game, prefs);
+          next.angle = view.angle;
+          view = next;
+          canvas.remove();
+          needsDraw = true;
+        }, 1200);
+      });
+      return glView;
+    }
+  }
+  return new CanvasCourt(game, prefs);
+}
+let view = makeView();
 const menu = $("#modal"),
   panel = $("#panel");
 let message = "";
@@ -589,7 +622,9 @@ function modal(viewName) {
             )
             .join("") +
           "</div>" +
-          "<p>「自動」會按流暢度調節解像度同陰影。</p>";
+          (view instanceof CanvasCourt
+            ? "<p>輕量畫面啟用中。畫質只調節解像度，玩法一樣。</p>"
+            : "<p>「自動」會按流暢度調節解像度同陰影。</p>");
         if (home)
           html +=
             button("records", "比賽紀錄") +
@@ -1238,6 +1273,7 @@ function frameLoop(now) {
 }
 let needsDraw = true;
 window.addEventListener("resize", () => {
+  view.resize();
   needsDraw = true;
 });
 lobby();

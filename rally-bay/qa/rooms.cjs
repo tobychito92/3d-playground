@@ -11,7 +11,7 @@ const check = async (p, fn, timeout = 20000) =>
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
     args: [
       "--no-sandbox",
-      "--enable-unsafe-swiftshader",
+      process.env.RB_NO_GL ? "--disable-webgl" : "--enable-unsafe-swiftshader",
       "--disable-backgrounding-occluded-windows",
       "--disable-background-timer-throttling",
       "--disable-renderer-backgrounding",
