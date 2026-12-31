@@ -583,6 +583,7 @@ export function bay(scene) {
   let theme = -1;
   return {
     bump: web.bump,
+    spectators: gallery(scene),
     update(t, id, cam) {
       if (theme !== id) {
         theme = id;
@@ -603,4 +604,55 @@ export function bay(scene) {
       web.update(t);
     },
   };
+}
+function gallery(scene) {
+  const fans = [group(scene), group(scene)],
+    base = group(scene);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 8; i++) {
+      const x = sign * 5.03,
+        z = -6.6 + i * 0.74,
+        g = fans[i % 2],
+        skin = [0xa95436, 0xffc189, 0xd98259][i % 3];
+      box(base, ink, x, 0.34, z, 0.58, 0.66, 0.73);
+      box(
+        g,
+        [0xff6339, 0x24d3b1, cream, 0x634dff][i % 4],
+        x,
+        1,
+        z,
+        0.36,
+        0.58,
+        0.42,
+        0.08,
+      );
+      orb(g, skin, x, 1.46, z, 0.18, 0.22, 0.18);
+      orb(g, ink, x + 0.04 * sign, 1.57, z, 0.19, 0.15, 0.19);
+      for (const s of [-1, 1]) {
+        rod(
+          g,
+          skin,
+          [x, 1.16, z + s * 0.21],
+          [x - sign * 0.26, 1.29 + 0.22 * (i % 2), z + s * 0.28],
+          0.054,
+        );
+        rod(
+          g,
+          ink,
+          [x, 0.76, z + s * 0.12],
+          [x - sign * 0.37, 0.51, z + s * 0.12],
+          0.088,
+        );
+      }
+    }
+  }
+  batch(base);
+  fans.forEach((g) => batch(g));
+  return (t, m) =>
+    fans.forEach(
+      (g, i) =>
+        (g.position.y =
+          (m.phase === "break" ? 0.13 : 0.018) *
+          Math.sin(t * (m.phase === "break" ? 17 : 4) + i * 3)),
+    );
 }

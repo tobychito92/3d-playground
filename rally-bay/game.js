@@ -16,8 +16,13 @@ const put = (s, t) => {
 const icon = (name) =>
   '<svg aria-hidden="true" class="icon"><use href="#' + name + '"/></svg>';
 const hex = (color) => "#" + color.toString(16).padStart(6, "0");
+let rotation = 0;
+const spins = ["spin", "top", "slice"];
+const styles = ["底線防守", "旋轉控球", "上網進攻", "戰術調動", "適應型"];
 const storageKey = "rallybay.v3";
 const prefs = {
+  profile: -1,
+  history: [],
   kit: 0,
   stage: 0,
   sky: 0,
@@ -31,6 +36,14 @@ const prefs = {
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
+    if (Number.isInteger(saved.profile) && styles[saved.profile])
+      prefs.profile = saved.profile;
+    if (Array.isArray(saved.history))
+      prefs.history = saved.history
+        .filter(
+          (h) => Array.isArray(h) && h.length === 4 && h.every(Number.isFinite),
+        )
+        .slice(0, 30);
     for (const key of ["kit", "stage", "sky", "level", "quality"])
       if (
         Number.isInteger(saved[key]) &&
@@ -174,6 +187,8 @@ function begin(mode, rallyScoring = false) {
   flashUntil = -1;
   newBest = false;
   game.start(mode, prefs.level, prefs.stage, rallyScoring);
+  if (prefs.profile >= 0 && !game.drill && mode !== "cup")
+    game.profile = prefs.profile;
   document.body.dataset.screen = "play";
   $("#play").hidden = false;
   $("#home").hidden = true;
@@ -263,10 +278,27 @@ function result() {
     html +=
       '<div class="record">' +
       row(modes[m.mode].name, rival.name + " · " + levels[m.level].name) +
+      row("完美擊球 / 失誤", s.perfects + " / " + s.faults) +
       row("最長來回", s.longest + " 拍") +
       row("成功扣殺 / 截擊", s.smashes + " / " + s.volleys) +
       row("最快球速", s.speed + " km/h") +
       "</div>";
+    if (m.landings.length)
+      html +=
+        '<p>我方落點 · 紅色出界</p><svg viewBox="-4 -8 8 8.5" style="width:100%;height:118px"><rect x="-3.05" y="-6.7" width="6.1" height="6.7" fill="#194876" stroke="white" stroke-width=".06"/><path d="M-3 -2.13H3M0 -6.7V-2.13" stroke="#abc" stroke-width=".05"/>' +
+        m.landings
+          .map(
+            ([x, z, inPlay]) =>
+              '<circle cx="' +
+              x +
+              '" cy="' +
+              z +
+              '" r=".17" fill="' +
+              (inPlay ? "#dcff35" : "#ff6640") +
+              '" opacity=".76"/>',
+          )
+          .join("") +
+        "</svg>";
     if (next)
       html +=
         "<p>下一關　" +
@@ -344,6 +376,22 @@ function modal(viewName) {
           })
           .join("") + button("close", "完成", true);
       break;
+    case "records":
+      title = "最近 30 場";
+      html =
+        "<p>勝率 " +
+        Math.round(
+          (100 * prefs.history.filter((h) => h[0] > h[1]).length) /
+            Math.max(1, prefs.history.length),
+        ) +
+        "%</p>" +
+        prefs.history
+          .map(([a, b, l, n]) =>
+            row((rivals[l]?.name || "對手") + " · " + n + " 拍", a + " – " + b),
+          )
+          .join("") +
+        button("settings", "返回");
+      break;
     case "settings":
       title = "設定";
       html =
@@ -364,6 +412,13 @@ function modal(viewName) {
           .join("") +
         "</div>" +
         "<p>「自動」會按幀率調節解像度。</p>";
+      if (home)
+        html +=
+          button("records", "比賽紀錄") +
+          "<p>對手打法 · 快速對戰及單打</p>" +
+          ["跟隨難度", ...styles]
+            .map((s, i) => button("profile" + i, s, prefs.profile === i - 1))
+            .join("");
       if (!home && m.mode !== "cup")
         html +=
           '<p>球場時段</p><div class="switch">' +
@@ -400,7 +455,7 @@ function modal(viewName) {
       html =
         "<strong>走位同擊球</strong><p>用 WASD、方向鍵或左邊搖桿走位。" +
         assistLabel() +
-        "輕按即打，長按儲力，放手擊球。出拍時向左或右瞄準，鍵盤亦可用 Q / E。細圈係預計落點。</p>" +
+        "V 切換側旋、上旋、下旋，近網吊球會變小球。綠條係體力。輕按即打，長按儲力，放手擊球。出拍時向左或右瞄準，鍵盤亦可用 Q / E。細圈係預計落點。</p>" +
         '<div class="record">' +
         row("Space　平擊", "穩定回球") +
         row("J　扣殺", "高波強攻") +
@@ -489,6 +544,10 @@ function event(what, m) {
         prefs.bests.cups = (prefs.bests.cups || 0) + 1;
       }
     }
+    if (!m.drill) {
+      prefs.history.unshift([...m.score, m.level, m.stats.longest]);
+      prefs.history.length = Math.min(30, prefs.history.length);
+    }
     save();
     modal("result");
   } else if (what === "miss" || what === "cord") {
@@ -536,7 +595,14 @@ document.addEventListener("click", (e) => {
   else if (d.mode) begin(d.mode);
   else if (cmd === "replay") playReplay();
   else if (cmd === "leave") stopReplay();
-  else if (cmd === "rate") {
+  else if (cmd === "angle") view.angle = ((view.angle || 0) + 1) % 3;
+  else if (cmd === "rotate") {
+    rotation = (rotation + 1) % 3;
+    put("#spinMode", ["側旋", "上旋", "下旋"][rotation] + " ↻");
+  } else if (cmd?.startsWith("profile")) {
+    prefs.profile = Number(cmd.slice(7)) - 1;
+    modal("settings");
+  } else if (cmd === "rate") {
     replay.speed = replay.speed === 0.5 ? 1 : 0.5;
     put("#rate", replay.speed + "×");
   } else if (cmd === "run") {
@@ -563,6 +629,7 @@ function press(type, id) {
     flashUntil = game.clock + 1.12;
     return;
   }
+  if (type === "spin" && game.live) type = spins[rotation];
   held = { type, id, since: performance.now() };
 }
 function release(id) {
@@ -607,6 +674,7 @@ window.onkeydown = (e) => {
   }
   if (home && e.code !== "Space") return;
   if (home && e.target.closest("button")) return;
+  if (e.code === "KeyV" && !e.repeat) $("#spinMode").click();
   keys.add(e.code);
   if (bindings[e.code]) {
     e.preventDefault();
@@ -657,6 +725,7 @@ function hud() {
     rival = rivals[m.level];
   const ready = m.phase === "ready",
     waiting = m.phase === "break" || m.over;
+  $("#energy").value = m.you.energy;
   put("#leftName", m.drill ? "得分" : "你");
   put("#rightName", target ? "球" : rush ? "命" : rival.name);
   $("#leftName").classList.toggle("serve", !m.drill && !m.server);
@@ -672,17 +741,18 @@ function hud() {
   );
   put(
     "#rule",
-    target
-      ? "落點"
-      : rush
-        ? "救波"
-        : m.mode === "singles"
-          ? m.sideout
-            ? "發球制"
-            : "每球得分"
-          : stage
-            ? "第 " + (m.stage + 1) + " 關"
-            : "搶 5 分",
+    m.pressure ||
+      (target
+        ? "落點"
+        : rush
+          ? "救波"
+          : m.mode === "singles"
+            ? m.sideout
+              ? "發球制"
+              : "每球得分"
+            : stage
+              ? "第 " + (m.stage + 1) + " 關"
+              : "搶 5 分"),
   );
   put(
     "#action",
@@ -745,6 +815,15 @@ function hud() {
       m.qualityAtHit > 0.92 && !m.serve
         ? "靚擊！  " + names[m.type]
         : names[m.type] + "  ·  " + m.speed + " km/h";
+  if (m.live && !m.receiving && !m.serve)
+    msg =
+      (m.perfect ? "PERFECT！ " : "") +
+      m.lastHand +
+      " · " +
+      names[m.type] +
+      " " +
+      m.speed +
+      " km/h";
   if (held) {
     const percent = Math.round(power() * 100);
     msg =

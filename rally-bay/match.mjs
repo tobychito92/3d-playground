@@ -62,8 +62,15 @@ export class Match {
     this.rallyScoring = rallyScoring;
     this.serviceOnly = false;
     this.mode = mode;
+    this.landings = [];
+    this.trend = 0;
+    this.guard = null;
+    this.perfect = false;
+    this.you.energy = this.cpu.energy = 1;
+    this.lastHand = "";
     this.drill = mode === "target" || mode === "rush";
     this.level = mode === "cup" ? stage : level;
+    this.profile = this.level;
     this.stage = stage;
     this.score = [0, 0];
     this.server = this.drill ? 1 : 0;
@@ -73,6 +80,8 @@ export class Match {
     this.lives = 3;
     this.manual = 0;
     this.stats = {
+      faults: 0,
+      perfects: 0,
       cpuVolleys: 0,
       blocks: 0,
       longest: 0,
@@ -92,6 +101,7 @@ export class Match {
   }
   ready() {
     this.phase = "ready";
+    this.guard = null;
     this.pending = null;
     this.shots = 0;
     this.manual = 0;
@@ -109,6 +119,8 @@ export class Match {
     for (const p of [this.you, this.cpu]) {
       p.velocity.set(0, 0, 0);
       p.swing = 0;
+      p.energy = Math.min(1, p.energy + 0.24);
+      p.celebrate = 0;
     }
     this.goal = targets[this.round % targets.length];
     this.setBall();
@@ -139,13 +151,29 @@ export class Match {
     );
   }
   get quality() {
-    return contact(this.you.pos, this.ball, 1, 0.12);
+    return contact(
+      this.you.pos,
+      this.ball,
+      1,
+      this.pending && this.you.energy > 0.32 && this.you.velocity.length() > 3.6
+        ? 0.42
+        : 0.12,
+    );
   }
   get close() {
     return this.quality > 0;
   }
   get canSmash() {
     return this.legal && this.close && this.ball.y >= 1.18;
+  }
+  get pressure() {
+    if (this.drill || this.over) return "";
+    const [a, b] = this.score;
+    if (this.mode !== "singles") return Math.max(a, b) === 4 ? "決勝分" : "";
+    if (a === b && a >= 10) return "刁時";
+    if (Math.max(a, b) >= 10 && (!this.sideout || this.server === +(b > a)))
+      return "決勝分";
+    return "";
   }
   get sideout() {
     return this.mode === "singles" && !this.rallyScoring;
@@ -230,6 +258,34 @@ export class Match {
     hitter.type = type;
     hitter.reach.subVectors(b, hitter.pos);
     this.receiving = hitter === this.cpu;
+    this.perfect =
+      !this.receiving &&
+      !serve &&
+      quality >= 0.92 &&
+      this.pending?.left > 0.215;
+    if (this.perfect) {
+      power = Math.min(1.14, power + 0.14);
+      this.stats.perfects++;
+    }
+    if (!serve) {
+      const stretch = Math.abs(hitter.reach.x) > 1.05;
+      hitter.energy = Math.max(
+        0,
+        hitter.energy - (type === "smash" ? 0.105 : stretch ? 0.09 : 0.018),
+      );
+      this.lastHand = stretch
+        ? "飛撲"
+        : hitter.side * hitter.reach.x < -0.07
+          ? "反手"
+          : "正手";
+      if (!this.receiving) this.trend = 0.68 * this.trend + 0.32 * Math.sign(x);
+      if (
+        !this.bounced &&
+        !this.drill &&
+        hitter.velocity.z * hitter.side < -0.3
+      )
+        this.guard = { hitter, left: 0.23 };
+    }
     this.shots++;
     this.serve = serve;
     this.serverX = hitter.pos.x;
@@ -310,6 +366,7 @@ export class Match {
   // Player aim is separate from e.g. AI aim and the assisted pre-serve.
   aim(type, power, direction) {
     const p = this.you.pos;
+    if (type === "drop" && !this.drill && p.z < 3.45) type = "dink";
     const neutral = this.drill
       ? 0
       : this.auto
@@ -320,6 +377,9 @@ export class Match {
         ? direction * (this.mode === "target" ? 2.25 : 2.52 + 0.29 * power)
         : neutral;
     const z = {
+      top: 4.83 + power * 1.24,
+      slice: 3.4 + power * 1.24,
+      dink: 1.05 + power * 0.56,
       drive: 4.72 + power * 1.33,
       smash: 4.24 + power * 1.14,
       drop: 1.42 + power * 0.64,
@@ -331,6 +391,8 @@ export class Match {
   returnShot() {
     let { type, power, aim } = this.pending;
     const q = this.quality;
+    if (type === "drop" && !this.drill && this.you.pos.z < 3.45) type = "dink";
+    power *= 0.82 + 0.18 * this.you.energy;
     if (type === "smash" && !this.canSmash) type = "drive";
     if (!this.bounced) this.stats.volleys++;
     let { x, z } = this.aim(type, power, aim);
@@ -341,6 +403,10 @@ export class Match {
   }
   finish(success, reason) {
     this.phase = "break";
+    if (!this.drill) {
+      (success ? this.you : this.cpu).celebrate = 1;
+      if (!success && reason !== "未接到") this.stats.faults++;
+    }
     this.pending = null;
     this.round++;
     this.lastWon = success;
@@ -425,6 +491,8 @@ export class Match {
   }
   step(dt, dx = 0, dz = 0) {
     this.clock += dt;
+    for (const p of [this.you, this.cpu])
+      p.celebrate = Math.max(0, p.celebrate - dt);
     for (const p of [this.you, this.cpu]) p.swing = Math.max(0, p.swing - dt);
     if (this.phase === "break") {
       this.hold -= dt;
@@ -442,10 +510,18 @@ export class Match {
       return;
     }
     if (!this.live) return;
+    for (const p of [this.you, this.cpu])
+      p.energy = clamp(
+        p.energy + dt * (p.velocity.length() > 3.85 ? -0.093 : 0.045),
+        0,
+        1,
+      );
     this.assist(dt, dx, dz);
     const cord = this.cord,
       event = fly(this, dt);
     if (!cord && this.cord) this.emit("cord", this);
+    if (event === "out" && !this.receiving)
+      this.landings.push([this.ball.x, this.ball.z, false]);
     if (event === "net" || event === "out")
       return this.finish(this.receiving, event === "net" ? "落網" : "出界");
     if (event === "second")
@@ -454,10 +530,18 @@ export class Match {
         this.receiving ? "未接到" : "對手未接到",
       );
     if (event === "bounce") {
+      if (!this.receiving) this.landings.push([this.ball.x, this.ball.z, true]);
       this.emit("bounce", this);
       if (this.drill && !this.receiving) return this.finish(true, "");
     }
     if (!this.drill) this.bot.update(dt);
+    if (this.guard) {
+      const g = this.guard,
+        p = g.hitter;
+      if (Math.abs(p.pos.z) <= court.kitchen + 0.06)
+        return this.finish(p === this.cpu, "截擊後踩入禁區");
+      if ((g.left -= dt) <= 0 || p.velocity.z * p.side >= 0) this.guard = null;
+    }
     if (this.pending) {
       this.pending.left -= dt;
       if (this.legal && this.close) {

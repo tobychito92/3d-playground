@@ -1130,3 +1130,41 @@ h2 {
     gap: 1vh;
   }
 }
+#energy {
+  width: 46px;
+  accent-color: var(--lime);
+}
+#spinMode {
+  position: absolute;
+  right: var(--right);
+  top: calc(var(--top) + var(--size) + 11px);
+  padding: 9px 13px;
+  background: #101e40e8;
+  border-radius: 22px;
+  color: #efd6ff;
+  font-size: 13px;
+}
+@media (max-width: 480px) {
+  #stats {
+    padding: 7px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  #energy {
+    width: 32px;
+  }
+  .replay-track button {
+    min-width: 41px;
+    font-size: 12px;
+  }
+  .replay-track {
+    gap: 4px;
+  }
+  #score {
+    gap: 5px;
+    padding: 0 7px;
+  }
+  #rule {
+    font-size: 11px;
+  }
+}

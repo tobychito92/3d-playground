@@ -14,6 +14,9 @@ export const names = {
   drop: "吊球",
   spin: "旋轉",
   lob: "高吊",
+  top: "上旋",
+  slice: "下旋",
+  dink: "小球",
 };
 export const colors = {
   drive: 0xeaff47,
@@ -21,6 +24,9 @@ export const colors = {
   drop: 0x60efff,
   spin: 0xd5a0ff,
   lob: 0xffcd57,
+  top: 0x88edff,
+  slice: 0xf4a2ee,
+  dink: 0x58ffbf,
 };
 // SI units. A short flight with linear drag and an effective spin force has
 // a closed form, so prediction, aiming and live motion can use the same curve.
@@ -63,8 +69,19 @@ export function impact(b, v, a, type) {
   // horizontal transfer and fast impacts lose a little more energy.
   const normal = Math.max(0, -v.y);
   const skid = clamp(0.78 - 0.019 * normal, 0.57, 0.75);
-  const friction = type === "drop" ? 0.54 : type === "smash" ? 0.82 : 0.71;
-  v.y = normal * skid;
+  const friction =
+    type === "top"
+      ? 0.84
+      : type === "slice"
+        ? 0.44
+        : type === "dink"
+          ? 0.39
+          : type === "drop"
+            ? 0.54
+            : type === "smash"
+              ? 0.82
+              : 0.71;
+  v.y = normal * skid * (type === "slice" ? 0.76 : type === "top" ? 1.09 : 1);
   v.z *= friction;
   v.x = v.x * friction + a.x * 0.22;
   a.set(a.x * 0.16, -9.81, 0);
@@ -146,7 +163,8 @@ export function solve(
     dist = b.distanceTo(target);
   a.set(
     type === "spin" ? side * (4.5 + 3.25 * power) : 0,
-    -9.81 -
+    -9.81 +
+      (type === "top" ? -3.2 : type === "slice" ? 2 : 0) -
       (type === "smash"
         ? 1.25
         : type === "drive"
@@ -159,6 +177,9 @@ export function solve(
   let t = serve
     ? 1.26 - 0.28 * power
     : {
+        top: 0.27 + dist / (15 + power * 6),
+        slice: 0.46 + dist / (13 + power * 5),
+        dink: 0.54 + dz * 0.061,
         drive: 0.34 + dist / (13.8 + power * 6.7),
         smash: 0.17 + dist / (19 + power * 8),
         spin: 0.42 + dist / (15 + power * 6),

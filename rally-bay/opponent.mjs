@@ -55,6 +55,7 @@ export function permitted(f, pos) {
 }
 export function move(actor, dx, dz, speed, accel, dt) {
   const { pos, velocity, side } = actor;
+  speed *= 0.76 + 0.24 * (actor.energy ?? 1);
   const mag = Math.max(1, Math.hypot(dx, dz));
   const ax = (dx * speed) / mag - velocity.x,
     az = (dz * speed) / mag - velocity.z;
@@ -141,9 +142,10 @@ export class Opponent {
     const m = this.m,
       d = levels[m.level];
     this.delay =
+      (1 - m.cpu.energy) * 0.12 +
       d.reaction *
-      (0.8 + 0.38 * m.random()) *
-      (m.type === "smash" && m.cpu.velocity.length() < 1.8 ? 0.68 : 1);
+        (0.8 + 0.38 * m.random()) *
+        (m.type === "smash" && m.cpu.velocity.length() < 1.8 ? 0.68 : 1);
     this.bias = (m.random() * 2 - 1) * d.error * (m.type === "spin" ? 1.75 : 1);
     this.next = 0;
     this.plan = null;
@@ -160,7 +162,11 @@ export class Opponent {
           : -3.95;
     if (!m.serve && (m.type === "drop" || p.z > -3.13)) z = -2.63;
     // Cover the probable return angle, retaining a little of the current side.
-    this.recover.set(m.target.x * 0.16 + p.x * 0.21, 0, z);
+    this.recover.set(
+      m.target.x * 0.16 + p.x * 0.21 + (m.profile === 4 ? m.trend * 0.95 : 0),
+      0,
+      m.serve ? z : m.profile === 0 ? -5 : m.profile === 2 ? -2.76 : z,
+    );
   }
   update(dt) {
     const m = this.m,
@@ -221,12 +227,22 @@ export class Opponent {
       roll < (m.mode === "cup" && m.level === 1 ? 0.72 : 0.21 + 0.08 * m.level)
     )
       type = "spin";
+    if (!saving && m.shots > 1) {
+      if (short && p.z > -3.9 && roll < 0.35) type = "dink";
+      else if (m.profile === 1 && type === "drive")
+        type = roll < 0.58 ? "top" : "slice";
+      else if (m.profile === 3 && m.you.pos.z > 4.6 && roll < 0.55)
+        type = "drop";
+      else if (m.profile === 4 && m.trend > 0.4 && roll < 0.6) type = "top";
+    }
     const side =
-      m.random() < 0.52 + 0.16 * m.level
-        ? -Math.sign(m.you.pos.x || 1)
-        : m.random() < 0.5
-          ? -1
-          : 1;
+      m.profile === 3 && Math.abs(m.you.pos.x) < 1
+        ? -1
+        : m.random() < 0.52 + 0.16 * m.level
+          ? -Math.sign(m.you.pos.x || 1)
+          : m.random() < 0.5
+            ? -1
+            : 1;
     // Step into a soft mid-court reply. Going for the line also leaves
     // less margin for aim error than a defensive block down the middle.
     const attack =
@@ -252,15 +268,17 @@ export class Opponent {
       1,
     );
     const z =
-      type === "drop"
-        ? 1.59 + 0.55 * m.random()
-        : type === "lob"
-          ? 5.38 + 0.78 * m.random()
-          : type === "smash"
-            ? 3.8 + 1.12 * m.random()
-            : attack
-              ? 6.06 + 0.46 * m.random()
-              : 4.05 + 1.41 * m.random();
+      type === "dink"
+        ? 1.25
+        : type === "drop"
+          ? 1.59 + 0.55 * m.random()
+          : type === "lob"
+            ? 5.38 + 0.78 * m.random()
+            : type === "smash"
+              ? 3.8 + 1.12 * m.random()
+              : attack
+                ? 6.06 + 0.46 * m.random()
+                : 4.05 + 1.41 * m.random();
     if (!m.bounced) m.stats.cpuVolleys++;
     if (m.type === "smash") m.stats.blocks++;
     // Lateral momentum and a ball arriving at the hip make a precise block
@@ -282,7 +300,7 @@ export class Opponent {
       type,
       clamp(x + ex, -3.64, 3.64),
       clamp(z + ez, 0.85, 7.65),
-      power,
+      power * (0.8 + 0.2 * m.cpu.energy),
       grade,
     );
   }

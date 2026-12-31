@@ -350,3 +350,34 @@ test("11-point rally scoring awards receivers a point and keeps win by two on re
   assert(m.serviceOnly);
   assert.deepEqual(m.score, [0, 0]);
 });
+test("Perfect contact, forehand, momentum fault and deuce", () => {
+  const m = setup("singles");
+  m.input();
+  m.shots = 4;
+  m.receiving = true;
+  m.you.pos.set(0, 0, 2.21);
+  m.you.velocity.z = -4;
+  m.ball.set(0.28, 1.4, 1.8);
+  m.input("drive", 1, 0);
+  m.returnShot();
+  assert(m.perfect);
+  assert(m.power > 1);
+  assert.equal(m.lastHand, "正手");
+  m.step(step);
+  assert.equal(m.label, "截擊後踩入禁區");
+  assert.equal(m.server, 1);
+  m.score = [10, 10];
+  assert.equal(m.pressure, "刁時");
+  m.score[1]++;
+  assert.equal(m.pressure, "決勝分");
+});
+test("Top spin kicks forward and slice checks up", () => {
+  const kick = (type) => {
+    const v = new Vector3(0, -6, 10);
+    impact(new Vector3(), v, new Vector3(), type);
+    return v.z;
+  };
+  assert(kick("top") > kick("drive"));
+  assert(kick("slice") < kick("drive"));
+  assert(kick("dink") < kick("slice"));
+});

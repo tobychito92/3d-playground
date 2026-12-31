@@ -62,9 +62,10 @@ export function courtSound() {
       burst(478, 249, 0.34, 0.084);
       burst(2130, 820, 0.28, 0.069, 0.77);
     } else if (what === "cord") burst(260, 92, 0.73, 0.155, 0.88);
-    else if (what === "point")
+    else if (what === "point") {
+      if (m.shots > 4 || m.over) burst(1100, 480, 0.24, 0.76, 0.68, 0.04);
       burst(m.lastWon ? 510 : 294, m.lastWon ? 1010 : 103, 0.18, 0.21, 0, 0.06);
-    else if (what === "miss") burst(1440, 280, 0.34, 0.157, 0.55);
+    } else if (what === "miss") burst(1440, 280, 0.34, 0.157, 0.55);
     else burst(690, 412, 0.23, 0.069);
   }
   return {

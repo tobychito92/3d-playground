@@ -519,14 +519,16 @@ export function athlete(scene, cpu, look = cpu ? 1 : 0) {
     const high =
       prep * (stroke === "smash" || (near > 0.24 && ball.y > 1.54) ? 1 : 0);
     const low = Math.max(0, 0.85 - y) * strike;
-    const jump = slam * clamp((y - 1.79) * 0.61, 0, 0.236);
-    const squat = 0.04 * charge + 0.02 * run + 0.17 * low;
+    const cheer = Math.sin(Math.PI * (data.celebrate || 0));
+    const lunge = clamp((Math.abs(bx) - 0.84) * 1.55, 0, 1) * strike;
+    const jump = cheer * 0.12 + slam * clamp((y - 1.79) * 0.61, 0, 0.236);
+    const squat = 0.04 * charge + 0.02 * run + 0.17 * low + 0.17 * lunge;
     const bob =
       0.012 * Math.sin(t * 2.7) + run * 0.036 * Math.abs(Math.sin(phase));
     root.position.copy(data.pos);
     shadow.material.opacity = 0.45 - jump * 0.9;
     body.position.set(
-      clamp(bx * 0.22, -0.24, 0.24) * strike,
+      clamp(bx * 0.22, -0.24, 0.24) * strike + side * lunge * 0.25,
       0.798 + bob + jump - squat,
       Math.min(0, bz * 0.18) * strike,
     );
@@ -599,9 +601,14 @@ export function athlete(scene, cpu, look = cpu ? 1 : 0) {
         0.292,
       );
     right.shoulder.rotation.set(
-      0.045 - 0.55 * prep + 1.16 * follow - 0.42 * drop + 0.91 * high,
+      (data.type === "top" ? 0.52 : data.type === "slice" ? -0.5 : 0) * follow +
+        0.045 -
+        0.55 * prep +
+        1.16 * follow -
+        0.42 * drop +
+        0.91 * high,
       side * follow * 0.89 - 0.5 * prep,
-      0.53 + 0.61 * prep + 0.32 * spin + 0.71 * high,
+      0.53 + cheer * 2.15 + 0.61 * prep + 0.32 * spin + 0.71 * high,
       "YXZ",
     );
     right.elbow.rotation.set(0.49 + 0.52 * follow + 0.24 * prep, 0, 0);

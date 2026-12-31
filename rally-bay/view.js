@@ -107,6 +107,14 @@ export class View {
       portrait ? 12.9 : 11.92,
     );
     cam.lookAt(m.ball.x * 0.15, 0.48, 2.5);
+    if (this.angle === 1) {
+      cam.position.set(0, portrait ? 17 : 15, 0.01);
+      cam.lookAt(0, 0, 0);
+    }
+    if (this.angle === 2) {
+      cam.position.set(m.ball.x + 3, 3.6, m.ball.z + 4.6);
+      cam.lookAt(m.ball.x, 0.6, m.ball.z);
+    }
     if (this.lastReplayShot !== m.shots) {
       this.lastReplayShot = m.shots;
       this.fx.reset(m.type);
@@ -212,6 +220,7 @@ export class View {
     this.clock += dt;
     const t = this.clock;
     this.camera(dt, home, kit);
+    this.env.spectators(t, m);
     this.env.update(t, !home && m.mode === "cup" ? m.stage : prefs.sky, cam);
     const me = this.outfit(prefs.kit, false),
       cpu = this.outfit(m.level, true);
