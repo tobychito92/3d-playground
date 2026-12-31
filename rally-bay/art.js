@@ -1,6 +1,6 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
 export const cream = 0xfffcf2,
   ink = 0x102343,
   lime = 0xdfff31,
@@ -74,23 +74,56 @@ export function label(p, map, x, y, z, w, h) {
 }
 // Batch rigid colored geometry in the parent's coordinates.
 export function batch(p, cast = true) {
+  // Keep the original vertex sharing. Flattening every indexed sphere into a
+  // triangle soup used to upload six copies of most points on every new kit.
   const shapes = [];
   p.updateWorldMatrix(true, true);
-  let inv = p.matrixWorld.clone().invert();
+  const inv = p.matrixWorld.clone().invert(),
+    local = new T.Matrix4(),
+    normal = new T.Matrix3(),
+    tmp = new T.Vector3();
+  let vertices = 0,
+    indices = 0;
   p.traverse((o) => {
     if (!o.isMesh) return;
-    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    g.applyMatrix4(inv.clone().multiply(o.matrixWorld));
-    g.deleteAttribute("uv");
-    let count = g.attributes.position.count,
-      cols = new Float32Array(count * 3);
-    for (let j = 0; j < count; j++) o.material.color.toArray(cols, j * 3);
-    g.setAttribute("color", new T.BufferAttribute(cols, 3));
-    shapes.push(g);
+    shapes.push(o);
+    vertices += o.geometry.attributes.position.count;
+    indices += o.geometry.index?.count ?? o.geometry.attributes.position.count;
   });
+  const pos = new Float32Array(vertices * 3),
+    norm = new Float32Array(vertices * 3),
+    rgb = new Float32Array(vertices * 3);
+  const faces =
+    vertices <= 65535 ? new Uint16Array(indices) : new Uint32Array(indices);
+  let offset = 0,
+    k = 0;
+  for (const o of shapes) {
+    const g = o.geometry,
+      { position, normal: n } = g.attributes;
+    local.multiplyMatrices(inv, o.matrixWorld);
+    normal.getNormalMatrix(local);
+    for (let i = 0; i < position.count; i++) {
+      const j = (offset + i) * 3;
+      tmp.fromBufferAttribute(position, i).applyMatrix4(local).toArray(pos, j);
+      tmp.fromBufferAttribute(n, i).applyNormalMatrix(normal).toArray(norm, j);
+      o.material.color.toArray(rgb, j);
+    }
+    if (g.index) {
+      for (let j = 0; j < g.index.count; j++)
+        faces[k++] = offset + g.index.getX(j);
+    } else {
+      for (let j = 0; j < position.count; j++) faces[k++] = offset + j;
+    }
+    offset += position.count;
+  }
   p.clear();
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.BufferAttribute(pos, 3));
+  geometry.setAttribute("normal", new T.BufferAttribute(norm, 3));
+  geometry.setAttribute("color", new T.BufferAttribute(rgb, 3));
+  geometry.setIndex(new T.BufferAttribute(faces, 1));
   let mesh = new T.Mesh(
-    mergeGeometries(shapes),
+    geometry,
     new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
   );
   mesh.castShadow = cast;

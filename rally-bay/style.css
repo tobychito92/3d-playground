@@ -822,7 +822,7 @@ h2 {
     padding: 0 7px;
     font-size: 14px;
     min-width: 49px;
-    height: clamp(41px, 8vmin, 58px);
+    height: clamp(44px, 8vmin, 58px);
     background: #ffffff0e;
     color: var(--tone);
     border-radius: 10px;
@@ -1017,7 +1017,7 @@ h2 {
     --edge: 10px;
   }
   footer button {
-    min-width: 41px;
+    min-width: 44px;
     font-size: 13px;
   }
   #pad {
@@ -1397,4 +1397,90 @@ dialog[data-view="friends"] {
 }
 #panel .ticket + .row button {
   min-width: 0;
+}
+
+/* Keep both thumbs clear of the ball and the timing cue. */
+@media (pointer: coarse), (max-width: 760px) {
+  #play .square,
+  #spinMode,
+  #again {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #play .playing-tools {
+    gap: 6px;
+  }
+  #spinMode {
+    top: calc(var(--top) + max(var(--size), 44px) + 8px);
+    padding: 7px 12px;
+  }
+  #stats {
+    max-width: calc(100vw - 91px - var(--left) - var(--right));
+    top: calc(var(--top) + max(var(--size), 44px) + 8px);
+    line-height: 1.3;
+  }
+  #stats #count {
+    flex-shrink: 0;
+  }
+  #speed {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  #pad {
+    touch-action: none;
+  }
+  body.lefty #pad {
+    left: auto;
+    right: max(6vw, var(--right));
+  }
+  body.lefty footer {
+    right: auto;
+    left: max(4vw, var(--left));
+    direction: rtl;
+  }
+  body.lefty footer button {
+    direction: ltr;
+  }
+  footer button.active {
+    outline: 2px solid var(--tone);
+    outline-offset: -2px;
+    box-shadow: 0 0 16px color-mix(in srgb, var(--tone), transparent 55%);
+  }
+}
+@media (max-width: 630px) {
+  body.lefty #pad {
+    right: var(--right);
+  }
+  body.lefty footer {
+    left: var(--left);
+  }
+}
+@media (max-width: 374px) {
+  #play .playing-tools .sound {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (pointer: coarse),
+  (orientation: landscape) and (max-width: 760px) {
+  #instructions {
+    --control-space: max(4vw, var(--right));
+    width: clamp(
+      115px,
+      calc(100vw - var(--control-space) - 7vw - 345px),
+      310px
+    );
+    left: 45%;
+  }
+  body.lefty #instructions {
+    left: 55%;
+  }
+  #tip {
+    max-width: 100%;
+    text-align: center;
+    text-wrap: balance;
+    white-space: normal;
+  }
+  #meter {
+    max-width: 100%;
+  }
 }

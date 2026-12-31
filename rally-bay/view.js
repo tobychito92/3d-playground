@@ -29,11 +29,49 @@ export class View {
     this.shake = 0;
     this.focus = new T.Vector3();
     this.pos = new T.Vector3();
-    this.motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.staticTheme = -1;
+    r.domElement.addEventListener("webglcontextrestored", () => {
+      this.staticTheme = -1;
+      this.resize();
+    });
     this.resize();
     window.addEventListener("resize", () => this.resize());
   }
-  resize() {
+  get motion() {
+    return this.prefs.motion;
+  }
+  get lite() {
+    return (
+      this.prefs.quality === 0 ||
+      (this.prefs.quality === 1 && this.scale < 0.77)
+    );
+  }
+  render(theme) {
+    // Directional light and the deck never move during a game. A single
+    // clean shadow map survives camera moves, a kit change and replay.
+    const shadows = this.r.shadowMap;
+    shadows.autoUpdate = !this.lite;
+    if (shadows.autoUpdate) this.staticTheme = -1;
+    if (shadows.autoUpdate || this.staticTheme === theme) {
+      this.r.render(this.scene, this.cam);
+      return;
+    }
+    const dynamic = [];
+    this.scene.traverseVisible((o) => {
+      if (o.isMesh && o.castShadow && !o.userData.environmentShadow) {
+        o.castShadow = false;
+        dynamic.push(o);
+      }
+    });
+    shadows.needsUpdate = true;
+    try {
+      this.r.render(this.scene, this.cam);
+      this.staticTheme = theme;
+    } finally {
+      for (const o of dynamic) o.castShadow = true;
+    }
+  }
+  resize(forceLayout = true) {
     const { r, prefs, cam } = this,
       w = innerWidth,
       h = innerHeight;
@@ -47,13 +85,13 @@ export class View {
     r.setPixelRatio(pixel * (prefs.quality === 1 ? this.scale : 1));
     r.setSize(w, h);
     cam.aspect = w / h;
-    this.layout = "";
+    if (forceLayout) this.layout = "";
   }
   // Small fixed set of kits. Keep the geometry for each once it is used.
   outfit(id, cpu) {
     const cache = this.playerCache[+cpu];
     const look = id,
-      bat = cpu ? 0 : this.prefs.career.bat;
+      bat = cpu || this.game.online ? 0 : this.prefs.career.bat;
     id += bat * 5;
     if (!cache.has(id))
       cache.set(id, athlete(this.scene, cpu, look, gear[bat][3]));
@@ -111,11 +149,11 @@ export class View {
     if (this.slow >= 15 && this.scale > 0.61) {
       this.scale = Math.max(0.6, this.scale * 0.84);
       this.slow = 0;
-      this.resize();
+      this.resize(false);
     } else if (this.fast > 210 && this.scale < 1) {
       this.scale = Math.min(1, this.scale + 0.1);
       this.fast = 0;
-      this.resize();
+      this.resize(false);
     }
   }
   resetReplay() {
@@ -152,11 +190,13 @@ export class View {
     }
     this.fx.sample(m);
     this.clock += dt;
+    const theme = m.mode === "cup" ? m.stage : (this.game.roomSky ?? prefs.sky);
     this.env.update(
       this.clock,
-      m.mode === "cup" ? m.stage : (this.game.roomSky ?? prefs.sky),
+      theme,
       cam,
       this.game.venue ?? prefs.venue,
+      this.lite,
     );
     this.outfit(prefs.kit, false)(
       m.you,
@@ -178,7 +218,7 @@ export class View {
     );
     this.team(m, dt);
     this.fx.update(m, this.clock, dt, cam, 0, null);
-    this.r.render(this.scene, cam);
+    this.render(theme);
   }
   camera(dt, home, kit) {
     const { cam, pos, focus, game: m } = this;
@@ -262,12 +302,9 @@ export class View {
     const t = this.clock;
     this.camera(dt, home, kit);
     this.env.spectators(t, m);
-    this.env.update(
-      t,
-      !home && m.mode === "cup" ? m.stage : (m.roomSky ?? prefs.sky),
-      cam,
-      m.venue ?? prefs.venue,
-    );
+    const theme =
+      !home && m.mode === "cup" ? m.stage : (m.roomSky ?? prefs.sky);
+    this.env.update(t, theme, cam, m.venue ?? prefs.venue, this.lite);
     const me = this.outfit(prefs.kit, false),
       cpu = this.outfit(m.level, true);
     me(
@@ -304,6 +341,6 @@ export class View {
       };
     }
     this.fx.update(m, t, dt, cam, charge, guide);
-    this.r.render(this.scene, cam);
+    this.render(theme);
   }
 }

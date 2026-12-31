@@ -116,7 +116,7 @@
           <svg aria-hidden="true"><use href="#mark" /></svg
           ><span>RALLY <i>BAY</i></span>
         </h1>
-        <div class="wordline">P I C K L E B A L L　5.0</div>
+        <div class="wordline">P I C K L E B A L L　5.1</div>
         <div
           id="difficulty"
           class="switch"
@@ -176,7 +176,9 @@
           <svg class="icon"><use href="#bars" /></svg>
         </button>
       </div>
-      <button id="spinMode" data-cmd="rotate">側旋 ↻</button>
+      <button id="spinMode" title="切換旋轉方式 (V)" data-cmd="rotate">
+        側旋 ↻
+      </button>
       <div id="stats">
         <meter
           id="energy"
@@ -194,7 +196,9 @@
       </button>
       <div id="linkState" role="status" hidden></div>
       <div id="flash" role="status" hidden><strong></strong><span></span></div>
-      <div id="pad"><div id="stick"></div></div>
+      <div id="pad" aria-label="走位搖桿" role="group">
+        <div id="stick"></div>
+      </div>
       <div id="instructions">
         <div id="tip"></div>
         <div id="meter" hidden><div id="fill"></div></div>

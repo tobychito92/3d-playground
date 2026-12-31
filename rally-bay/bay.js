@@ -299,7 +299,9 @@ function lights(scene, props) {
   };
 }
 function deck(scene) {
-  const props = group(scene);
+  const props = group(scene),
+    flowers = group(scene),
+    bushes = group(scene);
   box(props, 0xe8a05f, 0, -0.153, 0, 19.9, 0.246, 22);
   for (let i = -36; i <= 36; i++)
     box(props, 0xb87347, 0, -0.028, i * 0.3, 19.91, 0.005, 0.014);
@@ -313,7 +315,26 @@ function deck(scene) {
       palm(props, s * x, z, h, s * lean);
     for (let z of [-6, 0.5, 7.36])
       umbrella(props, s * 7.77, z, s === 1 ? 0xff5e24 : 0x00b8c3);
-    planters(props, s);
+    planters(flowers, s);
+    for (let j = 0; j < 4; j++) {
+      const z = -7.6 + j * 4.6,
+        x = s * 5.99;
+      box(bushes, 0xffe3b6, x, 0.25, z, 0.73, 0.5, 2.84);
+      for (let n = -2; n <= 2; n++) {
+        orb(bushes, 0x158058, x, 0.56, z + n * 0.52, 0.36, 0.31, 0.42, 6);
+        orb(
+          bushes,
+          [0xff2459, 0xff6f9a, 0xff6015, 0xff8b1f][j],
+          x - s * 0.14,
+          0.8,
+          z + n * 0.52,
+          0.1,
+          0.088,
+          0.1,
+          5,
+        );
+      }
+    }
     for (let z = -9; z <= 9; z += 2)
       box(props, ink, s * 5.46, 0.49, z, 0.065, 0.98, 0.065);
     for (let y of [0.21, 0.58, 0.94])
@@ -344,7 +365,10 @@ function deck(scene) {
   for (let y of [0.29, 0.62])
     box(props, y < 0.4 ? ink : 0xffc484, 0, y, -10.66, 19.5, 0.035, 0.045);
   const lighting = lights(scene, props);
-  const set = batch(props);
+  const set = batch(props),
+    petals = batch(flowers, false),
+    leaves = batch(bushes, false);
+  set.userData.environmentShadow = true;
   const brand = texture(768, 168, (c, w, h) => {
     c.fillStyle = "#edff61";
     c.font = "italic 1000 104px Arial";
@@ -385,9 +409,13 @@ function deck(scene) {
         2.55,
         0.574,
       ).rotation.y = (-s * pi) / 2;
-  return (theme) => {
+  return (theme, lightweight) => {
+    petals.visible = !lightweight;
+    leaves.visible = lightweight;
     lighting(theme);
     set.material.color.setHex([0xffffff, 0xffd2c8, 0x91a9d8][theme]);
+    petals.material.color.copy(set.material.color);
+    leaves.material.color.copy(set.material.color);
   };
 }
 function court(scene) {
@@ -583,16 +611,18 @@ export function bay(scene) {
   ];
   const show = scenery(scene);
   let theme = -1,
-    place = -1;
+    place = -1,
+    lite = false;
   return {
     bump: web.bump,
     spectators: gallery(scene),
-    update(t, id, cam, venue = 0) {
+    update(t, id, cam, venue = 0, lightweight = false) {
       show(t, venue);
-      if (theme !== id || place !== venue) {
+      if (theme !== id || place !== venue || lite !== lightweight) {
+        lite = lightweight;
         place = venue;
         theme = id;
-        props(id);
+        props(id, lightweight);
         const [a, b, c, d, e, pos, f, h, air] = setups[id];
         sky.color.setHex(a);
         sky.groundColor.setHex(b);

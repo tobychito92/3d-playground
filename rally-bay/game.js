@@ -36,6 +36,8 @@ const prefs = {
   level: 1,
   quality: 1,
   auto: true,
+  leftHand: false,
+  motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   sound: true,
   champion: false,
   bests: {},
@@ -66,7 +68,7 @@ try {
         saved[key] <= (key === "kit" ? 4 : 2)
       )
         prefs[key] = saved[key];
-    for (const key of ["auto", "sound", "champion"])
+    for (const key of ["auto", "sound", "champion", "leftHand", "motion"])
       if (typeof saved[key] === "boolean") prefs[key] = saved[key];
     for (const [key, val] of Object.entries(saved.bests || {}))
       if (Number.isFinite(val) && val >= 0) prefs.bests[key] = val;
@@ -111,6 +113,7 @@ const bindings = {
 let home = true,
   held = null,
   joy = [0, 0],
+  padPointer = null,
   flashUntil = -1,
   flash = "",
   newBest = false,
@@ -139,6 +142,8 @@ function toggleSound() {
   }
 }
 function controls() {
+  needsDraw = true;
+  document.body.classList.toggle("lefty", prefs.leftHand);
   selected("#difficulty button", prefs.level);
   selected("#lighting button", prefs.sky);
   $("#assist").setAttribute("aria-pressed", prefs.auto);
@@ -272,6 +277,7 @@ function begin(mode, rallyScoring = false) {
 function reset() {
   keys.clear();
   held = null;
+  padPointer = null;
   joy = [0, 0];
   $("#stick").style.transform = "";
 }
@@ -567,6 +573,8 @@ function modal(viewName) {
         html =
           toggle("assist", "輔助跑位", prefs.auto) +
           toggle("sound", "音效", prefs.sound) +
+          toggle("leftHand", "左手擊球 · 對調觸控", prefs.leftHand) +
+          toggle("motion", "鏡頭飄移及震動", prefs.motion) +
           '<p>畫質</p><div class="switch">' +
           ["慳電", "自動", "高清"]
             .map(
@@ -581,7 +589,7 @@ function modal(viewName) {
             )
             .join("") +
           "</div>" +
-          "<p>「自動」會按幀率調節解像度。</p>";
+          "<p>「自動」會按流暢度調節解像度同陰影。</p>";
         if (home)
           html +=
             button("records", "比賽紀錄") +
@@ -763,6 +771,9 @@ document.addEventListener("click", (e) => {
     fx.set(prefs.sound);
     fx.unlock();
     if (menu.open) btn.setAttribute("aria-pressed", prefs.sound);
+  } else if (cmd === "leftHand" || cmd === "motion") {
+    prefs[cmd] = !prefs[cmd];
+    btn.setAttribute("aria-pressed", prefs[cmd]);
   } else if (d.level !== undefined) {
     prefs.level = +d.level;
     game.start("quick", prefs.level);
@@ -868,7 +879,7 @@ for (const btn of shots) {
     press(btn.dataset.shot, e.pointerId);
   };
   btn.onpointerup = (e) => release(e.pointerId);
-  btn.onlostpointercapture = (e) => {
+  btn.onpointercancel = btn.onlostpointercapture = (e) => {
     if (held?.id === e.pointerId) held = null;
   };
   btn.oncontextmenu = (e) => e.preventDefault();
@@ -911,6 +922,7 @@ window.onkeyup = (e) => {
 function away() {
   reset();
   if (replay.active) {
+    needsDraw = true;
     replay.playing = false;
     return;
   }
@@ -923,11 +935,13 @@ document.onvisibilitychange = () => {
 };
 const pad = $("#pad");
 pad.onpointerdown = (e) => {
+  if (padPointer !== null || e.button !== 0) return;
+  padPointer = e.pointerId;
   pad.setPointerCapture(e.pointerId);
   pad.onpointermove(e);
 };
 pad.onpointermove = (e) => {
-  if (!pad.hasPointerCapture(e.pointerId)) return;
+  if (e.pointerId !== padPointer || !pad.hasPointerCapture(e.pointerId)) return;
   const a = pad.getBoundingClientRect(),
     d = a.width * 0.32;
   const x = (e.clientX - a.left - a.width / 2) / d,
@@ -937,10 +951,15 @@ pad.onpointermove = (e) => {
   $("#stick").style.transform =
     "translate(" + joy[0] * d + "px," + joy[1] * d + "px)";
 };
-pad.onlostpointercapture = () => {
-  joy = [0, 0];
-  $("#stick").style.transform = "";
-};
+pad.onpointerup =
+  pad.onpointercancel =
+  pad.onlostpointercapture =
+    (e) => {
+      if (e.pointerId !== padPointer) return;
+      padPointer = null;
+      joy = [0, 0];
+      $("#stick").style.transform = "";
+    };
 function hud() {
   const m = game,
     stage = m.mode === "cup",
@@ -1111,7 +1130,11 @@ function hud() {
   put("#tip", msg);
   if ($("#tip").dataset.state !== state) $("#tip").dataset.state = state;
   for (const btn of shots) {
-    btn.classList.toggle("active", btn.dataset.shot === held?.type);
+    const charging =
+      held &&
+      (btn.dataset.shot === held.type ||
+        (btn.dataset.shot === "spin" && spins.includes(held.type)));
+    btn.classList.toggle("active", !!charging);
     btn.classList.toggle(
       "ready",
       (state === "smash" || state === "high") && btn.dataset.shot === "smash",
@@ -1141,9 +1164,19 @@ $("#seek").oninput = (e) => {
   view.resetReplay();
 };
 function frameLoop(now) {
+  // Leave the input and simulation clocks uncapped in matches.
+  if (home && !needsDraw && view.layout && now - prev < 32) {
+    requestAnimationFrame(frameLoop);
+    return;
+  }
   const real = Math.min(0.12, Math.max(0, (now - prev) * 0.001));
   prev = now;
   if (replay.active) {
+    if (!replay.playing && !needsDraw && view.layout === "replay") {
+      requestAnimationFrame(frameLoop);
+      return;
+    }
+    needsDraw = false;
     const previous = replay.elapsed;
     const frame = replay.tick(real);
     view.drawReplay(frame, replay.elapsed - previous);
