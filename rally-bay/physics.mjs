@@ -129,6 +129,8 @@ export function fly(f, dt) {
   advance(b, v, a, t);
   b.y = court.radius;
   if (f.bounced) return "second";
+  // Score with the first contact, before the remainder of dt moves the ball.
+  f.landing?.copy(b);
   if (!validLanding(b, f.receiving ? 1 : -1, f.serve, f.serverX)) return "out";
   f.bounced = true;
   impact(b, v, a, f.type);

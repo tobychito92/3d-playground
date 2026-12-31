@@ -190,7 +190,7 @@ function target(scene) {
   aim.material.opacity = 0.87;
   const pulse = disc(scene, 0.98, 1.02, 0xffd44e, 0.67);
   return (m, t) => {
-    aim.visible = pulse.visible = m.mode === "target";
+    aim.visible = pulse.visible = !!m.goal;
     if (!aim.visible) return;
     aim.scale.setScalar(m.goalSize);
     pulse.scale.setScalar(m.goalSize * (1.08 + 0.05 * Math.sin(t * 6)));
@@ -270,7 +270,7 @@ export function effects(scene) {
     },
     bounce(m, t) {
       bounce = t;
-      splash.position.set(m.ball.x, 0.013, m.ball.z);
+      splash.position.set(m.landing.x, 0.013, m.landing.z);
     },
     update(m, t, dt, cam, charge, guide) {
       ball(m, t, dt, charge);

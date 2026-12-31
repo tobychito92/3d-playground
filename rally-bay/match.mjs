@@ -1,9 +1,15 @@
+import { academy, grade } from "./training.mjs";
 import { assign, pairs } from "./pairs.mjs";
 import { MathUtils, Vector3 } from "three";
 import { court, fly, solve, forecast } from "./physics.mjs";
 import { contact, move, permitted, Opponent } from "./opponent.mjs";
 const { clamp } = MathUtils;
 export const modes = {
+  academy: {
+    name: "球技學堂",
+    note: "每課 5 球，成功 3 球過關。每次開波前都可以重播上一球。",
+    extra: true,
+  },
   quick: { name: "快速對戰", note: "每球得分，先取 5 分。", icon: "bolt" },
   friends: {
     name: "好友對戰",
@@ -75,6 +81,7 @@ export class Match {
     this.v = new Vector3();
     this.a = new Vector3();
     this.target = new Vector3();
+    this.landing = new Vector3();
     this.start();
   }
   start(mode = "quick", level = 1, stage = 0, rallyScoring = false) {
@@ -100,7 +107,9 @@ export class Match {
     this.perfect = false;
     this.you.energy = this.cpu.energy = 1;
     this.lastHand = "";
-    this.drill = mode === "target" || mode === "rush";
+    this.session = mode === "academy" ? academy(stage) : null;
+    this.outcomes = [];
+    this.drill = !!this.session || mode === "target" || mode === "rush";
     this.level = mode === "cup" ? stage : level;
     this.profile = this.level;
     this.stage = stage;
@@ -138,6 +147,9 @@ export class Match {
     this.pending = null;
     this.shots = 0;
     this.manual = 0;
+    this.task = this.session?.rounds[this.round];
+    this.attempt = null;
+    if (this.task) this.server = this.task.serve ? 0 : 1;
     const x = (this.score[this.server] % 2 ? -1 : 1) * (this.server ? -1 : 1);
     this.you.pos.set(
       this.drill ? 0 : x * (this.server ? -1.25 : 1.24),
@@ -164,7 +176,19 @@ export class Match {
       p.energy = Math.min(1, p.energy + 0.24);
       p.celebrate = 0;
     }
-    this.goal = targets[this.round % targets.length];
+    this.goal =
+      this.mode === "target"
+        ? targets[this.round % targets.length]
+        : this.task?.goal;
+    if (this.task) {
+      const { serve, receive, side, net } = this.task;
+      if (serve) this.you.pos.set(side * 1.24, 0, 7.05);
+      if (receive) {
+        this.cpu.pos.set(-side * 1.24, 0, -7.05);
+        this.you.pos.set(side * 1.24, 0, 6.24);
+      }
+      if (net) this.you.pos.set(0, 0, 2.85);
+    }
     this.setBall();
   }
   setBall() {
@@ -188,7 +212,8 @@ export class Match {
       this.live &&
       this.receiving &&
       (this.drill
-        ? this.bounced || this.you.pos.z > court.kitchen + 0.06
+        ? this.bounced ||
+          (!this.task?.receive && this.you.pos.z > court.kitchen + 0.06)
         : permitted(this, this.you.pos))
     );
   }
@@ -225,9 +250,15 @@ export class Match {
     return this.mode === "singles" && !this.rallyScoring;
   }
   get goalSize() {
-    return [1.34, 1.06, 0.83][this.level];
+    return this.task?.radius ?? [1.34, 1.06, 0.83][this.level];
   }
   get tempo() {
+    if (this.session)
+      return this.receiving && this.legal && this.close
+        ? this.round < 3
+          ? 0.44
+          : 0.62
+        : 0.84;
     return this.mode === "target"
       ? 0.89
       : this.mode === "rush"
@@ -239,7 +270,7 @@ export class Match {
       if (this.online && this.server) return;
       this.phase = "playing";
       this.label = "";
-      if (this.drill) {
+      if (this.drill && !this.task?.serve) {
         this.feed();
         return;
       }
@@ -273,6 +304,13 @@ export class Match {
   feed() {
     this.phase = "playing";
     this.label = "";
+    if (this.task) {
+      const { feed, x, z, pace, receive } = this.task;
+      if (!receive)
+        this.ball.set(this.cpu.pos.x + 0.34, 1.09, this.cpu.pos.z + 0.36);
+      this.launch(this.cpu, feed, x, z, pace, 1, !!receive);
+      return;
+    }
     const rush = this.mode === "rush";
     const high = !rush || this.points % 5 === 3;
     const type = high
@@ -301,6 +339,8 @@ export class Match {
   }
   launch(hitter, type, x, z, power, quality, serve = false) {
     const b = this.ball;
+    if (this.task && hitter === this.you)
+      this.attempt = { type, power, volley: !serve && !this.bounced };
     hitter.swing = 0.38;
     hitter.type = type;
     hitter.reach.subVectors(b, hitter.pos);
@@ -469,9 +509,26 @@ export class Match {
     this.label = reason;
     const old = this.server;
     if (this.drill) {
-      if (this.mode === "target") {
+      if (this.session) {
+        const feedback = grade(
+          this.task,
+          this.attempt,
+          this.landing,
+          success ? "" : reason,
+        );
+        this.lastWon = !feedback;
+        if (this.lastWon) {
+          this.points++;
+          this.stats.hits++;
+        }
+        this.label = feedback || "做得好！ +1";
+        this.outcomes.push({ id: this.task.id, ok: this.lastWon, feedback });
+        this.over = this.round >= this.session.rounds.length;
+        this.won = this.over && this.points >= 3;
+      } else if (this.mode === "target") {
         const [x, z] = this.goal;
-        const d = Math.hypot(this.ball.x - x, this.ball.z + z) / this.goalSize;
+        const d =
+          Math.hypot(this.landing.x - x, this.landing.z + z) / this.goalSize;
         this.lastWon = success && d <= 1;
         if (this.lastWon) {
           const center = d < 0.45;
@@ -504,8 +561,13 @@ export class Match {
       this.won = this.over && success;
       this.label = reason;
     }
-    this.hold =
-      this.mode === "rush" && success ? 0.43 : this.drill ? 0.94 : 0.96;
+    this.hold = this.session
+      ? 1.55
+      : this.mode === "rush" && success
+        ? 0.43
+        : this.drill
+          ? 0.94
+          : 0.96;
     this.emit("point", this);
   }
   assist(dt, dx, dz) {
@@ -555,7 +617,7 @@ export class Match {
         if (this.over) {
           this.phase = "done";
           this.emit("done", this);
-        } else if (this.drill) {
+        } else if (this.drill && !this.session) {
           const old = this.you.pos.clone();
           this.ready();
           if (this.mode === "rush" && this.lastWon) this.you.pos.copy(old);
@@ -597,7 +659,8 @@ export class Match {
         this.receiving ? "未接到" : "對手未接到",
       );
     if (event === "bounce") {
-      if (!this.receiving) this.landings.push([this.ball.x, this.ball.z, true]);
+      if (!this.receiving)
+        this.landings.push([this.landing.x, this.landing.z, true]);
       this.emit("bounce", this);
       if (this.drill && !this.receiving) return this.finish(true, "");
     }

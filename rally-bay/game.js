@@ -1,3 +1,5 @@
+import { lessons, progress, spinType } from "./training.mjs";
+import { courseList, briefing, learned, guidance } from "./school.js";
 import { club } from "./club.js";
 import { nickname } from "./friend-room.mjs";
 import { restore, award, equip, train, venues, gear, tour } from "./career.mjs";
@@ -21,11 +23,13 @@ const icon = (name) =>
   '<svg aria-hidden="true" class="icon"><use href="#' + name + '"/></svg>';
 const hex = (color) => "#" + color.toString(16).padStart(6, "0");
 let rotation = 0;
+let lessonIndex = 0;
 const spins = ["spin", "top", "slice"];
 const styles = ["底線防守", "旋轉控球", "上網進攻", "戰術調動", "適應型"];
 const storageKey = "rallybay.v3";
 const prefs = {
   friends: [],
+  school: progress(),
   alias: "",
   career: restore(),
   venue: 0,
@@ -47,6 +51,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
     prefs.alias = nickname(saved.alias);
+    prefs.school = progress(saved.school);
     if (Array.isArray(saved.friends))
       prefs.friends = saved.friends
         .filter((a) => Array.isArray(a) && a.length === 4)
@@ -237,6 +242,7 @@ function lobby() {
     rush: "3 次機會 · 連續回擊",
   };
   $("#modes").innerHTML = Object.entries(modes)
+    .filter(([, m]) => !m.extra)
     .map(
       ([id, m]) =>
         '<button data-mode="' +
@@ -269,8 +275,8 @@ function begin(mode, rallyScoring = false) {
   if (mode !== "friends") {
     game.start(
       mode,
-      mode === "career" ? stage[2] : prefs.level,
-      prefs.stage,
+      mode === "academy" ? 0 : mode === "career" ? stage[2] : prefs.level,
+      mode === "academy" ? lessonIndex : prefs.stage,
       rallyScoring,
     );
     game.venue = mode === "career" ? stage[1] : null;
@@ -295,13 +301,15 @@ function begin(mode, rallyScoring = false) {
   $("#score").classList.toggle("drill", game.drill);
   put(
     "#matchName",
-    mode === "cup"
-      ? "海灣盃  " + (game.stage + 1) + "/3"
-      : mode === "friends"
-        ? "好友 · " + online.rival
-        : mode === "career"
-          ? stage[0]
-          : modes[mode].name + " · " + levels[game.level].name,
+    game.session
+      ? game.session.name
+      : mode === "cup"
+        ? "海灣盃  " + (game.stage + 1) + "/3"
+        : mode === "friends"
+          ? "好友 · " + online.rival
+          : mode === "career"
+            ? stage[0]
+            : modes[mode].name + " · " + levels[game.level].name,
   );
   put("#movement span", prefs.auto ? "輔助跑位" : "手動走位");
   controls();
@@ -350,6 +358,7 @@ function recordKey() {
   return game.mode + "-" + game.level;
 }
 function result() {
+  if (game.session) return learned(game, prefs.school, button);
   const m = game,
     cup = m.mode === "cup",
     next = cup && m.won && m.stage < 2;
@@ -462,6 +471,14 @@ function modal(viewName) {
           button("friends", "再試一次", true) +
           button("close", "返回");
         break;
+      case "academy":
+        title = "球技學堂";
+        html = courseList(prefs.school);
+        break;
+      case "lesson":
+        title = lessons[lessonIndex].name;
+        html = briefing(lessonIndex, prefs.school, button);
+        break;
       case "venues":
         title = "揀球場";
         html =
@@ -537,9 +554,11 @@ function modal(viewName) {
         title = "暫停";
         html =
           "<p>" +
-          (m.mode === "singles" && !m.sideout
-            ? "每球得分，先到 11 分兼領先 2 分。"
-            : modes[m.mode].note) +
+          (m.session
+            ? lessons[m.session.index].tip
+            : m.mode === "singles" && !m.sideout
+              ? "每球得分，先到 11 分兼領先 2 分。"
+              : modes[m.mode].note) +
           " " +
           assistLabel() +
           "</p>" +
@@ -666,7 +685,8 @@ function modal(viewName) {
       case "help":
         title = "點樣打？";
         html =
-          "<strong>走位同擊球</strong><p>用 WASD、方向鍵或左邊搖桿走位。" +
+          (home ? button("academy", "去球技學堂試打", true) : "") +
+          "<strong>走位同擊球</strong><p>用 WASD、方向鍵或搖桿走位。" +
           assistLabel() +
           "V 切換側旋、上旋、下旋，近網吊球會變小球。綠條係體力。輕按即打，長按儲力，放手擊球。出拍時向左或右瞄準，鍵盤亦可用 Q / E。細圈係預計落點。</p>" +
           '<div class="record">' +
@@ -751,19 +771,24 @@ function event(what, m) {
     );
     put(
       "#flash span",
-      m.drill
-        ? m.mode === "target"
-          ? m.stats.hits + " / " + m.round + " 命中"
-          : m.lives + " 次機會"
-        : (m.serviceOnly
-            ? "接發贏波，比分不變"
-            : m.label + " · " + m.shots + " 拍") +
+      m.session
+        ? "成功 " + m.points + " / " + m.round
+        : m.drill
+          ? m.mode === "target"
+            ? m.stats.hits + " / " + m.round + " 命中"
+            : m.lives + " 次機會"
+          : (m.serviceOnly
+              ? "接發贏波，比分不變"
+              : m.label + " · " + m.shots + " 拍") +
             "　" +
             m.score.join(" – "),
     );
   } else if (what === "done") {
     if (m.mode === "career") m.reward = award(prefs.career, m.won);
-    if (m.drill) {
+    if (m.session) {
+      const i = m.session.index;
+      prefs.school[i] = Math.max(prefs.school[i], m.points);
+    } else if (m.drill) {
       const k = recordKey();
       newBest = m.points > (prefs.bests[k] || 0);
       if (newBest) prefs.bests[k] = m.points;
@@ -844,7 +869,15 @@ document.addEventListener("click", (e) => {
           ? "體能已滿級"
           : "金幣不足 · 去打巡迴賽",
       );
-  } else if (d.mode === "friends") modal("friends");
+  } else if (cmd === "academy" || cmd?.startsWith("learn-")) {
+    if (!home) lobby();
+    if (cmd === "academy") modal("academy");
+    else {
+      lessonIndex = Number(cmd.slice(6));
+      modal("lesson");
+    }
+  } else if (cmd === "takeLesson") begin("academy");
+  else if (d.mode === "friends") modal("friends");
   else if (d.mode === "career") modal("career");
   else if (cmd === "tour") begin("career");
   else if (d.mode === "singles") modal("scoring");
@@ -1004,12 +1037,15 @@ function hud() {
   const ready = m.phase === "ready",
     waiting = m.phase === "break" || m.over;
   $("#energy").value = m.you.energy;
-  put("#leftName", m.doubles ? "我方" : m.drill ? "得分" : "你");
+  put(
+    "#leftName",
+    m.doubles ? "我方" : m.session ? "成功" : m.drill ? "得分" : "你",
+  );
   put(
     "#rightName",
     m.doubles
       ? "對方"
-      : target
+      : target || m.session
         ? "球"
         : rush
           ? "命"
@@ -1022,31 +1058,37 @@ function hud() {
   put("#you", m.drill ? m.points : m.score[0]);
   put(
     "#cpu",
-    target
-      ? Math.min(10, m.round + (waiting ? 0 : 1)) + "/10"
-      : rush
-        ? m.lives
-        : m.score[1],
+    m.session
+      ? Math.min(m.session.rounds.length, m.round + (waiting ? 0 : 1)) +
+          "/" +
+          m.session.rounds.length
+      : target
+        ? Math.min(10, m.round + (waiting ? 0 : 1)) + "/10"
+        : rush
+          ? m.lives
+          : m.score[1],
   );
   put(
     "#rule",
     m.pressure ||
-      (target
-        ? "落點"
-        : rush
-          ? "救波"
-          : m.mode === "singles"
-            ? m.sideout
-              ? "發球制"
-              : "每球得分"
-            : stage
-              ? "第 " + (m.stage + 1) + " 關"
-              : "搶 " + m.limit + " 分"),
+      (m.session
+        ? "學堂"
+        : target
+          ? "落點"
+          : rush
+            ? "救波"
+            : m.mode === "singles"
+              ? m.sideout
+                ? "發球制"
+                : "每球得分"
+              : stage
+                ? "第 " + (m.stage + 1) + " 關"
+                : "搶 " + m.limit + " 分"),
   );
   put(
     "#action",
     ready
-      ? m.drill
+      ? m.drill && !m.task?.serve
         ? "開波"
         : m.server
           ? m.online
@@ -1148,8 +1190,11 @@ function hud() {
   $("#latency").hidden = !m.online;
   if (m.online)
     put("#latency", online.room?.rtt ? online.room.rtt + " ms" : "");
+  if (m.session && !waiting) [msg, state] = guidance(m, spins[rotation]);
+  $("#spinMode").classList.toggle("suggest", state === "rotate");
+  $("#flash").classList.toggle("teaching", !!m.session);
   if (held) {
-    const percent = Math.round(power() * 100);
+    const percent = Math.floor(power() * 100);
     msg =
       (state || (m.receiving && !m.legal) ? msg + " · " : "") +
       names[held.type] +
@@ -1158,6 +1203,10 @@ function hud() {
       "%";
     $("#fill").style.width = percent + "%";
     $("#fill").style.background = hex(colors[held.type]);
+    if (m.task?.serve && ready) {
+      state = percent >= 45 ? "go" : "";
+      msg = percent + "% · " + (percent >= 45 ? "放手發球" : "蓄力到 45%");
+    }
   }
   if (flashUntil > m.clock && !state) msg = flash;
   $("#instructions").hidden = waiting;
@@ -1170,6 +1219,13 @@ function hud() {
       (btn.dataset.shot === held.type ||
         (btn.dataset.shot === "spin" && spins.includes(held.type)));
     btn.classList.toggle("active", !!charging);
+    const show = m.task && (ready || m.receiving) && !waiting;
+    btn.classList.toggle(
+      "coach",
+      !!show &&
+        btn.dataset.shot ===
+          (ready ? "drive" : spinType(m.task.shot) ? "spin" : m.task.shot),
+    );
     btn.classList.toggle(
       "ready",
       (state === "smash" || state === "high") && btn.dataset.shot === "smash",

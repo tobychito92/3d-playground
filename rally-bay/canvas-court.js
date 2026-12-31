@@ -111,7 +111,7 @@ export class CanvasCourt extends CourtCamera {
       if (m.type === "smash" && this.motion) this.shake = 0.031;
     }
     if (what === "bounce")
-      this.impact = { x: m.ball.x, z: m.ball.z, t: this.clock };
+      this.impact = { x: m.landing.x, z: m.landing.z, t: this.clock };
   }
   resetReplay() {
     super.resetReplay();
@@ -360,7 +360,7 @@ export class CanvasCourt extends CourtCamera {
     }
   }
   markings(m, guide) {
-    if (m.mode === "target") {
+    if (m.goal) {
       const [x, z] = m.goal,
         g = m.goalSize;
       this.ring(x, -z, g, "#ff6c52b5");
