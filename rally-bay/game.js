@@ -994,6 +994,8 @@ document.addEventListener("click", (e) => {
     return;
   const d = btn.dataset,
     cmd = d.cmd || d.open;
+  if (replay.active && ["angle", "route", "run"].includes(cmd))
+    playback.lines.close();
   if (controllers.click(cmd)) {
     fx.play("tap");
     return;
@@ -1087,9 +1089,13 @@ document.addEventListener("click", (e) => {
     playReplay(review.log[Number(cmd.slice(5))]?.clip);
   } else if (cmd === "leave") stopReplay();
   else if (cmd === "angle") view.angle = ((view.angle || 0) + 1) % 3;
-  else if (cmd === "route") playback.route();
+  else if (cmd === "lineToggle") {
+    playback.lines.toggle();
+    view.resetReplay();
+  } else if (cmd === "route") playback.route();
   else if (cmd === "prevStroke" || cmd === "nextStroke") {
-    replay.jump(cmd === "prevStroke" ? -1 : 1);
+    const direction = cmd === "prevStroke" ? -1 : 1;
+    if (!playback.lines.move(direction)) replay.jump(direction);
     view.resetReplay();
   } else if (cmd === "rotate") {
     rotation = (rotation + 1) % 3;
@@ -1164,6 +1170,11 @@ window.onkeydown = (e) => {
   if (menu.open) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (replay.active) {
+    if (e.code === "KeyC" || (e.code === "Escape" && playback.lines.active)) {
+      if (!e.repeat && !$("#lineToggle").hidden) $("#lineToggle").click();
+      e.preventDefault();
+      return;
+    }
     if (e.code === "Escape") {
       if (!e.repeat) stopReplay();
       e.preventDefault();
@@ -1175,9 +1186,14 @@ window.onkeydown = (e) => {
         e.code === "End")
     ) {
       e.preventDefault();
-      if (e.code === "Home" || e.code === "End")
+      if (e.code === "Home" || e.code === "End") {
+        playback.lines.close();
         replay.seek(e.code === "Home" ? 0 : replay.duration);
-      else replay.jump(e.code === "ArrowLeft" ? -1 : 1);
+      } else {
+        const direction = e.code === "ArrowLeft" ? -1 : 1;
+        if (!playback.lines.move(direction)) replay.jump(direction);
+      }
+      needsDraw = true;
       view.resetReplay();
     } else if (e.code === "Space" && !e.target.closest("button")) {
       e.preventDefault();
@@ -1498,6 +1514,7 @@ function stopReplay() {
   } else if (game.phase === "done") modal("result");
 }
 $("#seek").oninput = (e) => {
+  playback.lines.close();
   replay.seek(replay.duration * (e.target.value / 1000));
   view.resetReplay();
 };

@@ -363,12 +363,12 @@ export class CanvasCourt extends CourtCamera {
     this.ground(zone, -a, -k, a, k);
     if (id)
       this.ground(id === 1 ? "#ff656822" : "#101e765c", -9.9, -10.8, 9.9, 10.8);
-    const stripe = 0.027;
+    const stripe = court.stripe;
     for (const s of [-1, 1]) {
-      this.ground(cream, s * a - stripe, -b, s * a + stripe, b);
-      this.ground(cream, -stripe, s * b, stripe, s * k);
-      for (const z of [s * k, s * b])
-        this.ground(cream, -a - stripe, z - stripe, a + stripe, z + stripe);
+      this.ground(cream, s * a, -b, s * (a - stripe), b);
+      this.ground(cream, -stripe / 2, s * b, stripe / 2, s * k);
+      for (const d of [k, b])
+        this.ground(cream, -a, s * d, a, s * (d - stripe));
     }
     this.scenery(venue, id);
   }

@@ -164,6 +164,7 @@ export class Match extends PlayerControl {
     this.ready();
   }
   ready() {
+    this.lineCall = null;
     this.phase = "ready";
     this.awaitReply = false;
     this.guard = null;
@@ -350,6 +351,7 @@ export class Match extends PlayerControl {
         this.guard = { hitter, left: 0.23 };
     }
     this.shots++;
+    this.lineCall = null;
     this.serve = serve;
     this.serverX = hitter.pos.x;
     this.bounced = false;

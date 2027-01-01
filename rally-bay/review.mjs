@@ -1,3 +1,4 @@
+import { lineWords } from "./boundaries.mjs";
 import { names } from "./physics.mjs";
 
 // Keep a small rolling set of pose clips. Text decisions are inexpensive and
@@ -22,6 +23,10 @@ export class Review {
       sideout: m.serviceOnly,
       type: m.type,
       reason: m.label,
+      line:
+        m.lineCall && (!m.lineCall.valid || m.lineCall.margin <= 0.25)
+          ? lineWords(m.lineCall)
+          : null,
       n: m.shots,
       clip: rolling.snapshot(),
     };
@@ -144,7 +149,11 @@ export class Review {
           "</small><small>" +
           by +
           end.replace(/^對方/, "") +
-          "</small></span>" +
+          "</small>" +
+          (p.line
+            ? "<small>" + p.line.name + " · " + p.line.distance + "</small>"
+            : "") +
+          "</span>" +
           (p.clip ? "<i>重播</i>" : "") +
           "</" +
           tag +
@@ -160,7 +169,7 @@ export class Review {
         m.phase === "done" ? "返回賽果" : "返回暫停選單",
         true,
       ) +
-      '<p>最新一球排頭。可重播最近 6 球同最長來回，撳重播後可逐拍睇球路。</p><div class="decisions">' +
+      '<p>最新一球排頭。可重播最近 6 球同最長來回，重播時可逐拍睇球路，撳「判線」睇觸地位置。</p><div class="decisions">' +
       list +
       "</div>"
     );

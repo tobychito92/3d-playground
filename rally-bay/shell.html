@@ -120,7 +120,7 @@
           <svg aria-hidden="true"><use href="#mark" /></svg
           ><span>RALLY <i>BAY</i></span>
         </h1>
-        <div class="wordline">P I C K L E B A L L　6.0</div>
+        <div class="wordline">P I C K L E B A L L　6.1</div>
         <div
           id="difficulty"
           class="switch"
@@ -240,7 +240,28 @@
     <section id="replay" aria-label="逐拍重播" hidden>
       <div class="bar replay-title">
         <b>REPLAY</b><strong id="hitCount"></strong><span id="shotType"></span>
+        <button
+          id="lineToggle"
+          title="落點判線（C）"
+          data-cmd="lineToggle"
+          aria-pressed="false"
+          aria-controls="lineCard"
+          hidden
+        >
+          判線
+        </button>
       </div>
+      <section id="lineCard" aria-label="落點判線" hidden>
+        <div class="call-title" role="status">
+          <strong id="callResult"></strong><span id="callEdge"></span>
+        </div>
+        <div class="call-image">
+          <div id="zoomCourt"></div>
+          <div id="smallCourt"></div>
+        </div>
+        <div class="call-meta"><b>◎ 觸地位置</b><span id="callNo"></span></div>
+        <div id="callHint"></div>
+      </section>
       <div id="flight-map" hidden>
         <svg
           viewBox="-4.85 -9.1 9.7 18.2"

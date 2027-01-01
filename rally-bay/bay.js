@@ -1,3 +1,4 @@
+import { court as measurements } from "./boundaries.mjs";
 import { scenery } from "./venues.js";
 import * as T from "three";
 import {
@@ -466,19 +467,16 @@ function court(scene) {
       c.restore();
     }
     c.fillStyle = "#00d900";
-    c.fillRect(-3.05, -6.7, 6.1, 13.4);
+    const { half: a, line: b, kitchen: k, stripe: wLine } = measurements;
+    c.fillRect(-a, -b, 2 * a, 2 * b);
     c.fillStyle = "#0000d9";
-    c.fillRect(-3.05, -2.13, 6.1, 4.26);
-    c.strokeStyle = "#ffffff";
-    c.lineWidth = 0.049;
-    c.strokeRect(-3.05, -6.7, 6.1, 13.4);
-    for (let s of [-1, 1]) {
-      c.beginPath();
-      c.moveTo(-3.05, s * 2.13);
-      c.lineTo(3.05, s * 2.13);
-      c.moveTo(0, s * 2.13);
-      c.lineTo(0, s * 6.7);
-      c.stroke();
+    c.fillRect(-a, -k, 2 * a, 2 * k);
+    c.fillStyle = "#ffffff";
+    for (const sign of [-1, 1]) {
+      c.fillRect(sign * a, -b, -sign * wLine, 2 * b);
+      c.fillRect(-a, sign * b, 2 * a, -sign * wLine);
+      c.fillRect(-a, sign * k, 2 * a, -sign * wLine);
+      c.fillRect(-wLine / 2, sign * k, wLine, sign * (b - k));
     }
     c.restore();
     // Fully repeatable court grit, kept subtle enough to read the ball shadow.

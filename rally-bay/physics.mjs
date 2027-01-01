@@ -1,12 +1,7 @@
 import { Vector3, MathUtils } from "three";
 const { clamp } = MathUtils;
-export const court = {
-  half: 3.05,
-  line: 6.7,
-  kitchen: 2.13,
-  post: 3.34,
-  radius: 0.072,
-};
+import { court, landingCall } from "./boundaries.mjs";
+export { court };
 export const netHeight = (x) => 0.864 + 0.05 * (x / court.post) ** 2;
 export const names = {
   drive: "平擊",
@@ -49,7 +44,7 @@ function netTime(b, v) {
 }
 function contactTime(b, v, a, hi) {
   let lo = 0;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 29; i++) {
     const t = (lo + hi) / 2;
     if (yAt(b, v, a, t) > court.radius) lo = t;
     else hi = t;
@@ -87,16 +82,7 @@ export function impact(b, v, a, type) {
   a.set(a.x * 0.16, -9.81, 0);
 }
 export function validLanding(b, side, serve, serverX) {
-  if (
-    b.z * side <= 0 ||
-    Math.abs(b.x) > court.half ||
-    Math.abs(b.z) > court.line
-  )
-    return false;
-  return (
-    !serve ||
-    (Math.abs(b.z) > court.kitchen && b.x * Math.sign(serverX) <= 0.025)
-  );
+  return landingCall(b, side, serve, serverX).valid;
 }
 // Step to the event itself, using the remainder of the step after a bounce.
 // Crossings through the net cord can tip over with reduced pace.
@@ -131,7 +117,15 @@ export function fly(f, dt) {
   if (f.bounced) return "second";
   // Score with the first contact, before the remainder of dt moves the ball.
   f.landing?.copy(b);
-  if (!validLanding(b, f.receiving ? 1 : -1, f.serve, f.serverX)) return "out";
+  const decision = landingCall(
+    b,
+    f.receiving ? 1 : -1,
+    f.serve,
+    f.serverX,
+    dt - t,
+  );
+  if (f.landing) f.lineCall = decision;
+  if (!decision.valid) return "out";
   f.bounced = true;
   impact(b, v, a, f.type);
   advance(b, v, a, dt - t);

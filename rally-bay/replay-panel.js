@@ -1,3 +1,4 @@
+import { lineViewer } from "./line-viewer.js";
 import { names, colors } from "./physics.mjs";
 import { rivals } from "./opponent.mjs";
 
@@ -23,11 +24,13 @@ function moveMarker(id, p) {
 export function replayPanel($, put) {
   const map = $("#flight-map"),
     toggle = $("#flightToggle");
+  const lines = lineViewer($, put);
   let active = null,
     segment = null;
   function start(clip) {
     active = clip;
     segment = null;
+    lines.start(clip);
     put("#duration", elapsed(clip.duration));
     put("#rate", clip.speed + "×");
     const markers = $("#hitMarkers");
@@ -121,12 +124,15 @@ export function replayPanel($, put) {
     if (value !== seek.getAttribute("aria-valuetext"))
       seek.setAttribute("aria-valuetext", value);
     drawPath(m, mark);
+    lines.show();
   }
   return {
     start,
     show,
     route,
+    lines,
     clear() {
+      lines.clear();
       active = null;
       segment = null;
     },

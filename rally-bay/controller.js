@@ -130,7 +130,7 @@ export function gameControllers({
         .join("") +
       "</div>" +
       '<div class="record"><div class="row"><span>LB</span><b>切換旋轉</b></div><div class="row"><span>RT</span><b>平擊或發球</b></div><div class="row"><span>Start</span><b>暫停或繼續</b></div><div class="row"><span>Back</span><b>重播上一球</b></div></div>' +
-      "<p>選單用方向掣或 LB、RB 揀項目，A 確定、B 返回。重播用 A 播放，左右跳拍、X 轉視角、Y 睇球路、RB 轉速度。好友房間輸入暱稱同邀請碼時仍可用鍵盤。</p>" +
+      "<p>選單用方向掣或 LB、RB 揀項目，A 確定、B 返回。重播用 A 播放，左右跳拍、X 轉視角、Y 睇球路、LB 判線、RB 轉速度。好友房間輸入暱稱同邀請碼時仍可用鍵盤。</p>" +
       toggle("rumble", "擊球震動 · 視乎手掣支援", prefs.rumble) +
       button("resetPad", "還原擊球鍵") +
       button("settings", "返回設定", true)
@@ -207,6 +207,10 @@ export function gameControllers({
       );
   }
   function onReplay(pad) {
+    if (pushed(pad, 4) && !$("#lineToggle").hidden) {
+      $("#lineToggle").click();
+      return;
+    }
     const key =
       pushed(pad, 1) || pushed(pad, 8)
         ? "leave"

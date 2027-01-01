@@ -76,6 +76,7 @@ export class Replay {
   }
   clear() {
     this.frames = [];
+    this.contacts = new Map();
     this.last = -1;
     this.active = false;
     this.cursor = 0;
@@ -113,11 +114,25 @@ export class Replay {
       candidates.slice(0, Math.max(1, Math.floor(this.n / 3))).map((c) => c.i),
     );
     this.frames = this.frames.filter((_, i) => !omit.has(i));
+    const kept = new Set(this.frames.map((f) => f.shots));
+    kept.add(this.at(this.n - 1).shots + 1);
+    for (const id of this.contacts.keys())
+      if (!kept.has(id)) this.contacts.delete(id);
     this.interval = Math.min(0.125, this.interval * 1.67);
   }
   add(m, force = false) {
     if (m.clock < this.last || (!force && m.clock - this.last < this.interval))
       return;
+    // A first bounce can share a tick with the next hit. Keep the
+    // measured position even if that sample is replaced or decimated.
+    if (m.lineCall && !this.contacts.has(m.shots)) {
+      const c = m.lineCall;
+      this.contacts.set(m.shots, {
+        clock: m.clock - c.delay,
+        call: { ...c },
+        point: new Vector3(c.x, m.landing.y, c.z),
+      });
+    }
     // A bounce and point may occur in the same physics substep.
     if (m.clock === this.last && this.n) this.frames.pop();
     if (this.n === this.capacity) this.compact();
@@ -130,6 +145,7 @@ export class Replay {
     if (this.n < 2 || this.last <= this.at(0).clock) return null;
     const copy = new Replay(this.capacity);
     copy.frames = this.frames.slice();
+    copy.contacts = new Map(this.contacts);
     copy.last = this.last;
     copy.interval = this.interval;
     return copy;
@@ -161,6 +177,20 @@ export class Replay {
       if (f.bounced && mark.bounce == null)
         mark.bounce = { time, point: f.landing };
       mark.end = i;
+    }
+    for (const [i, mark] of this.marks.entries()) {
+      const hit = this.contacts.get(mark.shots);
+      if (!hit) continue;
+      const last = this.marks[i + 1]?.time;
+      const time = Math.max(
+        mark.time,
+        Math.min(
+          last === undefined ? this.duration : last - 1e-6,
+          hit.clock - this.at(0).clock,
+        ),
+      );
+      mark.bounce = { time, point: hit.point };
+      mark.call = hit.call;
     }
     return true;
   }
@@ -216,6 +246,8 @@ export class Replay {
       v.strike = this.at(mark.start);
       v.impact = mark.bounce && mark.bounce.time <= t ? mark.bounce : null;
       v.bounceAge = v.impact ? t - v.impact.time : Infinity;
+      if (v.impact && v.bounceAge < 1e-7 && mark.call)
+        v.ball.copy(v.impact.point);
       for (let i = lo; i >= mark.start && clock - this.at(i).clock < 0.16; i--)
         v.trail.push(this.at(i));
       v.trail.reverse();
