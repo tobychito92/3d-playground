@@ -165,6 +165,7 @@ export class Match extends PlayerControl {
   }
   ready() {
     this.lineCall = null;
+    this.around = this.postHit = false;
     this.phase = "ready";
     this.awaitReply = false;
     this.guard = null;
@@ -216,6 +217,10 @@ export class Match extends PlayerControl {
         this.you.pos.set(side * 1.24, 0, 6.24);
       }
       if (net) this.you.pos.set(0, 0, 2.85);
+      if (this.task.atp) {
+        this.you.pos.set(side * 1.38, 0, 2.76);
+        this.cpu.pos.set(-side * 1.79, 0, -2.92);
+      }
     }
     this.setBall();
     this.other?.ready();
@@ -269,7 +274,8 @@ export class Match extends PlayerControl {
     this.label = "";
     if (this.task) {
       const { feed, x, z, pace, receive } = this.task;
-      if (!receive)
+      if (this.task.atp) this.ball.set(-this.task.side * 2.12, 1.02, -2.52);
+      else if (!receive)
         this.ball.set(this.cpu.pos.x + 0.34, 1.09, this.cpu.pos.z + 0.36);
       this.launch(this.cpu, feed, x, z, pace, 1, !!receive);
       return;
@@ -355,6 +361,7 @@ export class Match extends PlayerControl {
     this.serve = serve;
     this.serverX = hitter.pos.x;
     this.bounced = false;
+    this.around = this.postHit = false;
     this.crossed = false;
     this.cord = false;
     this.pending = null;
@@ -420,6 +427,7 @@ export class Match extends PlayerControl {
     this.pointServer = old;
     if (this.drill) {
       if (this.session) {
+        if (this.attempt) this.attempt.around = this.around;
         const feedback = grade(
           this.task,
           this.attempt,
@@ -535,7 +543,14 @@ export class Match extends PlayerControl {
       return;
     }
     if (event === "net" || event === "out")
-      return this.finish(this.receiving, event === "net" ? "落網" : "出界");
+      return this.finish(
+        this.receiving,
+        event === "net"
+          ? this.postHit && !this.online
+            ? "撞柱"
+            : "落網"
+          : "出界",
+      );
     if (event === "second")
       return this.finish(
         !this.receiving,

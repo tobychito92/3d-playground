@@ -84,20 +84,53 @@ export function impact(b, v, a, type) {
 export function validLanding(b, side, serve, serverX) {
   return landingCall(b, side, serve, serverX).valid;
 }
+// The rectangular post has depth. At a diagonal the ball can miss the
+// centre plane and still brush a corner. Measure the approach along the
+// trajectory, including the ball radius and the low support foot.
+function postGap(x, dx, dz, foot = false) {
+  const slope = Math.abs(dx) / Math.max(0.00001, Math.abs(dz));
+  const across = foot ? court.baseHalf : court.postHalf;
+  const depth = foot ? court.baseDepth : court.postHalf;
+  return (
+    Math.abs(Math.abs(x) - court.post) -
+    across -
+    slope * depth -
+    court.radius * Math.hypot(1, slope)
+  );
+}
+export function clearsOutside(b, target) {
+  if (b.z * target.z >= 0 || Math.abs(b.x) <= court.post) return false;
+  const dx = target.x - b.x,
+    dz = target.z - b.z;
+  const x = b.x - (b.z * dx) / dz;
+  return Math.abs(x) > court.post && postGap(x, dx, dz) > 0.029;
+}
 // Step to the event itself, using the remainder of the step after a bounce.
 // Crossings through the net cord can tip over with reduced pace.
 export function fly(f, dt) {
   const { ball: b, v, a } = f;
   if (!f.crossed && v.z * b.z < 0) {
     const t = netTime(b, v);
-    if (t <= dt) {
+    if (t <= dt && yAt(b, v, a, t) > court.radius) {
       advance(b, v, a, t);
       dt -= t;
       f.crossed = true;
       b.z = 0;
       const gap = b.y - netHeight(b.x);
-      if (Math.abs(b.x) > court.post || gap < -0.012) return "net";
-      if (gap < court.radius) {
+      if (
+        (b.y <= court.postHeight + court.radius &&
+          postGap(b.x, v.x, v.z) <= 0) ||
+        (b.y <= court.baseHeight + court.radius &&
+          postGap(b.x, v.x, v.z, true) <= 0)
+      ) {
+        f.postHit = true;
+        return "net";
+      }
+      if (Math.abs(b.x) > court.post) {
+        if (f.serve) return "net";
+        f.around = true;
+      } else if (gap < -0.012) return "net";
+      else if (gap < court.radius) {
         v.multiplyScalar(0.48 + (0.41 * gap) / court.radius);
         v.y = Math.max(0.68, Math.abs(v.y) * 0.38);
         a.x *= 0.37;
@@ -185,7 +218,11 @@ export function solve(
   const h =
     (type === "smash" ? 1.05 : type === "drop" ? 1.14 : 1.18) -
     0.38 * (1 - quality);
-  if (clearance(b, target, a, t) < h) {
+  // A flat drive can go outside the post and below the tape. Only
+  // remove the lift when the actual start and finish clear the post.
+  if (!serve && type === "drive" && clearsOutside(b, target)) {
+    t = 0.12 + dist / (20 + power * 6);
+  } else if (clearance(b, target, a, t) < h) {
     let hi = Math.max(t, 1.53);
     for (let i = 0; i < 10; i++) {
       const mid = (t + hi) / 2;
@@ -210,6 +247,8 @@ export function forecast(f) {
     receiving: f.receiving,
     type: f.type,
     crossed: f.crossed,
+    around: f.around,
+    postHit: f.postHit,
     cord: f.cord,
   };
 }

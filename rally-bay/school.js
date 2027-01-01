@@ -115,6 +115,11 @@ export function guidance(m, currentSpin) {
     return ["撳開波 · " + t.cue, ""];
   }
   if (m.receiving) {
+    if (t.atp) {
+      if (!m.bounced) return ["等彈地 · " + t.cue, ""];
+      if (m.aroundReady) return ["繞柱！撳平擊", "go"];
+      return [Math.abs(m.ball.x) < 3.53 ? "等波再出少少" : "追波去邊線外", ""];
+    }
     if (spinMismatch) return ["撳 ↻ 轉去" + names[t.shot], "rotate"];
     if (!m.legal) return ["等彈地 · " + t.cue, ""];
     if (t.shot === "smash") {
@@ -124,5 +129,8 @@ export function guidance(m, currentSpin) {
     if (m.close) return ["出拍 · " + t.cue, "go"];
     return [t.cue, ""];
   }
-  return [names[m.type] + "  ·  " + m.speed + " km/h", ""];
+  return [
+    (m.around ? "繞柱球" : names[m.type]) + "  ·  " + m.speed + " km/h",
+    "",
+  ];
 }

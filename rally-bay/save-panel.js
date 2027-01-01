@@ -17,7 +17,13 @@ function details(p) {
     ["經驗值", p.career.xp + " XP"],
     ["金幣", p.career.coins],
     ["世界冠軍", p.career.titles + " 次"],
-    ["球技學堂", p.school.reduce((n, x) => n + lessonStars(x), 0) + " / 24 星"],
+    [
+      "球技學堂",
+      p.school.reduce((n, x) => n + lessonStars(x), 0) +
+        " / " +
+        p.school.length * 3 +
+        " 星",
+    ],
     ["每日挑戰", p.daily.length + " 日"],
     ["比賽紀錄", p.history.length + " 場"],
   ];

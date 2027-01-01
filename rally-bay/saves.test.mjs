@@ -31,7 +31,7 @@ function sample() {
     training: 3,
   };
   p.players[1].number = 97;
-  p.school = [2, 5, 4, 1, 3, 0, 5, 2];
+  p.school = [2, 5, 4, 1, 3, 0, 5, 2, 4];
   p.daily = Array.from({ length: 366 }, (_, i) => [21100 - i, 850, 3]);
   p.venue = 3;
   p.champion = true;
@@ -182,4 +182,13 @@ test("An idle tab follows a newer save, an active match keeps both versions unti
   assert.ok(b.replace(b.profile, current.raw, current.profile));
   assert.equal(b.undo.data.career.xp, 300);
   assert.equal(b.read().profile.career.xp, 120);
+});
+test("Backups from the eight-course release restore with no credit for new lessons", () => {
+  const old = JSON.parse(makeBackup(sample(), true));
+  old.version = 1;
+  old.data.school.pop();
+  const imported = readBackup(JSON.stringify(old));
+  assert.deepEqual(imported.data.school, [...old.data.school, 0]);
+  old.data.school.pop();
+  assert.throws(() => readBackup(JSON.stringify(old)));
 });

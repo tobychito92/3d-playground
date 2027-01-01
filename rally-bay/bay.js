@@ -357,11 +357,41 @@ function deck(scene) {
         );
     }
     bench(props, s, 1.56);
-    box(props, ink, 3.34 * s, 0.507, 0, 0.122, 1.014, 0.122, 0.022);
-    box(props, lime, 3.34 * s, 0.943, 0, 0.127, 0.07, 0.127);
-    box(props, ink, 3.34 * s, 0.067, 0, 0.237, 0.11, 0.5, 0.039);
+    box(
+      props,
+      ink,
+      measurements.post * s,
+      measurements.postHeight / 2,
+      0,
+      measurements.postHalf * 2,
+      measurements.postHeight,
+      measurements.postHalf * 2,
+      0.022,
+    );
+    box(props, lime, measurements.post * s, 0.943, 0, 0.127, 0.07, 0.127);
+    box(
+      props,
+      ink,
+      measurements.post * s,
+      0.067,
+      0,
+      measurements.baseHalf * 2,
+      0.11,
+      measurements.baseDepth * 2,
+      0.039,
+    );
     for (const z of [-0.18, 0.18])
-      orb(props, 0x3b5367, 3.34 * s, 0.071, z, 0.074, 0.071, 0.071, 8);
+      orb(
+        props,
+        0x3b5367,
+        measurements.post * s,
+        0.071,
+        z,
+        0.074,
+        0.071,
+        0.071,
+        8,
+      );
   }
   for (let j = -6; j <= 6; j++)
     box(props, 0x194659, j * 1.62, 0.303, -10.66, 0.052, 0.65, 0.053);

@@ -47,7 +47,17 @@ const url = process.env.RB_URL || "http://localhost:8349/";
       c("#academy");
       c("[data-cmd=learn-0]");
     });
-    const keys = ["Space", "Space", "Space", "k", "Space", "j", "l", "i"];
+    const keys = [
+      "Space",
+      "Space",
+      "Space",
+      "k",
+      "Space",
+      "j",
+      "l",
+      "i",
+      "Space",
+    ];
     for (let lesson = 0; lesson < keys.length; lesson++) {
       await p.evaluate(() => c("[data-cmd=takeLesson]"));
       for (let attempt = 0; attempt < 5; attempt++) {
@@ -104,26 +114,26 @@ const url = process.env.RB_URL || "http://localhost:8349/";
         }
       }
       assert.equal(await p.textContent("#title"), "過關！");
-      if (lesson < 7)
+      if (lesson < keys.length - 1)
         await p.evaluate((i) => c("[data-cmd=learn-" + i + "]"), lesson + 1);
     }
     await p.evaluate(() => {
       c("[data-cmd=academy]");
     });
-    assert.match(await p.textContent(".lesson-summary"), /24 \/ 24/);
+    assert.match(await p.textContent(".lesson-summary"), /27 \/ 27/);
     await p.reload();
     const state = await p.evaluate(() => {
       tick();
       c("#academy");
       return JSON.parse(localStorage.getItem("rallybay.v3"));
     });
-    assert.deepEqual(state.school, Array(8).fill(5));
+    assert.deepEqual(state.school, Array(9).fill(5));
     assert.equal(state.history.length, 0);
     assert.equal(state.career.coins, 0);
-    assert.equal(await p.locator(".courses button").count(), 8);
+    assert.equal(await p.locator(".courses button").count(), 9);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS 40 coaching points through keyboard, 8 replays, 24 stars, no league or career credit",
+      "PASS 45 coaching points through keyboard, 9 replays, 27 stars, no league or career credit",
     );
   } finally {
     await browser.close();

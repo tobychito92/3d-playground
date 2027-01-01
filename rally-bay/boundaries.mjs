@@ -5,6 +5,11 @@ export const court = Object.freeze({
   line: 6.7,
   kitchen: 2.13,
   post: 3.34,
+  postHalf: 0.061,
+  postHeight: 1.014,
+  baseHalf: 0.119,
+  baseDepth: 0.25,
+  baseHeight: 0.14,
   radius: 0.072,
   stripe: 0.05,
 });

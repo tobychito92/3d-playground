@@ -34,6 +34,7 @@ for (let index = 0; index < lessons.length; index++)
           cue === null &&
           m.legal &&
           m.close &&
+          (!task.atp || m.aroundReady) &&
           (task.shot !== "smash" || m.canSmash)
         )
           cue = time + 0.25;
@@ -93,7 +94,7 @@ test("Feedback identifies power, direction, volley timing, spin and depth", () =
   );
   assert.deepEqual(
     progress([5, 0, 2.5, 400, {}, null, 3, 4, 5]),
-    [5, 0, 0, 0, 0, 0, 3, 4],
+    [5, 0, 0, 0, 0, 0, 3, 4, 5],
   );
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(lessonStars), [0, 0, 0, 1, 2, 3]);
 });

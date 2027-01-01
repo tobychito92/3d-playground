@@ -795,7 +795,7 @@ function modal(viewName) {
           row("L　旋轉", "彎飛側彈") +
           row("I　高吊", "越過對手") +
           "</div>" +
-          "<p>發球可揀平擊或旋轉。低波扣殺會轉平擊。發球同第一次回球要先彈地，企喺網前淺色區亦要等波彈地。Esc 可以暫停。</p>" +
+          "<p>發球可揀平擊或旋轉。低波扣殺會轉平擊。斜角小球彈到邊線外，見到「繞柱」就撳平擊，放開方向沿線回擊。發球同第一次回球要先彈地，企喺網前淺色區亦要等波彈地。Esc 可以暫停。</p>" +
           "<strong>玩法</strong><p>快速對戰每球由你發球。經典單打可揀每球得分或傳統發球得分制，先取 11 分兼領先兩分勝出。傳統制接發方贏波只換發球權。海灣盃由贏波嗰方發球，每場轉對手同時段。落點挑戰打中靶心 100 分、外圈 60 分，連中有獎勵。極限救波越打越快。</p>" +
           button(home ? "close" : "pause", "知道了", true);
         break;
@@ -1344,7 +1344,7 @@ function hud() {
           : m.receiving && !m.drill
             ? rival.name + " "
             : "") +
-          names[m.type] +
+          (m.around ? "繞柱球" : names[m.type]) +
           "  " +
           m.speed +
           " km/h"
@@ -1365,7 +1365,10 @@ function hud() {
           ? rival.name + " · " + rival.style + " · 你發球"
           : "按住蓄力 · 放手發球";
   } else if (m.receiving) {
-    if (m.canSmash) {
+    if (m.aroundReady) {
+      msg = "繞柱！撳平擊";
+      state = "go";
+    } else if (m.canSmash) {
       msg = "高波！ 可以扣殺";
       state = "smash";
     } else if (m.legal && m.close) {
@@ -1392,7 +1395,7 @@ function hud() {
       (m.perfect ? "PERFECT！ " : "") +
       m.lastHand +
       " · " +
-      names[m.type] +
+      (m.around ? "繞柱球" : names[m.type]) +
       " " +
       m.speed +
       " km/h";

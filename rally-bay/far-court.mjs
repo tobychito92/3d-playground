@@ -54,6 +54,8 @@ export class FarCourt extends PlayerControl {
       "bounced",
       "crossed",
       "cord",
+      "around",
+      "postHit",
       "power",
       "duration",
       "hitTime",

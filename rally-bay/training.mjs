@@ -49,6 +49,12 @@ export const lessons = [
     key: "I",
     tip: "用高吊越過網前對手，球要落喺後場最後 1.5 米內。按耐啲可以打深啲。",
   },
+  {
+    id: "atp",
+    name: "繞柱救波",
+    key: "Space",
+    tip: "等斜線小球彈地，跟住個波跑出邊線。見到「繞柱」先撳平擊，放開方向鍵就會沿同一邊打返去。喺網柱外側過網，低過網帶都可以入界。",
+  },
 ];
 export function academy(index) {
   const lesson = lessons[index] ?? lessons[0];
@@ -81,6 +87,17 @@ export function exercise(id, n) {
     goal: null,
   };
   switch (id) {
+    case "atp":
+      return {
+        ...ball,
+        atp: true,
+        net: true,
+        feed: "drop",
+        x: side * (2.95 - 0.026 * n),
+        z: 1.1 + 0.075 * n,
+        pace: 0.26 + n * 0.034,
+        cue: side > 0 ? "右邊繞柱" : "左邊繞柱",
+      };
     case "serve":
       return {
         ...ball,
@@ -146,6 +163,7 @@ export function grade(task, hit, landing, reason) {
       ? "轉去" + names[task.shot] + "再打"
       : "今球用" + names[task.shot];
   }
+  if (task.atp && !hit.around) return "等波飛出邊線再平擊";
   if (task.id === "volley" && !volley) return "早啲出拍 · 唔等落地";
   if (task.id === "return" && volley) return "等彈地再回擊";
   if (task.id === "lob" && landing.z > -(court.line - 1.5))

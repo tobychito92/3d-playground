@@ -23,6 +23,7 @@ export class Review {
       sideout: m.serviceOnly,
       type: m.type,
       reason: m.label,
+      around: m.around,
       line:
         m.lineCall && (!m.lineCall.valid || m.lineCall.margin <= 0.25)
           ? lineWords(m.lineCall)
@@ -72,6 +73,7 @@ export class Review {
       吊球: "見到短波要提早上前，入咗禁區就要等彈地。",
       小球: "貼住禁區線等短波，入咗禁區要等彈地。",
       高吊: "高波過頂要及早後退，預備彈地後回擊。",
+      撞柱: "提早打斜線，或者等球再出邊線先繞柱。",
       落網: "拉開同個波嘅距離，等擊球提示先出拍。",
       出界: "瞄入邊線少少，接快波時減少蓄力。",
       截擊後踩入禁區: "截擊前先收步，擊球後都要留喺禁區外。",
@@ -145,7 +147,7 @@ export class Review {
           "發球 · " +
           p.n +
           " 拍 · " +
-          names[p.type] +
+          (p.around ? "繞柱球" : names[p.type]) +
           "</small><small>" +
           by +
           end.replace(/^對方/, "") +

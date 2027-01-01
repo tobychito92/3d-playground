@@ -101,7 +101,13 @@ export function replayPanel($, put) {
     const title =
       name +
       " · " +
-      (m.serve ? "發球" : names[m.type]) +
+      (mark.around
+        ? "繞柱球"
+        : mark.postHit
+          ? "撞柱"
+          : m.serve
+            ? "發球"
+            : names[m.type]) +
       "  " +
       m.speed +
       " km/h";

@@ -48,6 +48,8 @@ const fields = [
   "perfect",
   "lastHand",
   "cord",
+  "around",
+  "postHit",
   "label",
   "lastWon",
   "serviceOnly",
@@ -176,6 +178,8 @@ export class Replay {
       }
       if (f.bounced && mark.bounce == null)
         mark.bounce = { time, point: f.landing };
+      if (f.around) mark.around = true;
+      if (f.postHit) mark.postHit = true;
       mark.end = i;
     }
     for (const [i, mark] of this.marks.entries()) {

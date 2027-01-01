@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from "three";
-import { court, fly, forecast } from "./physics.mjs";
+import { court, fly, forecast, clearsOutside } from "./physics.mjs";
 import { contact, move, permitted } from "./opponent.mjs";
 const { clamp } = MathUtils;
 
@@ -31,7 +31,9 @@ export class PlayerControl {
       this.receiving &&
       (this.drill
         ? this.bounced ||
-          (!this.task?.receive && this.you.pos.z > court.kitchen + 0.06)
+          (!this.task?.receive &&
+            !this.task?.atp &&
+            this.you.pos.z > court.kitchen + 0.06)
         : permitted(this, this.you.pos))
     );
   }
@@ -50,6 +52,22 @@ export class PlayerControl {
   }
   get close() {
     return this.quality > 0;
+  }
+  outsideTarget(power = 0) {
+    return {
+      x: Math.sign(this.ball.x) * (2.79 + 0.055 * power),
+      z: -5.86 - 0.33 * power,
+    };
+  }
+  get aroundReady() {
+    return (
+      this.receiving &&
+      this.bounced &&
+      this.ball.y < 1.07 &&
+      this.legal &&
+      this.close &&
+      clearsOutside(this.ball, this.outsideTarget())
+    );
   }
   get canSmash() {
     return this.legal && this.close && this.ball.y >= 1.18;
@@ -97,6 +115,7 @@ export class PlayerControl {
       const future = forecast(this);
       // Follow the first playable bounce, or hold at the kitchen line for a volley.
       const stay =
+        !this.task?.atp &&
         (this.you.pos.z < 3.95 || type === "lob") &&
         (this.shots > 2 || this.drill);
       this.runTo.set(this.target.x, 0, this.target.z + 0.89);
@@ -131,6 +150,12 @@ export class PlayerControl {
   }
   // Player aim is separate from e.g. AI aim and the assisted pre-serve.
   aim(type, power, direction) {
+    if (
+      type === "drive" &&
+      (Math.abs(direction) <= 0.17 || direction * this.ball.x > 0) &&
+      this.aroundReady
+    )
+      return this.outsideTarget(power);
     const p = this.you.pos;
     if (type === "drop" && !this.drill && p.z < 3.45) type = "dink";
     const neutral = this.drill

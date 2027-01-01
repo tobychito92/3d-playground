@@ -13,7 +13,8 @@ export function challenge(day) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
   };
-  const rounds = lessons.map(({ id }) => {
+  // Keep published daily challenges reproducible as advanced lessons are added.
+  const rounds = lessons.slice(0, 8).map(({ id }) => {
     const task = exercise(id, Math.floor(rand() * 5));
     if (!task.serve && !task.receive) {
       task.x += (rand() - 0.5) * (task.net ? 0.26 : 0.87);

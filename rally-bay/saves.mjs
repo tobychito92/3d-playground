@@ -9,7 +9,7 @@ export const storageKey = "rallybay.v3";
 export const undoKey = "rallybay.beforeRestore";
 export const maxSaveBytes = 128 * 1024;
 const format = "Rally Bay",
-  version = 1;
+  version = 2;
 const record = (a) => !!a && typeof a === "object" && !Array.isArray(a);
 const integer = (n, max = 1e8) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const bool = (value, original) =>
@@ -120,12 +120,18 @@ export function readBackup(text) {
   if (
     !record(file) ||
     file.format !== format ||
-    file.version !== version ||
+    ![1, version].includes(file.version) ||
     typeof file.privateRecords !== "boolean" ||
     !integer(file.created, 253402271999999) ||
     !record(file.data)
   )
     throw Error("format");
+  if (file.version === 1) {
+    if (!Array.isArray(file.data.school) || file.data.school.length !== 8)
+      throw Error("invalid progress");
+    file.data.school.push(0);
+    file.version = version;
+  }
   const clean = payload(file.data, file.privateRecords);
   const result = {
     format,

@@ -310,6 +310,7 @@ export function localPlay({ game, prefs, fx, button, ready }) {
       return "P" + (game.lastWon ? 1 : 2) + " +1";
     if (s.until > game.clock) return s.message;
     if (game.phase === "ready") return m.server ? "等對方發球" : "你發球";
+    if (!m.receiving && m.around) return "繞柱球";
     if (!m.receiving)
       return (
         (m.perfect
@@ -320,6 +321,7 @@ export function localPlay({ game, prefs, fx, button, ready }) {
         " km/h"
       );
     if (!m.legal) return "等波彈地";
+    if (m.aroundReady) return "繞柱 · 平擊";
     if (m.canSmash) return "扣殺！";
     if (m.close) return "出拍！";
     if (m.pending) return "準備出拍";
