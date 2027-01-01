@@ -300,6 +300,8 @@ function lights(scene, props) {
 }
 function deck(scene) {
   const props = group(scene),
+    beach = group(scene),
+    strand = group(scene),
     flowers = group(scene),
     bushes = group(scene);
   box(props, 0xe8a05f, 0, -0.153, 0, 19.9, 0.246, 22);
@@ -312,9 +314,9 @@ function deck(scene) {
       [-2.11, 5.92, -0.77, 8.53],
       [4.25, 5.68, -0.85, 8.69],
     ])
-      palm(props, s * x, z, h, s * lean);
+      palm(beach, s * x, z, h, s * lean);
     for (let z of [-6, 0.5, 7.36])
-      umbrella(props, s * 7.77, z, s === 1 ? 0xff5e24 : 0x00b8c3);
+      umbrella(beach, s * 7.77, z, s === 1 ? 0xff5e24 : 0x00b8c3);
     planters(flowers, s);
     for (let j = 0; j < 4; j++) {
       const z = -7.6 + j * 4.6,
@@ -364,11 +366,15 @@ function deck(scene) {
     box(props, 0x194659, j * 1.62, 0.303, -10.66, 0.052, 0.65, 0.053);
   for (let y of [0.29, 0.62])
     box(props, y < 0.4 ? ink : 0xffc484, 0, y, -10.66, 19.5, 0.035, 0.045);
-  const lighting = lights(scene, props);
+  const wires = group(strand),
+    lighting = lights(strand, wires);
+  const cable = batch(wires);
+  cable.userData.environmentShadow = true;
   const set = batch(props),
+    sand = batch(beach),
     petals = batch(flowers, false),
     leaves = batch(bushes, false);
-  set.userData.environmentShadow = true;
+  set.userData.environmentShadow = sand.userData.environmentShadow = true;
   const brand = texture(768, 168, (c, w, h) => {
     c.fillStyle = "#edff61";
     c.font = "italic 1000 104px Arial";
@@ -409,20 +415,32 @@ function deck(scene) {
         2.55,
         0.574,
       ).rotation.y = (-s * pi) / 2;
-  return (theme, lightweight) => {
+  return (theme, lightweight, venue) => {
+    sand.visible = venue === 0 || venue === 4;
+    strand.visible = venue === 0 || venue === 4;
     petals.visible = !lightweight;
     leaves.visible = lightweight;
     lighting(theme);
     set.material.color.setHex([0xffffff, 0xffd2c8, 0x91a9d8][theme]);
+    sand.material.color.copy(set.material.color);
     petals.material.color.copy(set.material.color);
     leaves.material.color.copy(set.material.color);
   };
 }
+// One mask for all venues. The channels store the apron, service boxes
+// and non-volley zone. Their shared part is the untinted line paint.
+const surfaces = [
+  [0x098a86, 0x21549e, 0x148fba],
+  [0x12688c, 0x244c9b, 0x0983ad],
+  [0x984869, 0x493779, 0x9c567c],
+  [0x2e245d, 0x383297, 0x6551be],
+  [0x078560, 0x196381, 0x169f94],
+];
 function court(scene) {
   const surface = texture(1536, 2880, (c, w, h) => {
     const gradient = c.createLinearGradient(0, 0, w, h);
-    gradient.addColorStop(0, "#139c91");
-    gradient.addColorStop(1, "#007c7a");
+    gradient.addColorStop(0, "#ee0000");
+    gradient.addColorStop(1, "#bc0000");
     c.fillStyle = gradient;
     c.fillRect(0, 0, w, h);
     c.save();
@@ -434,7 +452,7 @@ function court(scene) {
       c.rotate((s * pi) / 2);
       c.font = "italic 1000 .52px Arial";
       c.textAlign = "center";
-      c.fillStyle = "#effff94a";
+      c.fillStyle = "#ffffff4a";
       c.fillText("RALLY BAY", 0, 0.18);
       for (let i = -10; i < 10; i++) {
         c.beginPath();
@@ -442,16 +460,16 @@ function court(scene) {
         c.lineTo(i + 0.42, 0.8);
         c.lineTo(i + 1.95, 1.21);
         c.lineTo(i + 1.5, 1.21);
-        c.fillStyle = "#79fcff22";
+        c.fillStyle = "#ffffff22";
         c.fill();
       }
       c.restore();
     }
-    c.fillStyle = "#21549e";
+    c.fillStyle = "#00d900";
     c.fillRect(-3.05, -6.7, 6.1, 13.4);
-    c.fillStyle = "#168fbc";
+    c.fillStyle = "#0000d9";
     c.fillRect(-3.05, -2.13, 6.1, 4.26);
-    c.strokeStyle = "#fffdf0";
+    c.strokeStyle = "#ffffff";
     c.lineWidth = 0.049;
     c.strokeRect(-3.05, -6.7, 6.1, 13.4);
     for (let s of [-1, 1]) {
@@ -467,10 +485,11 @@ function court(scene) {
     const img = c.getImageData(0, 0, w, h);
     for (let i = 0; i < img.data.length; i += 4) {
       const d = (rng() - 0.5) * 21;
-      for (let j = 0; j < 3; j++) img.data[i + j] += d;
+      for (let j = 0; j < 3; j++) if (img.data[i + j]) img.data[i + j] += d;
     }
     c.putImageData(img, 0, 0);
   });
+  surface.colorSpace = T.NoColorSpace;
   const floor = new T.Mesh(
     new T.PlaneGeometry(1536 / 144, 20),
     new T.MeshLambertMaterial({ map: surface }),
@@ -478,7 +497,27 @@ function court(scene) {
   floor.rotation.x = -pi / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  return floor;
+  const paint = { value: new T.Matrix3() };
+  floor.material.onBeforeCompile = (shader) => {
+    shader.uniforms.paint = paint;
+    shader.fragmentShader =
+      "uniform mat3 paint;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+      vec3 zones=texture2D(map,vMapUv).rgb;
+      float line=min(zones.r,min(zones.g,zones.b));
+      diffuseColor.rgb*=paint*(zones-line)/0.85+vec3(line);
+    `,
+      );
+  };
+  return (venue, theme) => {
+    surfaces[venue].forEach((v, i) =>
+      new T.Color(v).toArray(paint.value.elements, i * 3),
+    );
+    // Only the physical light sources tint court lines, never the venue palette.
+    floor.material.color.setScalar(theme === 2 ? 0.89 : 1);
+  };
 }
 function net(scene) {
   const webbing = texture(2048, 256, (c, w, h) => {
@@ -616,13 +655,13 @@ export function bay(scene) {
   return {
     bump: web.bump,
     spectators: gallery(scene),
-    update(t, id, cam, venue = 0, lightweight = false) {
-      show(t, venue);
+    update(t, id, cam, venue = 0, lightweight = false, match = null) {
+      show(t, venue, id, match, lightweight);
       if (theme !== id || place !== venue || lite !== lightweight) {
         lite = lightweight;
         place = venue;
         theme = id;
-        props(id, lightweight);
+        props(id, lightweight, venue);
         const [a, b, c, d, e, pos, f, h, air] = setups[id];
         sky.color.setHex(a);
         sky.groundColor.setHex(b);
@@ -633,12 +672,9 @@ export function bay(scene) {
         edge.color.setHex(f);
         edge.intensity = h;
         scene.fog = new T.FogExp2(air, id === 2 ? 0.016 : 0.011);
-        floor.material.color.setHex(
-          [0, 0x99cbff, 0xffafdc, 0xc3a1ff, 0x8dffbb][venue] ||
-            [0xffffff, 0xffebfd, 0xa4b4f4][id],
-        );
+        floor(venue, id);
       }
-      sea(t, id, cam);
+      sea(t, id, cam, venue);
       web.update(t);
     },
   };

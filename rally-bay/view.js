@@ -154,7 +154,7 @@ export class View extends CourtCamera {
     );
     this.team(m, dt);
     this.fx.update(m, this.clock, dt, cam, 0, null);
-    this.render(theme);
+    this.render(theme + 3 * (this.game.venue ?? prefs.venue));
   }
   draw(dt, home, kit, held, charge, aim) {
     const { game: m, prefs, cam } = this;
@@ -164,7 +164,14 @@ export class View extends CourtCamera {
     this.env.spectators(t, m);
     const theme =
       !home && m.mode === "cup" ? m.stage : (m.roomSky ?? prefs.sky);
-    this.env.update(t, theme, cam, m.venue ?? prefs.venue, this.lite);
+    this.env.update(
+      t,
+      theme,
+      cam,
+      m.venue ?? prefs.venue,
+      this.lite,
+      home ? null : m,
+    );
     const me = this.outfit(prefs.kit, false),
       cpu = this.outfit(m.level, true);
     me(
@@ -188,6 +195,6 @@ export class View extends CourtCamera {
     );
     this.team(m, dt);
     this.fx.update(m, t, dt, cam, charge, this.guide(held, charge, aim));
-    this.render(theme);
+    this.render(theme + 3 * (m.venue ?? prefs.venue));
   }
 }

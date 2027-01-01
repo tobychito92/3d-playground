@@ -48,6 +48,7 @@ const waterShader =
  uniform vec3 shoal;
  uniform vec3 spark;
  uniform float source;
+ uniform float venue;
  void main(){
    vec3 ray=normalize(world-cameraPosition);
    vec2 p=world.xz*vec2(.044,.18);
@@ -65,6 +66,15 @@ const waterShader =
    rgb=mix(rgb,ref,.14+.19*ripple);
    rgb+=spark*(.016+.24*glitter)*smoothstep(.09,.3,ripple);
    rgb+=spark*(.25+1.65*glitter)*smoothstep(.41,.55,ripple);
+   if(venue==1.){
+     // Stretch the city lights into the wakes. Keep the near water dark.
+     float col=ray.x*42.+.49*ripple+.21*a.y;
+     vec3 tint=mix(vec3(.08,.74,1.),vec3(1.,.49,.12),smoothstep(-.7,.7,cos(col*.84)));
+     float lights=pow(max(0.,sin(3.4*col)+.64*ripple),5.);
+     rgb+=tint*.21*lights*(1.-.85*d);
+   }else if(venue==2.){
+     rgb=mix(rgb,sea*vec3(.59,.68,.58),.67);
+   }
    gl_FragColor=vec4(rgb,1.);
    #include <colorspace_fragment>
  }`;
@@ -141,6 +151,7 @@ export function seascape(scene, rng) {
     shoal: { value: new T.Color() },
     spark: { value: new T.Color() },
     source: { value: 0.5 },
+    venue: { value: 0 },
   };
   const sky = new T.Mesh(
     new T.SphereGeometry(90, 32, 16),
@@ -191,7 +202,7 @@ export function seascape(scene, rng) {
     return bird;
   });
   let theme = -1;
-  return (t, light, cam) => {
+  return (t, light, cam, venue) => {
     if (theme !== light) {
       theme = light;
       uniforms.panorama.value = textures[light];
@@ -202,13 +213,15 @@ export function seascape(scene, rng) {
     }
     sky.position.copy(cam.position);
     uniforms.time.value = t;
+    uniforms.venue.value = venue;
     boats.forEach((o, i) => {
+      o.visible = venue === 0;
       o.rotation.z = 0.046 * Math.sin(t * 0.81 + i);
       o.position.y = -0.68 + 0.054 * Math.sin(t * 1.28 + 2 * i);
       o.rotation.y = 0.21 * Math.sin(i + t * 0.061);
     });
     flock.forEach((o, i) => {
-      o.visible = light !== 2;
+      o.visible = light !== 2 && venue !== 3;
       o.position.set(
         -6 + i * 0.94 + Math.sin(t * 0.074) * 14,
         4 + Math.abs(i - 2) * 0.41 + Math.sin(t * 0.66 + i) * 0.22,

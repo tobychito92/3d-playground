@@ -16,6 +16,10 @@ const { chromium } = require("playwright");
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error" && /WebGL|THREE|shader/i.test(m.text()))
+        errors.push(m.text());
+    });
     await page.addInitScript(() => {
       let now = 0;
       const gl = WebGL2RenderingContext.prototype;
@@ -43,6 +47,17 @@ const { chromium } = require("playwright");
           if (fb) stat.shadow += n / 3;
           stat.peak = Math.max(stat.peak, n / 3);
         }
+      };
+      gl.drawArraysInstanced = (m, f, c, i) => draw(m, c * i);
+      gl.drawElementsInstanced = (m, c, t, d, i) => draw(m, c * i);
+      // Observe only the arena scoreboard's canvas, without adding a debug
+      // API or a second, mock scoring implementation to the deployed game.
+      const fill = CanvasRenderingContext2D.prototype.fillText;
+      window.display = [];
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+        if (this.canvas.width === 1024 && this.canvas.height === 238)
+          display.push(text);
+        return fill.call(this, text, ...args);
       };
       gl.drawArrays = (m, f, c) => draw(m, c);
       gl.drawElements = (m, c) => draw(m, c);
@@ -103,11 +118,56 @@ const { chromium } = require("playwright");
       c("#close");
       tick();
       out.high = tick();
+      c("#pause");
+      c("[data-cmd=lobby]");
+      const venues = (out.venues = []);
+      for (let lap = 0; lap < 2; lap++) {
+        for (let i = 0; i < 5; i++) {
+          c("#ground");
+          c("[data-cmd=venue" + i + "]");
+          tick(40);
+          c("[data-mode=quick]");
+          tick();
+          venues.push(tick());
+          if (i === 3 && lap === 0) {
+            out.initialDisplay = display.slice(-4);
+            display.length = 0;
+            c("[data-shot=drive]");
+            for (
+              let f = 0;
+              f < 180 && document.querySelector("#again").hidden;
+              f++
+            )
+              tick(70);
+            out.score = document.querySelector("#cpu").textContent;
+            out.afterPoint = display.slice();
+            c("#again");
+            tick();
+            out.replay = display.slice(-2);
+            c("[data-cmd=leave]");
+            tick();
+          }
+          c("#pause");
+          c("[data-cmd=lobby]");
+        }
+      }
       return out;
     });
     console.log(JSON.stringify(vals, null, 2));
     assert.deepEqual(errors, []);
     assert.equal(vals.menuIdle.calls, 0);
+    assert.deepEqual(vals.initialDisplay, ["0", "0", "RALLY", "BAY"]);
+    assert.equal(vals.score, "1");
+    assert.deepEqual(vals.afterPoint, ["0", "1", "RALLY", "BAY"]);
+    assert.deepEqual(vals.replay, [
+      "RALLY BAY",
+      "P I C K L E B A L L    O P E N",
+    ]);
+    for (const frame of vals.venues) {
+      assert.ok(frame.triangles > 0 && frame.triangles < 305000);
+      assert.ok(frame.calls > 0 && frame.calls < 180);
+    }
+    assert.ok(vals.venues[9].MiB <= vals.venues[4].MiB + 0.2);
     assert.ok(vals.play.shadow > 0);
     assert.ok(vals.eco.triangles < vals.play.triangles * 0.58);
     for (const frame of [vals.slow, vals.eco, vals.singles, vals.night]) {

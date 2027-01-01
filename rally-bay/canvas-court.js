@@ -1,3 +1,4 @@
+import { landmarks } from "./canvas-venues.js";
 import { Matrix4, MathUtils } from "three";
 import { CourtCamera } from "./court-camera.js";
 import { panoramas } from "./coast.js";
@@ -38,6 +39,12 @@ function shade(c, y, h, top, base) {
   g.addColorStop(0, top);
   g.addColorStop(1, base);
   return g;
+}
+function rectPost(c, side) {
+  c.fillStyle = ink;
+  c.fillRect(-0.08, -3.35, 0.16, 3.4);
+  c.fillStyle = side === 1 ? "#48f3ff" : "#974bff";
+  c.fillRect(-0.05, -3.24, 0.1, 3.1);
 }
 const water = [
   ["#4ba8cc", "#24e4d0"],
@@ -226,16 +233,24 @@ export class CanvasCourt extends CourtCamera {
         c.save();
         c.translate(u, v);
         c.scale(s, s);
-        if (venue === 1 || venue === 3) {
-          for (let i = -1; i <= 1; i++) {
-            let height = venue === 3 ? 3 : 2 + ((n * 17 + 14 * i + 58) % 5);
-            c.fillStyle = id === 2 ? "#1d2452" : "#3a6398";
-            c.fillRect(i - 0.5, -height, 0.94, height);
-            c.fillStyle = i === 0 ? "#fffda0" : "#44e4ff";
-            c.fillRect(i - 0.5, -height, 0.95, 0.07);
-            for (let f = 0.44; f < height; f += 0.5)
-              c.fillRect(i - 0.35, -f, 0.6, 0.09);
-          }
+        if (venue === 3) {
+          rectPost(c, side);
+        } else if (venue === 1) {
+          line(c, ink, 0.085, [0, 0], [0, -2.54]);
+          line(c, ink, 0.079, [0, -2.54], [-side * 0.41, -2.76]);
+          oval(c, "#ffdc9f44", -side * 0.41, -2.64, 0.43);
+          oval(c, cream, -side * 0.41, -2.64, 0.148);
+          oval(c, "#1e8458", 0, -0.34, 0.5, 0.42);
+          for (let i = -2; i < 3; i++)
+            oval(
+              c,
+              i % 2 ? "#ef7941" : "#ffcc8c",
+              i * 0.182,
+              -0.55 - Math.cos(i) * 0.122,
+              0.075,
+            );
+          c.fillStyle = "#bd7752";
+          c.fillRect(-0.51, -0.324, 1.02, 0.326);
         } else if (venue === 2) {
           line(c, "#613849", 0.18, [0, 0], [0, -2.7]);
           for (let i = 0; i < 9; i++)
@@ -279,6 +294,7 @@ export class CanvasCourt extends CourtCamera {
         [side * 5.4, 0.93, 9],
         [side * 5.4, 0.85, 9],
       ]);
+      if (venue !== 0 && venue !== 4) continue;
       for (let i = -9; i <= 9; i += 0.8) {
         const [u, v, s, d] = this.point(
           side * 5.4,
@@ -300,6 +316,8 @@ export class CanvasCourt extends CourtCamera {
     this.ground(green, -5.3, -9.45, 5.3, 9.45);
     this.ground(blue, -a, -b, a, b);
     this.ground(zone, -a, -k, a, k);
+    if (id)
+      this.ground(id === 1 ? "#ff656822" : "#101e765c", -9.9, -10.8, 9.9, 10.8);
     const stripe = 0.027;
     for (const s of [-1, 1]) {
       this.ground(cream, s * a - stripe, -b, s * a + stripe, b);
@@ -307,8 +325,6 @@ export class CanvasCourt extends CourtCamera {
       for (const z of [s * k, s * b])
         this.ground(cream, -a - stripe, z - stripe, a + stripe, z + stripe);
     }
-    if (id)
-      this.ground(id === 1 ? "#ff656822" : "#101e765c", -9.9, -10.8, 9.9, 10.8);
     this.scenery(venue, id);
   }
   net() {
@@ -610,6 +626,7 @@ export class CanvasCourt extends CourtCamera {
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     this.focal = (this.h * cam.projectionMatrix.elements[5]) / 2;
     this.background(sky);
+    landmarks(this, venue, sky, this.layout === "play" ? m : null);
     this.floor(venue, sky);
     this.markings(m, guide);
     const actors = m.doubles ? [m.cpu, m.you, m.wing, m.mate] : [m.cpu, m.you];
