@@ -1,3 +1,5 @@
+import { hkDay, dayLabel, recordDaily, restoreDaily } from "./daily.mjs";
+import { dailyInfo, dailyResult, copyScore } from "./daily-panel.js";
 import { lessons, progress, spinType } from "./training.mjs";
 import { courseList, briefing, learned, guidance } from "./school.js";
 import { club } from "./club.js";
@@ -31,6 +33,7 @@ const storageKey = "rallybay.v3";
 const prefs = {
   friends: [],
   school: progress(),
+  daily: [],
   alias: "",
   career: restore(),
   venue: 0,
@@ -53,6 +56,7 @@ try {
   if (saved) {
     prefs.alias = nickname(saved.alias);
     prefs.school = progress(saved.school);
+    prefs.daily = restoreDaily(saved.daily);
     if (Array.isArray(saved.friends))
       prefs.friends = saved.friends
         .filter((a) => Array.isArray(a) && a.length === 4)
@@ -207,7 +211,16 @@ function controls() {
   toggleSound();
   save();
 }
+let displayDay;
+const dailyLink = new URLSearchParams(location.search).get("daily");
+function showDaily() {
+  displayDay = hkDay();
+  const record = prefs.daily.find((r) => r[0] === displayDay);
+  put("#daily small", record ? "最佳 " + record[1] + " 分" : "挑戰 8 球");
+  $("#daily").classList.toggle("done", !!record && record[1] >= 400);
+}
 function lobby() {
+  showDaily();
   online.disconnect();
   $("#linkState").hidden = true;
   $("#replay").hidden = true;
@@ -285,13 +298,19 @@ function begin(mode, rallyScoring = false) {
     game.start(
       mode,
       mode === "academy" ? 0 : mode === "career" ? stage[2] : prefs.level,
-      mode === "academy" ? lessonIndex : prefs.stage,
+      mode === "daily"
+        ? hkDay()
+        : mode === "academy"
+          ? lessonIndex
+          : prefs.stage,
       rallyScoring,
     );
-    game.venue = mode === "career" ? stage[1] : null;
-    game.focusSkill = prefs.career.xp >= 300;
-    game.gear = prefs.career.bat;
-    game.training = prefs.career.training;
+    if (!game.daily) {
+      game.venue = mode === "career" ? stage[1] : null;
+      game.focusSkill = prefs.career.xp >= 300;
+      game.gear = prefs.career.bat;
+      game.training = prefs.career.training;
+    }
     game.reward = null;
     if (mode === "career") game.profile = stage[3];
 
@@ -367,6 +386,7 @@ function recordKey() {
   return game.mode + "-" + game.level;
 }
 function result() {
+  if (game.daily) return dailyResult(game, prefs.daily, newBest, button);
   if (game.session) return learned(game, prefs.school, button);
   const m = game,
     cup = m.mode === "cup",
@@ -482,6 +502,16 @@ function modal(viewName) {
           button("friends", "再試一次", true) +
           button("close", "返回");
         break;
+      case "daily":
+        showDaily();
+        title = "每日挑戰";
+        html = dailyInfo(
+          prefs.daily,
+          displayDay,
+          button,
+          dailyLink && dailyLink !== dayLabel(displayDay),
+        );
+        break;
       case "academy":
         title = "球技學堂";
         html = courseList(prefs.school);
@@ -569,11 +599,15 @@ function modal(viewName) {
         title = "暫停";
         html =
           "<p>" +
-          (m.session
-            ? lessons[m.session.index].tip
-            : m.mode === "singles" && !m.sideout
-              ? "每球得分，先到 11 分兼領先 2 分。"
-              : modes[m.mode].note) +
+          (m.daily
+            ? modes.daily.note +
+              " " +
+              lessons.find((t) => t.id === m.task.id).tip
+            : m.session
+              ? lessons[m.session.index].tip
+              : m.mode === "singles" && !m.sideout
+                ? "每球得分，先到 11 分兼領先 2 分。"
+                : modes[m.mode].note) +
           " " +
           assistLabel() +
           "</p>" +
@@ -667,7 +701,7 @@ function modal(viewName) {
             ["跟隨難度", ...styles]
               .map((s, i) => button("profile" + i, s, prefs.profile === i - 1))
               .join("");
-        if (!home && m.mode !== "cup" && !m.online)
+        if (!home && m.mode !== "cup" && !m.online && !m.daily)
           html +=
             '<p>球場時段</p><div class="switch">' +
             skies
@@ -793,7 +827,11 @@ function event(what, m) {
     put(
       "#flash span",
       m.session
-        ? "成功 " + m.points + " / " + m.round
+        ? "成功 " +
+            m.points +
+            " / " +
+            m.round +
+            (m.daily ? "　" + m.session.score + " 分" : "")
         : m.drill
           ? m.mode === "target"
             ? m.stats.hits + " / " + m.round + " 命中"
@@ -806,7 +844,9 @@ function event(what, m) {
     );
   } else if (what === "done") {
     if (m.mode === "career") m.reward = award(prefs.career, m.won);
-    if (m.session) {
+    if (m.daily) {
+      newBest = recordDaily(prefs.daily, m.session);
+    } else if (m.session) {
       const i = m.session.index;
       prefs.school[i] = Math.max(prefs.school[i], m.points);
     } else if (m.drill) {
@@ -897,7 +937,11 @@ document.addEventListener("click", (e) => {
       lessonIndex = Number(cmd.slice(6));
       modal("lesson");
     }
-  } else if (cmd === "takeLesson") begin("academy");
+  } else if (cmd === "startDaily") {
+    if (displayDay !== hkDay()) modal("daily");
+    else begin("daily");
+  } else if (cmd === "copyDaily") copyScore(game);
+  else if (cmd === "takeLesson") begin("academy");
   else if (d.mode === "friends") modal("friends");
   else if (d.mode === "career") modal("career");
   else if (cmd === "tour") begin("career");
@@ -1096,19 +1140,21 @@ function hud() {
   put(
     "#rule",
     m.pressure ||
-      (m.session
-        ? "學堂"
-        : target
-          ? "落點"
-          : rush
-            ? "救波"
-            : m.mode === "singles"
-              ? m.sideout
-                ? "發球制"
-                : "每球得分"
-              : stage
-                ? "第 " + (m.stage + 1) + " 關"
-                : "搶 " + m.limit + " 分"),
+      (m.daily
+        ? "每日"
+        : m.session
+          ? "學堂"
+          : target
+            ? "落點"
+            : rush
+              ? "救波"
+              : m.mode === "singles"
+                ? m.sideout
+                  ? "發球制"
+                  : "每球得分"
+                : stage
+                  ? "第 " + (m.stage + 1) + " 關"
+                  : "搶 " + m.limit + " 分"),
   );
   put(
     "#action",
@@ -1285,6 +1331,10 @@ $("#seek").oninput = (e) => {
   view.resetReplay();
 };
 function frameLoop(now) {
+  if (home && displayDay !== hkDay()) {
+    if (menu.open && menu.dataset.view === "daily") modal("daily");
+    else showDaily();
+  }
   // Leave the input and simulation clocks uncapped in matches.
   if (home && !needsDraw && view.layout && now - prev < 32) {
     requestAnimationFrame(frameLoop);
@@ -1364,5 +1414,6 @@ window.addEventListener("resize", () => {
 });
 lobby();
 if (online.invited) modal("friends");
+else if (dailyLink) modal("daily");
 $("#loading").hidden = true;
 requestAnimationFrame(frameLoop);

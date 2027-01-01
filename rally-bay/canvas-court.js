@@ -405,7 +405,7 @@ export class CanvasCourt extends CourtCamera {
     const skin = back ? "#ef9964" : "#d57d51",
       hair = back ? "#4e2545" : "#42223b";
     const rim =
-      back && !mate && !this.game.online && prefs.career.bat
+      back && !mate && !this.game.online && !this.game.daily && prefs.career.bat
         ? hex(gear[prefs.career.bat][3])
         : accent;
     const [x, y, s, d] = this.point(p.pos.x, 0, p.pos.z);

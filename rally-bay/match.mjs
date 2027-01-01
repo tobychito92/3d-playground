@@ -1,3 +1,4 @@
+import { challenge, dailyGain, hkDay } from "./daily.mjs";
 import { academy, grade } from "./training.mjs";
 import { assign, pairs } from "./pairs.mjs";
 import { MathUtils, Vector3 } from "three";
@@ -5,6 +6,11 @@ import { court, fly, solve, forecast } from "./physics.mjs";
 import { contact, move, permitted, Opponent } from "./opponent.mjs";
 const { clamp } = MathUtils;
 export const modes = {
+  daily: {
+    name: "每日挑戰",
+    note: "8 球有 4 球成功就過關。每球 100 分，連中同精準各加 5 分。",
+    extra: true,
+  },
   academy: {
     name: "球技學堂",
     note: "每課 5 球，成功 3 球過關。每次開波前都可以重播上一球。",
@@ -107,10 +113,19 @@ export class Match {
     this.perfect = false;
     this.you.energy = this.cpu.energy = 1;
     this.lastHand = "";
-    this.session = mode === "academy" ? academy(stage) : null;
+    this.daily = mode === "daily";
+    this.session = this.daily
+      ? challenge(stage || hkDay())
+      : mode === "academy"
+        ? academy(stage)
+        : null;
+    if (this.daily) {
+      this.venue = this.session.venue;
+      this.roomSky = this.session.sky;
+    }
     this.outcomes = [];
     this.drill = !!this.session || mode === "target" || mode === "rush";
-    this.level = mode === "cup" ? stage : level;
+    this.level = this.daily ? 1 : mode === "cup" ? stage : level;
     this.profile = this.level;
     this.stage = stage;
     this.score = [0, 0];
@@ -254,6 +269,7 @@ export class Match {
     return this.task?.radius ?? [1.34, 1.06, 0.83][this.level];
   }
   get tempo() {
+    if (this.daily) return 0.9;
     if (this.session)
       return this.receiving && this.legal && this.close
         ? this.round < 3
@@ -494,8 +510,9 @@ export class Match {
     if (!this.bounced) this.stats.volleys++;
     let { x, z } = this.aim(type, power, aim);
     const error = Math.max(0, 0.87 - q) * (0.38 + power * 1.28);
-    x += error * (this.random() * 2 - 1);
-    z += error * (this.random() * 2 - 1);
+    const noise = this.task?.noise;
+    x += error * ((noise?.[0] ?? this.random()) * 2 - 1);
+    z += error * ((noise?.[1] ?? this.random()) * 2 - 1);
     this.launch(this.you, type, x, z, power * (0.72 + 0.28 * q), q);
   }
   finish(success, reason) {
@@ -523,10 +540,17 @@ export class Match {
           this.points++;
           this.stats.hits++;
         }
-        this.label = feedback || "做得好！ +1";
-        this.outcomes.push({ id: this.task.id, ok: this.lastWon, feedback });
+        const gain = this.daily ? dailyGain(this) : Number(this.lastWon);
+        if (this.daily) this.session.score += gain;
+        this.label = feedback || "做得好！ +" + gain;
+        this.outcomes.push({
+          id: this.task.id,
+          ok: this.lastWon,
+          feedback,
+          gain,
+        });
         this.over = this.round >= this.session.rounds.length;
-        this.won = this.over && this.points >= 3;
+        this.won = this.over && this.points >= (this.daily ? 4 : 3);
       } else if (this.mode === "target") {
         const [x, z] = this.goal;
         const d =

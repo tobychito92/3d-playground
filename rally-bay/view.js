@@ -73,7 +73,8 @@ export class View extends CourtCamera {
   outfit(id, cpu) {
     const cache = this.playerCache[+cpu];
     const look = id,
-      bat = cpu || this.game.online ? 0 : this.prefs.career.bat;
+      bat =
+        cpu || this.game.online || this.game.daily ? 0 : this.prefs.career.bat;
     id += bat * 5;
     if (!cache.has(id))
       cache.set(id, athlete(this.scene, cpu, look, gear[bat][3]));

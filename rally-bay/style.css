@@ -1699,3 +1699,173 @@ button.decision:hover {
     font-size: 11px;
   }
 }
+
+/* Daily challenge */
+#daily {
+  position: absolute;
+  top: calc(var(--top) + var(--size) + 14px);
+  right: var(--right);
+  gap: 11px;
+  min-height: 53px;
+  padding: 9px 14px;
+  text-align: left;
+  font-size: 16px;
+  line-height: 1.25;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #0c2548f5, #193b60ee);
+  box-shadow: 0 5px 18px #061a3633;
+  border: 1px solid #fff7;
+}
+#daily .icon:first-child {
+  color: #ffdd6d;
+  width: 26px;
+  height: 26px;
+}
+#daily small {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffdf85;
+  margin-top: 2px;
+}
+#daily .icon:last-child {
+  width: 14px;
+  color: #daeaff;
+}
+#daily:hover {
+  border-color: #eaff7e;
+  background: #123553;
+}
+#daily.done .icon:first-child,
+#daily.done small {
+  color: var(--lime);
+}
+.today {
+  display: grid;
+  color: #c1d7f4;
+  gap: 8px;
+  background: linear-gradient(125deg, #1d586a, #2a427e);
+  border-radius: 16px;
+  padding: 16px;
+  font-size: 14px;
+}
+#panel .today strong {
+  color: white;
+  font-size: 21px;
+}
+.today .lesson-summary {
+  padding: 9px 10px;
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.week span {
+  color: #d0def8;
+  background: #ffffff0b;
+  border-radius: 10px;
+  font-size: 14px;
+  display: grid;
+  text-align: center;
+  gap: 3px;
+  padding: 6px 1px;
+}
+.week small {
+  font-weight: 500;
+  opacity: 0.8;
+}
+.week .tried {
+  background: #474677;
+  color: #f0defa;
+}
+.week span:last-child {
+  outline: 1px solid #e0efff99;
+}
+.order {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.order span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  padding: 8px 10px;
+  color: #fbfeff;
+  border-radius: 9px;
+  background: #ffffff0e;
+}
+.order span b:first-child {
+  font:
+    17px/1 Racing,
+    sans-serif;
+  color: #c1d0fa;
+}
+.order span b:last-child {
+  margin-left: auto;
+  font-size: 13px;
+  color: #ffc3ab;
+}
+.order .pass,
+.week .pass {
+  background: #175241;
+  color: #c5ffdf;
+}
+.order .pass b:last-child {
+  color: #aeff80;
+}
+#shareText {
+  width: 100%;
+  min-height: 112px;
+  border-radius: 10px;
+  padding: 8px;
+  user-select: text;
+  -webkit-user-select: text;
+  resize: vertical;
+}
+@media (orientation: portrait), (max-height: 520px) {
+  #daily {
+    min-height: 40px;
+    font-size: 13px;
+    padding: 5px 11px;
+    border-radius: 24px;
+    gap: 6px;
+    top: calc(var(--top) + var(--size) + 9px);
+  }
+  #daily .icon:first-child {
+    width: 18px;
+    height: 18px;
+  }
+  #daily .icon:last-child {
+    display: none;
+  }
+  #daily small {
+    display: inline;
+    margin: 0 0 0 6px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .week {
+    gap: 3px;
+  }
+  .week span {
+    font-size: 12px;
+  }
+  .order span {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
+  .today {
+    font-size: 12px;
+    padding: 11px;
+  }
+  #panel .today strong {
+    font-size: 18px;
+  }
+  .today .lesson-summary {
+    padding: 8px;
+  }
+}
