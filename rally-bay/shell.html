@@ -120,7 +120,7 @@
           <svg aria-hidden="true"><use href="#mark" /></svg
           ><span>RALLY <i>BAY</i></span>
         </h1>
-        <div class="wordline">P I C K L E B A L L　6.1</div>
+        <div class="wordline">P I C K L E B A L L　6.2</div>
         <div
           id="difficulty"
           class="switch"
@@ -163,8 +163,8 @@
         <button
           data-open="kit"
           class="square"
-          aria-label="更換球衣"
-          title="更換球衣"
+          aria-label="球員造型同球衣"
+          title="球員造型同球衣"
         >
           <svg class="icon"><use href="#shirt" /></svg>
         </button>
@@ -369,6 +369,14 @@
         </button>
       </div>
       <div id="panel"></div>
+      <div id="lockerStage">
+        <div id="lockerDrag"><span>左右拖動睇造型</span></div>
+        <div id="lockerTurn">
+          <button data-facing="-1" aria-pressed="true">正面</button>
+          <button data-facing="1" aria-pressed="false">背面</button>
+          <button data-dress="zoom" aria-pressed="false">近鏡</button>
+        </div>
+      </div>
     </dialog>
     <script>
       /*GAME*/

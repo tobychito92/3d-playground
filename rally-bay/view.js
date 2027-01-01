@@ -19,10 +19,16 @@ export class View extends CourtCamera {
     r.shadowMap.type = T.PCFSoftShadowMap;
     document.body.append(r.domElement);
     this.env = bay(scene);
+    this.fill = new T.DirectionalLight(0xfff2ea, 0);
+    this.fill.position.set(1.3, 1.82, 6);
+    this.fill.visible = false;
+    scene.add(this.fill);
     this.playerCache = [new Map(), new Map()];
     this.action = new T.Group();
     scene.add(this.action);
-    this.fx = effects(this.action);
+    this.effectsLayer = new T.Group();
+    this.action.add(this.effectsLayer);
+    this.fx = effects(this.effectsLayer);
     this.staticTheme = -1;
     r.domElement.addEventListener("webglcontextrestored", () => {
       this.staticTheme = -1;
@@ -71,19 +77,32 @@ export class View extends CourtCamera {
     cam.aspect = w / h;
     if (forceLayout) this.layout = "";
   }
-  // Small fixed set of kits. Keep the geometry for each once it is used.
+  // Each kit and bat combination holds one current look. Replacement
+  // releases its GPU resources, while number changes repaint in place.
   outfit(id, cpu) {
-    const cache = this.playerCache[+cpu];
-    const look = id,
-      bat =
-        cpu || this.game.online || this.game.daily || this.game.local
-          ? 0
-          : this.prefs.career.bat;
-    id += bat * 5;
-    if (!cache.has(id))
-      cache.set(id, athlete(this.action, cpu, look, gear[bat][3]));
-    for (const [i, fn] of cache) fn.root.visible = i === id;
-    return cache.get(id);
+    const { prefs, game } = this,
+      cache = this.playerCache[+cpu];
+    const custom = cpu
+      ? game.local || this.editor?.index === 1
+        ? prefs.players[1]
+        : null
+      : prefs.players[0];
+    const look = cpu && custom ? prefs.kit2 : id;
+    const bat =
+      cpu || game.online || game.daily || game.local ? 0 : prefs.career.bat;
+    const index = look + bat * 5 + (custom && cpu ? 50 : 0);
+    const cut = custom ? custom.cut * 100 + custom.skin * 10 + custom.hair : -1;
+    let rig = cache.get(index);
+    if (rig?.cut !== cut) {
+      rig?.dispose();
+      rig = athlete(this.action, cpu, look, gear[bat][3], false, custom);
+      rig.cut = cut;
+      cache.set(index, rig);
+    }
+    if (custom) rig.setNumber(custom.number);
+    for (const [k, fn] of cache) fn.root.visible = k === index;
+    rig.root.rotation.y = cpu ? Math.PI : 0;
+    return rig;
   }
   team(m, dt) {
     if (m.doubles) {
@@ -122,6 +141,8 @@ export class View extends CourtCamera {
       this.env.bump(this.clock, m.ball.x, m.receiving ? 1 : -1);
   }
   drawReplay(m, dt) {
+    this.fill.visible = false;
+    this.effectsLayer.visible = true;
     const { cam, prefs } = this;
     this.replayCamera(m);
     this.fx.replay(m, this.clock + dt);
@@ -157,6 +178,8 @@ export class View extends CourtCamera {
     this.render(theme + 3 * (this.game.venue ?? prefs.venue));
   }
   drawLocal(dt, inputs) {
+    this.fill.visible = false;
+    this.effectsLayer.visible = true;
     const { game: m, r, prefs, action } = this;
     const theme = prefs.sky,
       venue = prefs.venue;
@@ -215,6 +238,20 @@ export class View extends CourtCamera {
       this.lite,
       home ? null : m,
     );
+    this.effectsLayer.visible = !kit;
+    this.fill.visible = !!kit;
+    this.fill.intensity = kit ? (theme === 2 ? 1.25 : 0.78) : 0;
+    if (kit && this.editor) {
+      const { index, yaw } = this.editor;
+      for (const rig of this.playerCache[1 - index].values())
+        rig.root.visible = false;
+      const rig = this.outfit(index ? prefs.kit2 : prefs.kit, !!index);
+      rig(m.you, t, dt, m.ball, 0, false, false);
+      rig.root.rotation.y = yaw;
+      this.team(m, dt);
+      this.render(theme + 3 * (m.venue ?? prefs.venue));
+      return;
+    }
     const me = this.outfit(prefs.kit, false),
       cpu = this.outfit(m.level, true);
     me(

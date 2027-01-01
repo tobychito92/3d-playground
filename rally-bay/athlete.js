@@ -1,4 +1,5 @@
 import * as T from "three";
+import { appearanceFor, shirtNumber } from "./player-style.mjs";
 import { strokePose } from "./stroke.mjs";
 import {
   group,
@@ -26,15 +27,54 @@ export const kits = [
 ];
 const { clamp, smoothstep } = T.MathUtils;
 const vec = (...v) => new T.Vector3(...v);
-function makeHead(body, skin, hair, shirt, accent, cpu) {
+function makeHead(body, skin, hair, shirt, accent, cpu, cut) {
+  const shine = new T.Color(hair).lerp(new T.Color(0xffb779), 0.055).getHex();
+  const dark = new T.Color(hair).multiplyScalar(0.64).getHex();
   const head = group(body, 0, 0.752, -0.043);
+  const eyes = new T.Group();
+  eyes.position.y = -0.017;
+  const facialSurface = (x, y) =>
+    -0.021 -
+    0.216 *
+      Math.sqrt(Math.max(0, 1 - (x / 0.218) ** 2 - ((y + 0.009) / 0.237) ** 2));
+  const cheek = new T.Color(skin).lerp(new T.Color(0xbf4957), 0.16).getHex();
   orb(head, skin, 0, -0.009, -0.021, 0.218, 0.237, 0.216, 24);
   orb(head, hair, 0, 0.051, 0.04, 0.239, 0.234, 0.224, 24);
   for (let s of [-1, 1]) {
     orb(head, skin, s * 0.213, -0.018, -0.002, 0.044, 0.059, 0.041);
     orb(head, hair, s * 0.199, 0.024, -0.088, 0.032, 0.1, 0.047);
-    orb(head, 0x271831, s * 0.088, -0.018, -0.219, 0.025, 0.038, 0.017);
-    orb(head, cream, s * 0.096, -0.007, -0.233, 0.009);
+    const ex = s * 0.086;
+    const placeEye = (color, dx, dy, dz, a, b, c) => {
+      const o = orb(
+        eyes,
+        color,
+        ex + s * dx,
+        dy,
+        facialSurface(ex, -0.017) + dz,
+        a,
+        b,
+        c,
+        14,
+      );
+      o.rotation.y = -0.39 * s;
+    };
+    placeEye(0x351925, 0.001, 0.003, -0.0004, 0.035, 0.043, 0.015);
+    placeEye(0xffe9d6, 0.001, -0.001, -0.003, 0.033, 0.038, 0.015);
+    placeEye(0x452334, -0.001, 0.001, -0.01, 0.028, 0.037, 0.014);
+    placeEye(0x180e28, -0.002, 0.003, -0.014, 0.023, 0.032, 0.012);
+    placeEye(cream, 0.009, 0.014, -0.026, 0.0085, 0.009, 0.006);
+    placeEye(0xe99569, 0.002, -0.022, -0.023, 0.009, 0.004, 0.003);
+    orb(
+      head,
+      cheek,
+      s * 0.134,
+      -0.075,
+      facialSurface(0.134, -0.075),
+      0.031,
+      0.016,
+      0.006,
+      14,
+    ).rotation.y = -0.71 * s;
     orb(
       head,
       0x301d2c,
@@ -62,87 +102,214 @@ function makeHead(body, skin, hair, shirt, accent, cpu) {
     }
   }
   orb(head, skin, 0, -0.065, -0.237, 0.024, 0.025, 0.022);
-  for (let s of [-1, 1])
+  let previous;
+  for (let j = -4; j <= 4; j++) {
+    const x = 0.014 * j,
+      y = -0.123 + 0.0011 * j * j;
+    const next = [x, y, facialSurface(x, y) - 0.002];
+    if (previous) rod(head, 0x612036, previous, next, 0.0055, 0.0055, 8);
+    previous = next;
+  }
+  const cap = cpu ? shirt : cream;
+  if (cut <= 1) {
+    loft(
+      head,
+      cap,
+      [
+        [0.078, 0.255, 0.253],
+        [0.112, 0.26, 0.257],
+        [0.18, 0.249, 0.241],
+        [0.241, 0.212, 0.214],
+        [0.296, 0.132, 0.135],
+        [0.322, 0.032, 0.033],
+        [0.323, 0, 0],
+      ],
+      32,
+    );
     rod(
       head,
-      0x812940,
-      [0, -0.126, -0.203],
-      [0.046 * s, -0.116, -0.199],
-      0.0065,
-      0.005,
-      8,
+      cpu ? cream : shirt,
+      [0, 0.076, 0],
+      [0, 0.093, 0],
+      0.256,
+      0.26,
+      32,
     );
-  const cap = cpu ? shirt : cream;
-  loft(
-    head,
-    cap,
-    [
-      [0.078, 0.255, 0.253],
-      [0.112, 0.26, 0.257],
-      [0.18, 0.249, 0.241],
-      [0.241, 0.212, 0.214],
-      [0.296, 0.132, 0.135],
-      [0.322, 0.032, 0.033],
-      [0.323, 0, 0],
-    ],
-    32,
-  );
-  rod(head, cpu ? cream : shirt, [0, 0.076, 0], [0, 0.093, 0], 0.256, 0.26, 32);
-  orb(head, accent, 0, 0.325, 0, 0.027, 0.015, 0.028);
-  orb(head, cap, 0, 0.095, -0.23, 0.243, 0.026, 0.181, 24).rotation.x = -0.14;
-  orb(head, ink, 0, 0.083, -0.235, 0.238, 0.022, 0.187, 24).rotation.x = -0.14;
-  for (let j = 0; j < 6; j++) {
-    let a = (j * pi) / 3;
-    orb(
-      head,
-      cpu ? ink : 0xbab8ca,
-      Math.sin(a) * 0.208,
-      0.247,
-      Math.cos(a) * 0.206,
-      0.011,
-      0.011,
-      0.011,
-      7,
-    );
-    for (let i = 0; i < 4; i++) {
-      const h = [0.113, 0.178, 0.245, 0.293, 0.321],
-        r = [0.26, 0.251, 0.213, 0.136, 0.031];
-      rod(
+    orb(head, accent, 0, 0.325, 0, 0.027, 0.015, 0.028);
+    orb(head, cap, 0, 0.095, -0.23, 0.243, 0.026, 0.181, 24).rotation.x = -0.14;
+    orb(head, ink, 0, 0.083, -0.235, 0.238, 0.022, 0.187, 24).rotation.x =
+      -0.14;
+    for (let j = 0; j < 6; j++) {
+      let a = (j * pi) / 3;
+      orb(
         head,
-        cpu ? 0xffdcbe : 0xe2dfdc,
-        [r[i] * Math.sin(a), h[i], r[i] * Math.cos(a)],
-        [r[i + 1] * Math.sin(a), h[i + 1], r[i + 1] * Math.cos(a)],
-        0.0035,
-        0.0035,
-        5,
+        cpu ? ink : 0xbab8ca,
+        Math.sin(a) * 0.208,
+        0.247,
+        Math.cos(a) * 0.206,
+        0.011,
+        0.011,
+        0.011,
+        7,
+      );
+      for (let i = 0; i < 4; i++) {
+        const h = [0.113, 0.178, 0.245, 0.293, 0.321],
+          r = [0.26, 0.251, 0.213, 0.136, 0.031];
+        rod(
+          head,
+          cpu ? 0xffdcbe : 0xe2dfdc,
+          [r[i] * Math.sin(a), h[i], r[i] * Math.cos(a)],
+          [r[i + 1] * Math.sin(a), h[i + 1], r[i + 1] * Math.cos(a)],
+          0.0035,
+          0.0035,
+          5,
+        );
+      }
+    }
+    for (let j = -1; j < 2; j++)
+      box(
+        head,
+        cpu ? cream : shirt,
+        j * 0.03,
+        0.182,
+        -0.243,
+        0.017,
+        0.065 - 0.008 * j,
+        0.012,
+      ).rotation.z = 0.44;
+    box(head, shirt, 0, 0.125, 0.256, 0.14, 0.035, 0.012, 0.005);
+    orb(head, ink, 0, 0.13, 0.246, 0.081, 0.048, 0.014);
+  } else {
+    // Wide knitted sweatband and narrow piping. The visor has an
+    // open crown and a double layer along its curved bill.
+    const visor = cut === 2,
+      base = visor ? cream : shirt;
+    loft(
+      head,
+      base,
+      [
+        [0.07, 0.245, 0.248, 0.007],
+        [0.082, 0.259, 0.262, 0.007],
+        [0.142, 0.258, 0.256, 0.007],
+        [0.168, 0.239, 0.237, 0.007],
+      ],
+      30,
+    );
+    // Follow the band's elliptical edge; circular caps would intersect
+    // the ribbon and make the piping flicker in the close-up view.
+    for (const y of [0.082, 0.137]) {
+      loft(
+        head,
+        visor ? shirt : cream,
+        [
+          [y, 0.263, 0.266, 0.007],
+          [y + 0.011, 0.263, 0.266, 0.007],
+        ],
+        30,
       );
     }
+    orb(head, hair, 0, 0.171, -0.043, 0.186, 0.106, 0.164, 18);
+    for (let j = -1; j <= 1; j++)
+      box(
+        head,
+        visor ? shirt : accent,
+        0.029 * j,
+        0.113,
+        -0.256,
+        0.012,
+        0.032 + 0.006 * j,
+        0.008,
+      ).rotation.z = 0.4;
+    if (visor) {
+      orb(head, shirt, 0, 0.088, -0.24, 0.241, 0.023, 0.182, 24).rotation.x =
+        -0.13;
+      orb(head, cream, 0, 0.097, -0.24, 0.239, 0.021, 0.18, 24).rotation.x =
+        -0.13;
+      for (let j = -3; j <= 3; j++) {
+        orb(
+          head,
+          j % 2 === 0 ? hair : shine,
+          j * 0.045,
+          0.205,
+          0.017,
+          0.072,
+          0.101 - j * j * 0.004,
+          0.159,
+          12,
+        ).rotation.x = -0.42;
+      }
+      orb(head, accent, 0, 0.253, 0.163, 0.103, 0.09, 0.079, 18);
+      for (let ring = 0; ring < 2; ring++)
+        for (let j = 0; j < 8; j++) {
+          const a = (j * pi) / 4 + ring * 0.27;
+          const w = ring ? 0.052 : 0.076;
+          orb(
+            head,
+            j % 3 ? hair : shine,
+            w * Math.cos(a),
+            0.293 + ring * 0.062,
+            0.19 + w * Math.sin(a),
+            0.067,
+            0.07,
+            0.074,
+            10,
+          );
+        }
+      orb(head, hair, 0, 0.362, 0.194, 0.075, 0.068, 0.068, 12);
+    } else if (cut === 3) {
+      // Ringlets arranged in four staggered, tapering rings.
+      for (const [j, n] of [15, 12, 9, 5].entries()) {
+        const y = 0.176 + j * 0.058,
+          r = [0.199, 0.17, 0.12, 0.059][j];
+        for (let i = 0; i < n; i++) {
+          const a = (i * pi * 2) / n + j * 0.25,
+            sz = 0.06 + 0.011 * Math.cos(i * 7.1 + j * 3);
+          orb(
+            head,
+            i % 4 === 1 ? shine : i % 5 === 0 ? dark : hair,
+            r * Math.cos(a),
+            y + 0.011 * Math.sin(3 * a),
+            r * Math.sin(a) + 0.014,
+            sz * 1.13,
+            sz,
+            sz * 1.07,
+            9,
+          );
+        }
+      }
+    } else {
+      for (let j = -4; j <= 4; j++) {
+        const y = 0.222 - j * j * 0.003;
+        orb(
+          head,
+          j % 3 ? hair : shine,
+          j * 0.041,
+          y,
+          0.005,
+          0.061,
+          0.1 - j * j * 0.002,
+          0.179 - j * j * 0.004,
+          11,
+        );
+      }
+      for (const dir of [-1, 1])
+        orb(head, accent, 0.153 * dir, 0.003, 0.201, 0.054, 0.062, 0.055);
+    }
   }
-  for (let j = -1; j < 2; j++)
-    box(
-      head,
-      cpu ? cream : shirt,
-      j * 0.03,
-      0.182,
-      -0.243,
-      0.017,
-      0.065 - 0.008 * j,
-      0.012,
-    ).rotation.z = 0.44;
-  box(head, shirt, 0, 0.125, 0.256, 0.14, 0.035, 0.012, 0.005);
-  orb(head, ink, 0, 0.13, 0.246, 0.081, 0.048, 0.014);
-  if (!cpu) {
+  if (cut === 0) {
     orb(head, hair, 0, 0.044, 0.239, 0.093, 0.074, 0.082);
     rod(head, accent, [0, 0.053, 0.265], [0, 0.077, 0.343], 0.088, 0.087);
   }
   batch(head);
+  batch(eyes, false);
+  head.add(eyes);
   const hairTail = group(head, 0, 0.077, 0.33);
-  if (!cpu) {
+  if (cut === 0) {
     for (let k = -2; k <= 2; k++) {
       const x = 0.032 * k;
       loft(
         hairTail,
-        k % 2 === 0 ? hair : 0x542338,
+        k % 2 === 0 ? hair : shine,
         [
           [-0.302, 0.007, 0.009, 0.135, x * 1.29],
           [-0.258, 0.027, 0.043, 0.102, x * 1.18],
@@ -156,10 +323,37 @@ function makeHead(body, skin, hair, shirt, accent, cpu) {
       );
     }
     batch(hairTail);
+  } else if (cut === 4) {
+    hairTail.position.set(0, -0.01, 0.222);
+    for (const d of [-1, 1]) {
+      for (let k = 0; k < 8; k++) {
+        const x = d * (0.162 + 0.009 * k),
+          y = -0.034 * k,
+          z = 0.015 + 0.012 * k;
+        const w = 0.043 - k * 0.0026;
+        for (const strand of [-1, 1]) {
+          const twist = strand * (k % 2 ? 1 : -1);
+          orb(
+            hairTail,
+            twist === 1 ? hair : shine,
+            x + 0.017 * strand,
+            y,
+            z + 0.018 * twist,
+            w,
+            0.05,
+            w,
+            9,
+          ).rotation.z = 0.5 * twist;
+        }
+      }
+      orb(hairTail, accent, d * 0.23, -0.275, 0.107, 0.05, 0.022, 0.05, 10);
+      orb(hairTail, hair, d * 0.231, -0.319, 0.118, 0.043, 0.046, 0.04, 10);
+    }
+    batch(hairTail);
   }
-  return { head, hairTail };
+  return { head, hairTail, eyes };
 }
-function uniform(body, skin, shirt, trim, accent, cpu, partner) {
+function uniform(body, skin, shirt, trim, accent, cpu, number) {
   const torso = group(body);
   rod(torso, skin, [0, 0.426, 0], [0, 0.64, 0], 0.088, 0.093);
   loft(torso, shirt, [
@@ -201,18 +395,53 @@ function uniform(body, skin, shirt, trim, accent, cpu, partner) {
       );
     }
   }
+  // Shoulder chevrons and a small three-bar club badge on the chest.
+  for (const d of [-1, 1]) {
+    rod(
+      torso,
+      trim,
+      [d * 0.115, 0.476, -0.087],
+      [d * 0.237, 0.432, -0.066],
+      0.012,
+      0.013,
+      8,
+    );
+    rod(
+      torso,
+      accent,
+      [d * 0.127, 0.46, -0.099],
+      [d * 0.236, 0.414, -0.081],
+      0.005,
+      0.006,
+      8,
+    );
+  }
+  if (!cpu)
+    for (let j = -1; j <= 1; j++) {
+      box(
+        torso,
+        j === -1 ? accent : cream,
+        0.094 + j * 0.02,
+        0.342,
+        -0.163 + j * 0.006,
+        0.012,
+        0.053 - 0.008 * j,
+        0.008,
+      ).rotation.z = -0.42;
+    }
   batch(torso);
   // A curved, printed jersey follows the surface instead of hovering over it.
-  const print = texture(384, 448, (c) => {
+  const paint = (c) => {
     c.textAlign = "center";
     c.fillStyle = "#fff";
     c.font = "italic 900 59px Arial";
     c.fillText(cpu ? "BAY" : "RALLY", 192, 72);
     c.font = "italic 1000 296px Arial";
-    c.fillText(partner ? (cpu ? "02" : "12") : cpu ? "01" : "07", 184, 349);
+    c.fillText(shirtNumber(number), 184, 349);
     c.fillStyle = "#" + accent.toString(16).padStart(6, "0");
     c.fillRect(122, 387, 140, 11);
-  });
+  };
+  const print = texture(384, 448, paint);
   const jersey = label(body, print, 0, 0, 0, 0.295, 0.333);
   jersey.geometry = new T.PlaneGeometry(0.295, 0.333, 16, 18);
   const pos = jersey.geometry.attributes.position;
@@ -242,6 +471,15 @@ function uniform(body, skin, shirt, trim, accent, cpu, partner) {
       ).rotation.z = -0.4;
     batch(bands);
   }
+  // Updating a shirt number never allocates another model or texture.
+  return (value) => {
+    if (value === number) return;
+    number = value;
+    const c = print.image.getContext("2d");
+    c.clearRect(0, 0, 384, 448);
+    paint(c);
+    print.needsUpdate = true;
+  };
 }
 function makeLeg(root, s, skin, shirt, trim, accent) {
   const leg = group(root, s * 0.124, 0.77, 0),
@@ -561,16 +799,17 @@ export function athlete(
   look = cpu ? 1 : 0,
   tint = 0,
   partner = false,
+  custom = null,
 ) {
   const root = group(scene),
     body = group(root, 0, 0.824, 0);
-  const skin = cpu ? [0xe3975e, 0xaf593b, 0xb96d44][look] : 0xf69d6b,
-    hair = cpu ? 0x28162a : 0x421b32;
+  const { skin, hair, cut, number } = appearanceFor(cpu, look, partner, custom);
+  const rival = cpu && !custom;
   const {
     color: shirt,
     trim,
     accent,
-  } = cpu
+  } = rival
     ? {
         color: rivals[look].color,
         trim: [0x90ffe1, 0xffae39, 0xffb0cf][look],
@@ -578,8 +817,16 @@ export function athlete(
       }
     : kits[look];
   root.rotation.y = cpu ? pi : 0;
-  uniform(body, skin, shirt, trim, accent, cpu, partner);
-  const { head, hairTail } = makeHead(body, skin, hair, shirt, accent, cpu);
+  const setNumber = uniform(body, skin, shirt, trim, accent, rival, number);
+  const { head, hairTail, eyes } = makeHead(
+    body,
+    skin,
+    hair,
+    shirt,
+    accent,
+    rival,
+    cut,
+  );
   const legs = [-1, 1].map((s) => makeLeg(root, s, skin, shirt, trim, accent));
   const arms = [-1, 1].map((s) => makeArm(body, s, skin, shirt, trim));
   const paddle = bat(arms[1].elbow, tint || accent, tint || trim);
@@ -670,6 +917,13 @@ export function athlete(
       (side < 0 ? 1.1 : 0.14) * strike -
       0.28 * clamp(bz, -1, 1) * strike;
     if (strike) clearBlade(body, tx, ty, tz, side, strike);
+    // A brief blink between exchanges, with distinct timing per athlete.
+    const blink = (t + (cpu ? 1.58 : 0) + (partner ? 0.77 : 0)) % 4.47;
+    eyes.scale.y =
+      1 -
+      (incoming || strike > 0
+        ? 0
+        : 0.96 * Math.max(0, 1 - Math.abs(blink - 3.22) / 0.074));
     head.rotation.y = clamp(
       (data.pos.x - ball.x) * data.side * 0.2 - body.rotation.y * 0.65,
       -0.81,
@@ -814,5 +1068,19 @@ export function athlete(
     }
   };
   animate.root = root;
+  animate.setNumber = setNumber;
+  animate.dispose = () => {
+    root.removeFromParent();
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      // Athlete geometries are private. Only batched and textured
+      // materials are owned by this rig; shape() colours are shared.
+      o.geometry.dispose();
+      if (o.material.map || o.material.vertexColors) {
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
+    });
+  };
   return animate;
 }

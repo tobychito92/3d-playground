@@ -1,3 +1,5 @@
+import { locker } from "./locker.js";
+import { restorePlayer, canWear } from "./player-style.mjs";
 import { localPlay } from "./local-play.js";
 import { restoreBindings } from "./pads.mjs";
 import { gameControllers } from "./controller.js";
@@ -44,6 +46,8 @@ const prefs = {
   profile: -1,
   history: [],
   kit: 0,
+  kit2: 1,
+  players: [restorePlayer(), restorePlayer(null, 1)],
   stage: 0,
   sky: 0,
   level: 1,
@@ -61,6 +65,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
     prefs.alias = nickname(saved.alias);
+    prefs.players = [0, 1].map((i) => restorePlayer(saved.players?.[i], i));
     prefs.bindings = restoreBindings(saved.bindings);
     prefs.rumble = saved.rumble === true;
     prefs.school = progress(saved.school);
@@ -89,6 +94,8 @@ try {
         prefs[key] = saved[key];
     for (const key of ["auto", "sound", "champion", "leftHand", "motion"])
       if (typeof saved[key] === "boolean") prefs[key] = saved[key];
+    if (!canWear(prefs, prefs.kit)) prefs.kit = 0;
+    if (canWear(prefs, saved.kit2)) prefs.kit2 = saved.kit2;
     for (const [key, val] of Object.entries(saved.bests || {}))
       if (Number.isFinite(val) && val >= 0) prefs.bests[key] = val;
   }
@@ -98,6 +105,7 @@ function save() {
     localStorage.setItem(storageKey, JSON.stringify(prefs));
   } catch {}
 }
+const wardrobe = locker({ prefs, save });
 const playback = replayPanel($, put);
 const rolling = new Replay();
 const review = new Review();
@@ -133,6 +141,7 @@ function makeView() {
           const next = new CanvasCourt(game, prefs);
           next.angle = view.angle;
           view = next;
+          if (menu.open && menu.dataset.view === "kit") wardrobe.install(true);
           canvas.remove();
           needsDraw = true;
         }, 1200);
@@ -263,7 +272,7 @@ function controls() {
   );
   document.documentElement.style.setProperty(
     "--rival",
-    hex(rivals[game.level].color),
+    hex(game.local ? kits[prefs.kit2].color : rivals[game.level].color),
   );
   put("#ground", "球場 · " + venues[prefs.venue]);
   toggleSound();
@@ -698,33 +707,8 @@ function modal(viewName) {
           "</div>";
         break;
       case "kit":
-        title = "揀球衣";
-        html =
-          kits
-            .map((kit, i) => {
-              const locked =
-                (i === 3 && !prefs.champion) || (i === 4 && !c.titles);
-              return (
-                '<button data-kit="' +
-                i +
-                '" class="outfit" aria-pressed="' +
-                (prefs.kit === i) +
-                '" ' +
-                (locked ? "disabled" : "") +
-                '><i style="background:' +
-                hex(kit.color) +
-                '"></i>' +
-                kit.name +
-                (locked
-                  ? i === 4
-                    ? " · 贏世界賽解鎖"
-                    : " · 贏海灣盃解鎖"
-                  : "") +
-                icon("check") +
-                "</button>"
-              );
-            })
-            .join("") + button("close", "完成", true);
+        title = "球員造型";
+        html = wardrobe.panel();
         break;
       case "records":
         title = "最近 30 場";
@@ -855,11 +839,17 @@ function modal(viewName) {
   panel.scrollTop = 0;
   $("#close").hidden = viewName === "result";
   if (!menu.open) menu.showModal();
+  if (viewName === "kit") wardrobe.install(view instanceof CanvasCourt);
   menu.scrollTop = 0;
   controllers.focus();
   online.sync();
 }
 function dismiss() {
+  if (menu.dataset.view === "kit" && wardrobe.state.fromLocal) {
+    wardrobe.state.fromLocal = false;
+    modal("localSetup");
+    return;
+  }
   if (menu.dataset.view === "controller") {
     modal("settings");
     return;
@@ -996,6 +986,11 @@ document.addEventListener("click", (e) => {
     cmd = d.cmd || d.open;
   if (replay.active && ["angle", "route", "run"].includes(cmd))
     playback.lines.close();
+  if (menu.open && menu.dataset.view === "kit" && wardrobe.click(btn)) {
+    controls();
+    fx.play("tap");
+    return;
+  }
   if (controllers.click(cmd)) {
     fx.play("tap");
     return;
@@ -1004,7 +999,11 @@ document.addEventListener("click", (e) => {
     fx.play("tap");
     return;
   }
-  if (cmd === "localSetup") {
+  if (cmd === "localLooks" || cmd === "kit") {
+    wardrobe.state.fromLocal = cmd === "localLooks";
+    wardrobe.state.index = cmd === "localLooks" ? 1 : 0;
+    modal("kit");
+  } else if (cmd === "localSetup") {
     if (!home) lobby();
     modal(cmd);
   } else if (cmd === "localStart" || cmd === "localRematch") {
@@ -1039,9 +1038,6 @@ document.addEventListener("click", (e) => {
     selected("[data-quality]", prefs.quality);
     view.scale = 1;
     view.resize();
-  } else if (d.kit !== undefined) {
-    prefs.kit = +d.kit;
-    selected("[data-kit]", prefs.kit);
   } else if (btn.id === "assist" || cmd === "assist") {
     prefs.auto = !prefs.auto;
     btn.setAttribute("aria-pressed", prefs.auto);
@@ -1545,6 +1541,7 @@ function frameLoop(now) {
     return;
   }
   const editing = menu.open && menu.dataset.view === "kit";
+  view.editor = editing ? wardrobe.state : null;
   if (menu.open && !editing && view.layout && !needsDraw) {
     requestAnimationFrame(frameLoop);
     return;

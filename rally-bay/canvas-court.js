@@ -1,3 +1,4 @@
+import { appearanceFor, shirtNumber } from "./player-style.mjs";
 import { strokePose } from "./stroke.mjs";
 import { landmarks } from "./canvas-venues.js";
 import { Matrix4, MathUtils } from "three";
@@ -459,17 +460,41 @@ export class CanvasCourt extends CourtCamera {
   }
   athlete(m, p, charge) {
     const { c, prefs } = this;
-    const back = p.side > 0,
-      mate = p === m.mate || p === m.wing;
-    const homeKit = m.world ? !back : back;
-    const kit = homeKit
-      ? kits[mate ? (prefs.kit === 2 ? 0 : 2) : prefs.kit]
-      : rivals[mate ? (m.level === 0 ? 2 : 0) : m.level];
+    const back = this.editor ? Math.cos(this.editor.yaw) > 0 : p.side > 0;
+    const mate = p === m.mate || p === m.wing;
+    const homeKit = this.editor
+      ? this.editor.index === 0
+      : m.world
+        ? !back
+        : back;
+    const custom = mate
+      ? null
+      : homeKit
+        ? prefs.players[0]
+        : this.game.local || this.editor
+          ? prefs.players[1]
+          : null;
+    const look = homeKit
+      ? mate
+        ? prefs.kit === 2
+          ? 0
+          : 2
+        : prefs.kit
+      : custom
+        ? prefs.kit2
+        : mate
+          ? m.level === 0
+            ? 2
+            : 0
+          : m.level;
+    const kit = homeKit || custom ? kits[look] : rivals[look];
     const shirt = hex(kit.color),
       trim = hex(kit.trim || 0xffe1a5),
       accent = hex(kit.accent || 0xafffff);
-    const skin = homeKit ? "#ef9964" : "#d57d51",
-      hair = homeKit ? "#4e2545" : "#42223b";
+    const player = appearanceFor(!homeKit, look, mate, custom);
+    const skin = hex(player.skin),
+      hair = hex(player.hair),
+      cut = player.cut;
     const rim =
       homeKit &&
       !mate &&
@@ -596,6 +621,7 @@ export class CanvasCourt extends CourtCamera {
     }
     c.translate(lean, squat);
     const ready =
+      !this.editor &&
       m.phase === "ready" &&
       (p === m.you || p === m.cpu) &&
       back !== !!m.server;
@@ -651,7 +677,7 @@ export class CanvasCourt extends CourtCamera {
       c.save();
       c.scale(0.01, 0.01);
       c.font = "italic 900 21px Arial";
-      c.fillText(mate ? "12" : homeKit ? "07" : "01", 0, -90);
+      c.fillText(shirtNumber(player.number), 0, -90);
       c.restore();
     } else line(c, accent, 0.036, [-0.19, -1.17], [0.19, -1.03]);
     oval(c, hair, 0, -1.505, 0.242, 0.246);
@@ -659,7 +685,7 @@ export class CanvasCourt extends CourtCamera {
       oval(c, skin, side * 0.221, -1.466, 0.042, 0.057);
     if (back) {
       for (let i = -2; i <= 2; i++)
-        oval(c, hair, i * 0.082, -1.388, 0.076, 0.152 - i * i * 0.014);
+        oval(c, hair, i * 0.082, -1.402, 0.076, 0.087 - i * i * 0.008);
     } else {
       oval(c, skin, 0, -1.48, 0.203, 0.207);
       for (const sign of [-1, 1]) {
@@ -668,14 +694,74 @@ export class CanvasCourt extends CourtCamera {
       }
       line(c, hair, 0.012, [-0.049, -1.392], [0.049, -1.392]);
     }
-    oval(c, homeKit ? cream : shirt, 0, -1.641, 0.264, 0.18);
-    oval(c, homeKit ? shirt : cream, 0, -1.566, 0.274, 0.048);
-    oval(c, homeKit ? cream : shirt, 0, -1.593, 0.262, 0.037);
-    oval(c, accent, 0, -1.816, 0.03, 0.018);
-    if (back) oval(c, hair, 0, -1.572, 0.087, 0.045);
+    const light = !!custom || homeKit;
+    if (cut <= 1) {
+      oval(c, light ? cream : shirt, 0, -1.641, 0.264, 0.18);
+      oval(c, light ? shirt : cream, 0, -1.566, 0.274, 0.048);
+      oval(c, light ? cream : shirt, 0, -1.593, 0.262, 0.037);
+      oval(c, accent, 0, -1.816, 0.03, 0.018);
+      if (back && cut === 0) {
+        oval(c, accent, 0, -1.518, 0.089, 0.052);
+        for (let i = -2; i <= 2; i++)
+          oval(
+            c,
+            hair,
+            i * 0.029 + run * 0.044,
+            -1.367,
+            0.053,
+            0.168 - i * i * 0.016,
+          );
+      } else if (back) oval(c, hair, 0, -1.572, 0.087, 0.045);
+    } else {
+      if (cut === 2) {
+        oval(c, accent, 0, -1.767, 0.079, 0.047);
+        oval(c, hair, 0, -1.839, 0.137, 0.093);
+      }
+      if (cut === 3)
+        for (let j = 0; j < 11; j++) {
+          const a = j * 0.3;
+          oval(
+            c,
+            hair,
+            0.203 * Math.cos(a),
+            -1.654 - 0.143 * Math.sin(a),
+            0.067,
+            0.068,
+          );
+        }
+      if (cut === 4)
+        for (const d of [-1, 1]) {
+          for (let j = 0; j < 8; j++)
+            oval(
+              c,
+              hair,
+              (0.205 + j * 0.006) * d,
+              -1.438 + 0.035 * j,
+              0.042 - j * 0.001,
+              0.039,
+            );
+          oval(c, accent, 0.252 * d, -1.176, 0.034, 0.019);
+          oval(c, hair, 0.255 * d, -1.132, 0.028, 0.04);
+        }
+      line(
+        c,
+        cut === 2 ? cream : shirt,
+        0.093,
+        [-0.214, -1.592],
+        [0.214, -1.592],
+      );
+      line(
+        c,
+        cut === 2 ? shirt : cream,
+        0.013,
+        [-0.235, -1.571],
+        [0.235, -1.571],
+      );
+      if (cut === 2 && !back) oval(c, cream, 0, -1.54, 0.263, 0.034);
+    }
     const resting = batting * (1.03 - 0.55 * charge - 0.37 * follow);
     paddle(...hand, MathUtils.lerp(resting, angle, strike));
-    for (const pt of [free, hand]) oval(c, "#ffbd88", ...pt, 0.084);
+    for (const pt of [free, hand]) oval(c, skin, ...pt, 0.084);
     c.restore();
   }
   ball(m) {
@@ -724,6 +810,11 @@ export class CanvasCourt extends CourtCamera {
     landmarks(this, venue, sky, this.layout === "play" || m.local ? m : null);
     this.floor(venue, sky);
     this.markings(m, guide);
+    if (this.editor) {
+      this.ring(m.you.pos.x, m.you.pos.z, 0.435, "#05173965");
+      this.athlete(m, m.you, 0);
+      return;
+    }
     const actors = m.doubles ? [m.cpu, m.you, m.wing, m.mate] : [m.cpu, m.you];
     const objects = [{ z: 0, draw: () => this.net() }];
     for (const p of actors) {

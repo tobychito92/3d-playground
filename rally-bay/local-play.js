@@ -447,6 +447,7 @@ export function localPlay({ game, prefs, fx, button, ready }) {
         "跑位方式",
       ) +
       button("localStart", "開始雙人對戰", true) +
+      button("localLooks", "球員造型 · P1 同 P2") +
       guide
     );
   }

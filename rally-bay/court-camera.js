@@ -148,6 +148,25 @@ export class CourtCamera {
     const w = pane?.w ?? innerWidth,
       h = pane?.h ?? innerHeight,
       portrait = w <= h;
+    if (kit && this.editor?.bounds) {
+      // Place the athlete in the free rectangle beside or above the
+      // controls. Keep the same physical framing as the screen rotates.
+      const { zoom, bounds } = this.editor;
+      const p = m.you.pos,
+        y = zoom ? 1.445 : 0.95,
+        d = 3.36;
+      const coverage = Math.max(
+        ((zoom ? 1.21 : 2.24) * h) / bounds.h,
+        ((zoom ? 1.36 : 1.91) * h) / bounds.w,
+      );
+      cam.zoom = 1;
+      cam.fov = (2 * Math.atan(coverage / (2 * d)) * 180) / Math.PI;
+      cam.setViewOffset(w, h, w / 2 - bounds.x, h / 2 - bounds.y, w, h);
+      cam.position.set(p.x, y + 0.09, p.z + d);
+      cam.lookAt(p.x, y, p.z);
+      this.layout = "kit";
+      return;
+    }
     const layout = kit ? "kit" : home ? "home" : "play";
     const change = layout !== this.layout;
     if (change) {
