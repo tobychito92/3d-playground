@@ -315,6 +315,12 @@ export function gameControllers({
   }
   return {
     poll,
+    reload() {
+      layout = padLayout(prefs.bindings);
+      selection = -1;
+      bank.suspend();
+      updateHints();
+    },
     panel,
     click,
     focus,

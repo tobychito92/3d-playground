@@ -3001,3 +3001,99 @@ dialog[data-view="kit"][open] #lockerStage {
 #lockerTurn button {
   transition: transform 0.16s;
 }
+
+/* Portable progress */
+#saveAlert {
+  position: absolute;
+  right: calc(var(--right) + var(--size) + 9px);
+  bottom: var(--bottom);
+  padding: 9px 14px;
+  min-height: var(--size);
+  font-size: 14px;
+  gap: 8px;
+  border-radius: 24px;
+  background: #562032;
+  color: #fff2d2;
+  border: 1px solid #ffb267;
+}
+#saveAlert:before {
+  content: "!";
+  background: #ffba6d;
+  border-radius: 20px;
+  color: #451b27;
+  width: 20px;
+  line-height: 20px;
+}
+#panel .save-overview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.save-overview div {
+  display: grid;
+  gap: 3px;
+  place-content: center;
+  text-align: center;
+  padding: 14px 4px;
+  background: linear-gradient(135deg, #174479, #0d3158);
+  border-radius: 15px;
+  box-shadow: inset 0 0 0 1px #bee8ff26;
+}
+.save-overview div:last-child {
+  background: linear-gradient(135deg, #124658, #12455c);
+}
+.save-overview b {
+  color: #ecff71;
+  font-size: 17px;
+}
+.save-overview span {
+  font-size: 12px;
+  color: #bde9ff;
+}
+#panel #saveMessage {
+  color: #a6f1ff;
+}
+#saveMessage:empty {
+  display: none;
+}
+#panel .warning {
+  color: #ffd490;
+}
+.save-compare {
+  display: grid;
+  background: #04152ca6;
+  border-radius: 14px;
+  padding: 5px 12px;
+}
+.save-compare > div {
+  display: grid;
+  grid-template-columns: 0.84fr 1fr 1fr;
+  gap: 4px;
+  align-items: center;
+  padding: 9px 0;
+  font-size: 13px;
+  color: #c9def8;
+  border-top: 1px solid #cfeaff1f;
+}
+.save-compare > div:first-child {
+  border: none;
+  color: #8eefff;
+}
+.save-compare b {
+  text-align: right;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.save-compare b.different {
+  color: var(--lime);
+}
+@media (orientation: portrait) {
+  #saveAlert {
+    bottom: auto;
+    top: calc(var(--top) + var(--size) + 57px);
+    font-size: 12px;
+    min-height: 36px;
+    padding: 6px 11px;
+    right: var(--right);
+  }
+}

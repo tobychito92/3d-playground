@@ -1,15 +1,14 @@
 import { locker } from "./locker.js";
-import { restorePlayer, canWear } from "./player-style.mjs";
+import { SaveStore, storageKey } from "./saves.mjs";
+import { savePanel } from "./save-panel.js";
 import { localPlay } from "./local-play.js";
-import { restoreBindings } from "./pads.mjs";
 import { gameControllers } from "./controller.js";
-import { hkDay, dayLabel, recordDaily, restoreDaily } from "./daily.mjs";
+import { hkDay, dayLabel, recordDaily } from "./daily.mjs";
 import { dailyInfo, dailyResult, copyScore } from "./daily-panel.js";
-import { lessons, progress, spinType } from "./training.mjs";
+import { lessons, spinType } from "./training.mjs";
 import { courseList, briefing, learned, guidance } from "./school.js";
 import { club } from "./club.js";
-import { nickname } from "./friend-room.mjs";
-import { restore, award, equip, train, venues, gear, tour } from "./career.mjs";
+import { award, equip, train, venues, gear, tour } from "./career.mjs";
 import { Review } from "./review.mjs";
 import { replayPanel } from "./replay-panel.js";
 import { Replay } from "./replay.mjs";
@@ -35,75 +34,23 @@ let rotation = 0;
 let lessonIndex = 0;
 const spins = ["spin", "top", "slice"];
 const styles = ["底線防守", "旋轉控球", "上網進攻", "戰術調動", "適應型"];
-const storageKey = "rallybay.v3";
-const prefs = {
-  friends: [],
-  school: progress(),
-  daily: [],
-  alias: "",
-  career: restore(),
-  venue: 0,
-  profile: -1,
-  history: [],
-  kit: 0,
-  kit2: 1,
-  players: [restorePlayer(), restorePlayer(null, 1)],
-  stage: 0,
-  sky: 0,
-  level: 1,
-  quality: 1,
-  auto: true,
-  leftHand: false,
-  motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  sound: true,
-  bindings: restoreBindings(),
-  rumble: false,
-  champion: false,
-  bests: {},
-};
-try {
-  const saved = JSON.parse(localStorage.getItem(storageKey));
-  if (saved) {
-    prefs.alias = nickname(saved.alias);
-    prefs.players = [0, 1].map((i) => restorePlayer(saved.players?.[i], i));
-    prefs.bindings = restoreBindings(saved.bindings);
-    prefs.rumble = saved.rumble === true;
-    prefs.school = progress(saved.school);
-    prefs.daily = restoreDaily(saved.daily);
-    if (Array.isArray(saved.friends))
-      prefs.friends = saved.friends
-        .filter((a) => Array.isArray(a) && a.length === 4)
-        .slice(0, 50);
-    prefs.career = restore(saved.career);
-    if (Number.isInteger(saved.venue) && venues[saved.venue])
-      prefs.venue = saved.venue;
-    if (Number.isInteger(saved.profile) && styles[saved.profile])
-      prefs.profile = saved.profile;
-    if (Array.isArray(saved.history))
-      prefs.history = saved.history
-        .filter(
-          (h) => Array.isArray(h) && h.length === 4 && h.every(Number.isFinite),
-        )
-        .slice(0, 30);
-    for (const key of ["kit", "stage", "sky", "level", "quality"])
-      if (
-        Number.isInteger(saved[key]) &&
-        saved[key] >= 0 &&
-        saved[key] <= (key === "kit" ? 4 : 2)
-      )
-        prefs[key] = saved[key];
-    for (const key of ["auto", "sound", "champion", "leftHand", "motion"])
-      if (typeof saved[key] === "boolean") prefs[key] = saved[key];
-    if (!canWear(prefs, prefs.kit)) prefs.kit = 0;
-    if (canWear(prefs, saved.kit2)) prefs.kit2 = saved.kit2;
-    for (const [key, val] of Object.entries(saved.bests || {}))
-      if (Number.isFinite(val) && val >= 0) prefs.bests[key] = val;
-  }
-} catch {}
+const store = new SaveStore(
+  () => localStorage,
+  !matchMedia("(prefers-reduced-motion: reduce)").matches,
+);
+const prefs = store.profile;
+function saveStatus() {
+  const badge = $("#saveAlert");
+  badge.hidden = store.status === "ready";
+  if (!badge.hidden)
+    put(
+      "#saveAlert",
+      store.status === "conflict" ? "比較存檔" : "未能儲存 · 備份",
+    );
+}
 function save() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(prefs));
-  } catch {}
+  store.save();
+  saveStatus();
 }
 const wardrobe = locker({ prefs, save });
 const playback = replayPanel($, put);
@@ -226,6 +173,25 @@ const controllers = gameControllers({
       } else reset();
     }
   },
+});
+function refreshProfile() {
+  view.scale = 1;
+  view.resize();
+  controllers.reload();
+  lobby();
+}
+const saves = savePanel({
+  store,
+  button,
+  toggle,
+  modal,
+  sync: refreshProfile,
+  notify: saveStatus,
+});
+window.addEventListener("storage", (e) => {
+  if (e.key !== storageKey && e.key !== null) return;
+  if (store.refresh(home && !menu.open)) refreshProfile();
+  saveStatus();
 });
 const pressed = (a, b) => +(keys.has(a) || keys.has(b));
 const horizontal = () =>
@@ -564,6 +530,7 @@ function result() {
   return [title, html];
 }
 function modal(viewName) {
+  if (viewName !== "saveData") saves.clear();
   reset();
   let title = "",
     html = "";
@@ -710,6 +677,9 @@ function modal(viewName) {
         title = "球員造型";
         html = wardrobe.panel();
         break;
+      case "saveData":
+        [title, html] = saves.panel();
+        break;
       case "records":
         title = "最近 30 場";
         html =
@@ -766,6 +736,7 @@ function modal(viewName) {
             : "<p>「自動」會按流暢度調節解像度同陰影。</p>");
         if (home)
           html +=
+            button("saveData", "進度備份同轉移") +
             button("records", "比賽紀錄") +
             "<p>對手打法 · 快速對戰及單打</p>" +
             ["跟隨難度", ...styles]
@@ -845,6 +816,10 @@ function modal(viewName) {
   online.sync();
 }
 function dismiss() {
+  if (menu.dataset.view === "saveData") {
+    if (saves.back()) return;
+    saves.clear();
+  }
   if (menu.dataset.view === "kit" && wardrobe.state.fromLocal) {
     wardrobe.state.fromLocal = false;
     modal("localSetup");
@@ -988,6 +963,10 @@ document.addEventListener("click", (e) => {
     playback.lines.close();
   if (menu.open && menu.dataset.view === "kit" && wardrobe.click(btn)) {
     controls();
+    fx.play("tap");
+    return;
+  }
+  if (saves.click(cmd)) {
     fx.play("tap");
     return;
   }
