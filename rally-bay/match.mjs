@@ -1,3 +1,4 @@
+import { swingTime } from "./stroke.mjs";
 import { challenge, dailyGain, hkDay } from "./daily.mjs";
 import { academy, grade } from "./training.mjs";
 import { assign, pairs } from "./pairs.mjs";
@@ -57,6 +58,11 @@ function player(side) {
     swing: 0,
     type: "drive",
     reach: new Vector3(),
+    stride: 0,
+    volley: false,
+    pace: 0,
+    faceX: 0,
+    faceY: 0,
   };
 }
 const targets = [
@@ -189,6 +195,9 @@ export class Match {
     for (const p of this.actors) {
       p.velocity.set(0, 0, 0);
       p.swing = 0;
+      p.stride = 0;
+      p.volley = false;
+      p.pace = 0;
       p.energy = Math.min(1, p.energy + 0.24);
       p.celebrate = 0;
     }
@@ -358,7 +367,11 @@ export class Match {
     const b = this.ball;
     if (this.task && hitter === this.you)
       this.attempt = { type, power, volley: !serve && !this.bounced };
-    hitter.swing = 0.38;
+    const inX = this.v.x,
+      inY = this.v.y,
+      inZ = this.v.z;
+    hitter.volley = !serve && this.shots > 0 && !this.bounced;
+    hitter.swing = swingTime;
     hitter.type = type;
     hitter.reach.subVectors(b, hitter.pos);
     this.receiving = hitter.side < 0;
@@ -422,6 +435,12 @@ export class Match {
       serve,
       Math.sign(x - b.x * 0.33) || hitter.side,
     );
+    // The change in velocity gives the paddle's contact normal. Store it
+    // on this player so follow-through and replay use the same wrist angle.
+    const impulse = Math.max(2, Math.abs(inZ - this.v.z));
+    hitter.faceX = clamp((hitter.side * (inX - this.v.x)) / impulse, -0.5, 0.5);
+    hitter.faceY = clamp((inY - this.v.y) / impulse, -0.69, 0.55);
+    hitter.pace = power;
     this.speed = Math.round(this.v.length() * 3.6);
     const s = this.stats;
     s.longest = Math.max(s.longest, this.shots);

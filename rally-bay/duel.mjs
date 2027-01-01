@@ -274,6 +274,7 @@ export class Duel {
           .set((x - p.pos.x) * 12, 0, (z - p.pos.z) * 12)
           .clampLength(0, 7);
         p.pos.addScaledVector(p.velocity, dt);
+        p.stride += p.velocity.length() * dt;
       } else p.velocity.set(0, 0, 0);
       this.sincePose += dt;
       if (this.sincePose > 0.15) {

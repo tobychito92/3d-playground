@@ -1,4 +1,5 @@
 import * as T from "three";
+import { strokePose } from "./stroke.mjs";
 import {
   group,
   box,
@@ -23,7 +24,7 @@ export const kits = [
   { name: "冠軍金", color: 0x152143, trim: 0xffb231, accent: 0xffec86 },
   { name: "翡翠之星", color: 0x007c67, trim: 0x45ffe3, accent: 0xffca45 },
 ];
-const { clamp, lerp, damp } = T.MathUtils;
+const { clamp, smoothstep } = T.MathUtils;
 const vec = (...v) => new T.Vector3(...v);
 function makeHead(body, skin, hair, shirt, accent, cpu) {
   const head = group(body, 0, 0.752, -0.043);
@@ -416,7 +417,14 @@ const down = vec(0, -1, 0);
 function bend(base, mid, target, pole, l1, l2, weight = 1) {
   const axis = target.clone().sub(base.position);
   const dist = clamp(axis.length(), 0.065, l1 + l2 - 0.001);
+  if (axis.lengthSq() < 1e-10) axis.copy(down);
   axis.normalize();
+  if (pole.clone().cross(axis).lengthSq() < 1e-8)
+    pole.set(
+      Math.abs(axis.x) < 0.96 ? 1 : 0,
+      Math.abs(axis.x) < 0.96 ? 0 : 1,
+      0,
+    );
   const proj = (dist * dist + l1 * l1 - l2 * l2) / (2 * dist);
   const corner = pole
     .addScaledVector(axis, -pole.dot(axis))
@@ -437,23 +445,80 @@ function bend(base, mid, target, pole, l1, l2, weight = 1) {
   mid.quaternion.slerp(b, weight);
   return tip.add(base.position);
 }
-function setGrip(arms, paddle, local, normal, bendSide, amount) {
+// Choose a wrist on the paddle plane, then constrain it to the two-link
+// arm's reach. On a stretch the upper part of the blade can take the ball.
+function setGrip(
+  arms,
+  paddle,
+  ball,
+  normal,
+  preferred,
+  bendSide,
+  amount,
+  up,
+  height,
+) {
   const { shoulder, elbow } = arms[1];
-  // The paddle face should meet the ball instead of swinging on a fixed arc.
-  const axis = local.clone().sub(shoulder.position).normalize();
-  const grip = local.clone().addScaledVector(axis, -0.34);
+  const faceNormal = normal.clone().normalize(),
+    target = ball.clone(),
+    axis = vec();
+  const reach = vec(),
+    across = vec();
+  let lever = 0.341;
+  for (let pass = 0; pass < 3; pass++) {
+    // The ball has a visible radius of 84 mm and the bat is 46 mm thick.
+    target.copy(ball).addScaledVector(faceNormal, 0.106);
+    reach.subVectors(target, shoulder.position);
+    const d = reach.length();
+    reach.divideScalar(Math.max(0.0001, d));
+    axis.copy(preferred).addScaledVector(reach, 1.12);
+    axis.addScaledVector(faceNormal, -axis.dot(faceNormal));
+    if (axis.lengthSq() < 1e-6) axis.set(bendSide, 0, 0);
+    axis.normalize();
+    // Law of cosines around the shoulder. Clamp the handle direction rather
+    // than stretching the forearm or detaching the paddle from the hand.
+    const along = axis.dot(reach);
+    const clearance = height + faceNormal.dot(up) * 0.106;
+    const scoop = clamp(
+      (0.217 - clearance) / Math.max(0.34, -axis.dot(up)),
+      0,
+      0.137,
+    );
+    lever = 0.341 + clamp(Math.max(scoop, 0.64 * (d - 0.795)), 0, 0.137);
+    const minDot = clamp(
+      (d * d + lever * lever - 0.569 ** 2) / Math.max(0.001, 2 * d * lever),
+      -1,
+      1,
+    );
+    if (along < minDot) {
+      across.copy(axis).addScaledVector(reach, -along);
+      if (across.lengthSq() < 1e-6) across.crossVectors(reach, vec(0, 1, 0));
+      axis
+        .copy(reach)
+        .multiplyScalar(minDot)
+        .addScaledVector(across.normalize(), Math.sqrt(1 - minDot * minDot));
+      faceNormal.copy(normal).addScaledVector(axis, -normal.dot(axis));
+      if (faceNormal.lengthSq() < 1e-6)
+        faceNormal.crossVectors(axis, vec(1, 0, 0));
+      faceNormal.normalize();
+    } else break;
+  }
+  const grip = target.clone().addScaledVector(axis, -lever);
   const wrist = bend(
     shoulder,
     elbow,
     grip,
-    vec(0.62, -1, 0.24),
+    vec(0.67, -1, 0.42),
     0.284,
     0.292,
     amount,
   );
-  const x = local.clone().sub(wrist).normalize();
+  const x = target.clone().sub(wrist).normalize();
   if (x.lengthSq() < 0.01) x.set(bendSide, 0, 0);
-  const y = vec().crossVectors(normal, x).normalize();
+  const y = vec().crossVectors(normal, x);
+  if (y.lengthSq() < 1e-6)
+    y.crossVectors(Math.abs(x.y) < 0.96 ? vec(0, 1, 0) : vec(1, 0, 0), x);
+  y.normalize();
   const z = vec().crossVectors(x, y).normalize();
   const face = new T.Quaternion().setFromRotationMatrix(
     new T.Matrix4().makeBasis(x, y, z),
@@ -462,6 +527,33 @@ function setGrip(arms, paddle, local, normal, bendSide, amount) {
     shoulder.quaternion.clone().multiply(elbow.quaternion).invert(),
   );
   paddle.quaternion.slerp(face, amount);
+}
+// Give a jammed ball space in front of the chest. Move the hips under
+// the turning torso, leaving the simulated player's court position untouched.
+function clearBlade(body, x, y, z, side, weight) {
+  const center = vec(x, y, z + 0.092);
+  const p = vec(),
+    away = vec();
+  for (const [height, back, radius] of [
+    [0.118, 0, 0.429],
+    [0.39, 0, 0.456],
+    [0.752, -0.043, 0.481],
+  ]) {
+    p.set(0, height, back)
+      .applyQuaternion(body.quaternion)
+      .add(body.position)
+      .sub(center);
+    const need = radius * radius - p.lengthSq();
+    if (need <= 0) continue;
+    away.set(p.x - 0.084 * side, 0, p.z + 0.076);
+    if (away.lengthSq() < 1e-6) away.set(-side, 0, 1);
+    away.normalize();
+    const dot = p.dot(away);
+    body.position.addScaledVector(
+      away,
+      weight * (Math.sqrt(dot * dot + need) - dot),
+    );
+  }
 }
 export function athlete(
   scene,
@@ -492,8 +584,10 @@ export function athlete(
   const arms = [-1, 1].map((s) => makeArm(body, s, skin, shirt, trim));
   const paddle = bat(arms[1].elbow, tint || accent, tint || trim);
   const shadow = softShadow(root, 1.09, 0.62, 0.45);
-  let phase = 0,
-    run = 0;
+  paddle.name = "paddle";
+  body.name = "torso";
+  for (const { s, shoe } of legs)
+    shoe.name = s < 0 ? "left shoe" : "right shoe";
   const animate = (
     data,
     t,
@@ -506,49 +600,76 @@ export function athlete(
   ) => {
     const vel = data.velocity,
       speed = vel.length();
-    run = damp(run, Math.min(1, speed / 4.3), 17, dt);
-    phase += dt * (8 + run * 8);
-    const f = clamp(data.swing / 0.38, 0, 1);
-    const follow = Math.sin((1 - f) * pi);
-    const strike = T.MathUtils.smoothstep(f, 0.36, 0.91);
-    const { x, y, z } = data.reach;
-    const bx = data.side * x,
-      bz = data.side * z;
-    const side = bx < -0.07 ? -1 : 1;
-    const slam = data.type === "smash" ? f : 0;
-    const spin = data.type === "spin" ? follow : 0,
+    // Tie the stride to travelled distance. Pausing a replay or skipping
+    // backwards cannot leave the feet on a later frame of the run cycle.
+    const run = smoothstep(speed, 0, 4.25);
+    const phase = data.stride * 3.73;
+    const {
+      f,
+      follow,
+      strike,
+      bx,
+      bz,
+      y,
+      side,
+      slam,
+      low,
+      lunge,
+      takeoff,
+      tx,
+      ty,
+      tz,
+    } = strokePose(data);
+    const spin = ["spin", "slice", "top"].includes(data.type) ? follow : 0,
       drop = data.type === "drop" || data.type === "dink" ? follow : 0;
+    const toX = (ball.x - data.pos.x) * data.side,
+      toZ = (ball.z - data.pos.z) * data.side;
     const near = incoming
-      ? 1 -
-        T.MathUtils.smoothstep((data.pos.z - ball.z) * data.side, 0.75, 2.65)
+      ? (1 - smoothstep(Math.abs(toZ + 0.44), 0.48, 2.34)) *
+        (1 - smoothstep(Math.abs(toX), 1.12, 2.1))
       : 0;
-    const prep = (1 - f) * Math.max(near * 0.67, charge);
+    const back = toX < -0.07 && incoming;
+    const split = near * (1 - f) * smoothstep(-toZ, 0.12, 0.62);
+    const scoopReady = split * (1 - smoothstep(ball.y, 0.47, 1.16));
+    const prep = (1 - f) * Math.max(near * 0.84, charge);
     const high =
       prep * (stroke === "smash" || (near > 0.24 && ball.y > 1.54) ? 1 : 0);
-    const low = Math.max(0, 0.85 - y) * strike;
     const cheer = Math.sin(Math.PI * (data.celebrate || 0));
-    const lunge = clamp((Math.abs(bx) - 0.84) * 1.55, 0, 1) * strike;
-    const jump = cheer * 0.12 + slam * clamp((y - 1.79) * 0.61, 0, 0.236);
-    const squat = 0.04 * charge + 0.02 * run + 0.17 * low + 0.17 * lunge;
+    const jump = cheer * 0.12 + 0.235 * takeoff;
+    const squat =
+      0.047 * charge +
+      0.04 * run +
+      0.213 * low +
+      (0.159 * lunge + 0.025 * near) * (1 - takeoff) +
+      0.121 * scoopReady;
     const bob =
       0.012 * Math.sin(t * 2.7) + run * 0.036 * Math.abs(Math.sin(phase));
     root.position.copy(data.pos);
     shadow.material.opacity = 0.45 - jump * 0.9;
     body.position.set(
-      clamp(bx * 0.22, -0.24, 0.24) * strike + side * lunge * 0.25,
-      0.798 + bob + jump - squat,
-      Math.min(0, bz * 0.18) * strike,
+      bx * (0.226 * strike + 0.205 * lunge) + clamp(toX, -1, 1) * near * 0.135,
+      0.793 + bob + jump - squat,
+      bz * (0.22 * strike + 0.159 * lunge) - 0.077 * near - 0.082 * scoopReady,
     );
     body.rotation.order = "YXZ";
     body.rotation.x =
-      -0.103 - 0.16 * prep - 0.12 * run - 0.42 * low - 0.21 * slam * follow;
+      -0.103 -
+      0.16 * prep -
+      0.087 * run -
+      0.61 * low -
+      0.19 * scoopReady -
+      0.18 * slam * follow +
+      clamp(bz * 0.23, -0.22, 0.127) * strike +
+      0.119 * takeoff;
     body.rotation.z =
       -clamp(bx * 0.41, -0.5, 0.5) * strike -
       clamp(vel.x * 0.03, -0.14, 0.14) * data.side;
     body.rotation.y =
-      -0.41 * prep +
-      follow * (0.72 + 0.32 * spin) * side +
-      (side < 0 ? 1.05 : 0.1) * strike;
+      (back ? 0.81 : -0.41) * prep +
+      follow * (0.59 + 0.31 * spin) * side +
+      (side < 0 ? 1.1 : 0.14) * strike -
+      0.28 * clamp(bz, -1, 1) * strike;
+    if (strike) clearBlade(body, tx, ty, tz, side, strike);
     head.rotation.y = clamp(
       (data.pos.x - ball.x) * data.side * 0.2 - body.rotation.y * 0.65,
       -0.81,
@@ -564,21 +685,30 @@ export function athlete(
     hairTail.rotation.z = -vel.x * 0.058 * data.side + follow * 0.36;
     // Foot plants and lateral shuffle. Both soles stay flat when grounded.
     for (const { leg, knee, shoe, s } of legs) {
-      const stride = s * Math.sin(phase) * run,
-        up = Math.max(0, s * Math.cos(phase)) * run;
+      const stride = s * Math.sin(phase) * run * (1 - 0.68 * lunge),
+        up = Math.max(0, s * Math.cos(phase)) * run * (1 - 0.73 * lunge);
       const vx = (vel.x * data.side) / Math.max(speed, 0.1),
         vz = (vel.z * data.side) / Math.max(speed, 0.1);
-      const widen = 0.066 + 0.057 * charge + 0.062 * low;
+      const widen = 0.073 + 0.047 * charge + 0.044 * low + 0.058 * near;
       const plant = vec(
         s * (0.137 + widen) +
-          vx * stride * 0.224 +
-          strike * bx * (Math.sign(bx) === s ? 0.28 : 0.09),
-        0.088 + up * 0.183 + jump,
-        stride * vz * 0.28 +
-          0.045 * s +
-          strike * bz * (side === s ? 0.23 : 0.05),
+          vx * stride * 0.142 +
+          strike * bx * (side === s ? 0.44 : 0.113),
+        0.088 + up * 0.175 + jump,
+        stride * vz * 0.273 +
+          0.046 * s +
+          strike * bz * (side === s ? 0.51 : 0.135),
       );
       leg.position.copy(body.position).add(vec(s * 0.123, -0.061, 0));
+      // Constrain the trailing foot in the ground plane. A saturated
+      // leg joint otherwise lifts the whole shoe above the court.
+      const d = plant.clone().sub(leg.position);
+      const horizontal = Math.hypot(d.x, d.z);
+      const span = Math.sqrt(Math.max(0, 0.684 ** 2 - d.y ** 2));
+      if (horizontal > span) {
+        plant.x = leg.position.x + (d.x * span) / horizontal;
+        plant.z = leg.position.z + (d.z * span) / horizontal;
+      }
       bend(leg, knee, plant, vec(s * 0.39, 0, -1), 0.343, 0.344);
       // Ease the heel up for the rear foot on a long stride.
       shoe.quaternion
@@ -627,16 +757,59 @@ export function athlete(
     );
     if (strike > 0) {
       const inv = body.quaternion.clone().invert();
-      const local = vec(bx, y, bz + 0.065)
-        .sub(body.position)
+      const local = vec(tx, ty, tz).sub(body.position).applyQuaternion(inv);
+      const scoop = 1 - smoothstep(ty, 0.2, 0.39);
+      const preferred = vec(
+        side * (1 - 0.67 * slam - 0.95 * scoop),
+        clamp((y - 1.07) * 0.89, -0.81, 1.24) - 1.57 * scoop,
+        0,
+      ).applyQuaternion(inv);
+      const normal = vec(
+        data.faceX,
+        Math.max(data.faceY, -0.69 + 0.35 * scoop),
+        1,
+      )
+        .normalize()
         .applyQuaternion(inv);
       setGrip(
         arms,
         paddle,
         local,
-        vec(0, slam * 0.52 - 0.17, 1).applyQuaternion(inv),
+        normal,
+        preferred,
         side,
         strike,
+        vec(0, 1, 0).applyQuaternion(inv),
+        ty,
+      );
+    } else if (split > 0.02) {
+      // Load for the incoming shot before the physics step that returns it.
+      // The racket comes across early on the backhand and stays above the
+      // floor when waiting for a low bounce.
+      const inv = body.quaternion.clone().invert(),
+        s = back ? -1 : 1;
+      const targetY = clamp(ball.y + 0.11, 0.37, 1.92);
+      const target = vec(
+        clamp(toX + s * 0.14, -1.05, 1.05),
+        targetY,
+        -0.43 - 0.14 * high,
+      )
+        .sub(body.position)
+        .applyQuaternion(inv);
+      const preferred = vec(s * 0.87, targetY - 1.15, 0).applyQuaternion(inv);
+      const normal = vec(0.13 * s, -0.23, 1)
+        .normalize()
+        .applyQuaternion(inv);
+      setGrip(
+        arms,
+        paddle,
+        target,
+        normal,
+        preferred,
+        s,
+        split * 0.76,
+        vec(0, 1, 0).applyQuaternion(inv),
+        targetY,
       );
     }
   };

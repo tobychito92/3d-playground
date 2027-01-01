@@ -1,3 +1,4 @@
+import { strokePose } from "./stroke.mjs";
 import { landmarks } from "./canvas-venues.js";
 import { Matrix4, MathUtils } from "three";
 import { CourtCamera } from "./court-camera.js";
@@ -441,14 +442,39 @@ export class CanvasCourt extends CourtCamera {
         : accent;
     const [x, y, s, d] = this.point(p.pos.x, 0, p.pos.z);
     if (d <= 0.4) return;
-    const pace = clamp(p.velocity.length() / 4, 0, 1);
-    const run = Math.sin(m.clock * 16) * pace;
-    const swing = clamp(p.swing / 0.38, 0, 1);
-    const high = p.type === "smash";
-    const leap = high ? swing * 0.14 : 0;
-    const bob =
-      leap + 0.024 * Math.abs(run) + 0.009 * Math.sin(this.clock * 3.8);
-    const lean = clamp(0.026 * p.velocity.x, -0.13, 0.13);
+    const pace = MathUtils.smoothstep(p.velocity.length(), 0, 4.25);
+    const run = Math.sin(p.stride * 3.73) * pace;
+    const {
+      strike,
+      follow,
+      low,
+      lunge,
+      takeoff,
+      tx,
+      ty,
+      tz,
+      side: handSide,
+    } = strokePose(p);
+    const leap = 0.235 * takeoff;
+    const bob = leap + 0.024 * Math.abs(run) + 0.009 * Math.sin(m.clock * 3.8);
+    const lean =
+      clamp(0.026 * p.velocity.x, -0.13, 0.13) +
+      p.reach.x * (0.22 * strike + 0.18 * lunge);
+    const squat = 0.165 * low + 0.112 * lunge;
+    // Project the actual shot into the player's local drawing coordinates,
+    // including perspective on front and backhand contacts.
+    const [hitX, hitY] = this.point(
+      p.pos.x + p.side * tx,
+      ty,
+      p.pos.z + p.side * tz,
+    );
+    const handle = handSide * p.side;
+    const angle = Math.atan2(
+      handle * Math.max(0.06, 0.68 - takeoff * 0.6),
+      ty - 1.01,
+    );
+    const wristX = (hitX - x) / s - 0.31 * Math.sin(angle);
+    const wristY = (hitY - y) / s + bob + 0.31 * Math.cos(angle);
     const overhead = this.layout === "replay" && this.angle === 1;
     c.save();
     c.translate(x, y - bob * s);
@@ -484,16 +510,24 @@ export class CanvasCourt extends CourtCamera {
       oval(c, hair, 0, 0, 0.26);
       oval(c, back ? cream : shirt, 0, -0.05 * batting, 0.254);
       oval(c, trim, 0, -0.26 * batting, 0.22, 0.076);
-      paddle(0.41 * batting, -0.24 * batting, batting * (0.8 + 0.5 * swing));
+      const hx = MathUtils.lerp(0.41 * batting, wristX, strike),
+        hy = MathUtils.lerp(-0.24 * batting, wristY, strike);
+      line(c, skin, 0.119, [0.216 * batting, 0], [hx, hy]);
+      paddle(hx, hy, MathUtils.lerp(batting * 0.8, angle, strike));
       c.restore();
       return;
     }
     for (const side of [-1, 1]) {
-      const foot = side * (0.228 + 0.15 * run);
+      const foot =
+        side * (0.228 + 0.11 * run + 0.04 * low) +
+        p.reach.x * strike * (side === handle ? 0.45 : 0.11);
       const lifted = 0.145 * Math.max(0, -side * run);
       const ankle = [foot, -0.115 - lifted],
-        knee = [foot + side * 0.026, -0.442 - lifted * 0.62];
-      line(c, skin, 0.154, [side * 0.126, -0.79], knee);
+        knee = [
+          foot + side * 0.026 + lean * 0.24,
+          -0.442 - lifted * 0.62 + squat * 0.58,
+        ];
+      line(c, skin, 0.154, [side * 0.126 + lean, -0.79 + squat], knee);
       line(c, skin, 0.136, knee, ankle);
       line(c, cream, 0.15, [foot, -0.25 - lifted], ankle);
       line(
@@ -506,10 +540,22 @@ export class CanvasCourt extends CourtCamera {
       oval(c, ink, foot + side * 0.025, -0.035 - lifted, 0.153, 0.055);
       oval(c, cream, foot + side * 0.025, -0.075 - lifted, 0.151, 0.078);
       oval(c, accent, foot, -0.064 - lifted, 0.117, 0.03);
-      line(c, ink, 0.236, [side * 0.113, -0.753], [side * 0.18, -0.589]);
-      line(c, trim, 0.024, [side * 0.215, -0.793], [side * 0.27, -0.575]);
+      line(
+        c,
+        ink,
+        0.236,
+        [side * 0.113 + lean, -0.753 + squat],
+        [side * 0.18 + lean * 0.6, -0.589 + squat * 0.69],
+      );
+      line(
+        c,
+        trim,
+        0.024,
+        [side * 0.215 + lean, -0.793 + squat],
+        [side * 0.27 + lean * 0.6, -0.575 + squat * 0.69],
+      );
     }
-    c.translate(lean, 0);
+    c.translate(lean, squat);
     const ready =
       m.phase === "ready" &&
       (p === m.you || p === m.cpu) &&
@@ -518,16 +564,13 @@ export class CanvasCourt extends CourtCamera {
     const free = ready
       ? serve
       : [-0.486 * batting, -0.87 + 0.12 * run - 0.14 * charge];
-    const hitX = p.reach.x || 0.67 * batting;
-    const contactY = clamp(p.reach.y || 1, 0.23, 2.17);
     const hand = [
-      (0.573 + 0.07 * charge) * batting * (1 - swing) +
-        swing * (hitX * 0.73 - lean),
-      -1 +
-        0.12 * run +
-        0.12 * charge +
-        swing * (1 - contactY + (high ? 0.24 : 0)) -
-        0.27 * Math.sin(swing * 3),
+      MathUtils.lerp((0.573 + 0.07 * charge) * batting, wristX - lean, strike),
+      MathUtils.lerp(
+        -1 + 0.12 * run + 0.12 * charge - 0.235 * follow,
+        wristY - squat,
+        strike,
+      ),
     ];
     for (const sign of [-1, 1]) {
       const handPos = sign === batting ? hand : free;
@@ -591,11 +634,8 @@ export class CanvasCourt extends CourtCamera {
     oval(c, back ? cream : shirt, 0, -1.593, 0.262, 0.037);
     oval(c, accent, 0, -1.816, 0.03, 0.018);
     if (back) oval(c, hair, 0, -1.572, 0.087, 0.045);
-    paddle(
-      ...hand,
-      batting * (1.03 - 0.55 * charge) +
-        swing * (high ? -1 : hitX * 1.08 - batting * 0.9),
-    );
+    const resting = batting * (1.03 - 0.55 * charge - 0.37 * follow);
+    paddle(...hand, MathUtils.lerp(resting, angle, strike));
     for (const pt of [free, hand]) oval(c, "#ffbd88", ...pt, 0.084);
     c.restore();
   }

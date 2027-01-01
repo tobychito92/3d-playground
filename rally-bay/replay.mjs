@@ -18,6 +18,11 @@ function pose(out, a, b, t) {
   out.velocity.lerpVectors(a.velocity, b.velocity, t);
   out.side = a.side;
   out.type = a.type;
+  out.stride = MathUtils.lerp(a.stride, b.stride, t);
+  out.volley = a.volley;
+  out.pace = a.pace;
+  out.faceX = a.faceX;
+  out.faceY = a.faceY;
   out.reach.copy(a.reach);
   out.swing = b.swing > a.swing ? a.swing : MathUtils.lerp(a.swing, b.swing, t);
 }

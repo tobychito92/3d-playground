@@ -62,9 +62,12 @@ export function move(actor, dx, dz, speed, accel, dt) {
   const u = Math.min(1, (dt * accel) / Math.max(0.001, Math.hypot(ax, az)));
   velocity.x += ax * u;
   velocity.z += az * u;
+  const x = pos.x,
+    z = pos.z;
   pos.addScaledVector(velocity, dt);
   pos.x = clamp(pos.x, -4.26, 4.26);
   pos.z = side * clamp(side * pos.z, 0.48, 8.72);
+  actor.stride = (actor.stride ?? 0) + Math.hypot(pos.x - x, pos.z - z);
 }
 function approach(cpu, goal, level, dt, pace = 1) {
   const { pos: p } = cpu;
