@@ -80,7 +80,13 @@ export class CanvasCourt extends CourtCamera {
     });
     this.vp = new Matrix4();
     this.trail = [];
-    this.fx = { sample: (m) => this.sample(m) };
+    this.fx = {
+      sample: (m) => this.sample(m),
+      endReplay: () => {
+        this.impact = null;
+        this.trail.length = 0;
+      },
+    };
     this.resize();
   }
   resize(reset = true) {
@@ -133,7 +139,16 @@ export class CanvasCourt extends CourtCamera {
   drawReplay(m, dt) {
     this.clock += dt;
     this.replayCamera(m);
+    this.trail.length = 0;
+    for (const sample of m.trail) this.sample(sample);
     this.sample(m);
+    this.impact = m.impact
+      ? {
+          x: m.impact.point.x,
+          z: m.impact.point.z,
+          t: this.clock - m.bounceAge,
+        }
+      : null;
     this.paint(m, null, 0);
   }
   // The fourth coordinate carries the camera depth. Clip the ground before

@@ -68,7 +68,11 @@ function pickle(scene) {
     p.copy(b);
     if (game.phase === "ready")
       p.y += 0.012 * Math.sin(t * 2.7) + (game.server ? 0 : 0.125 * charge);
-    if (game.live) {
+    if (game.strike) {
+      const elapsed = game.clock - game.strike.clock;
+      ball.rotation.x = elapsed * (game.receiving ? 1 : -1) * 13;
+      ball.rotation.y = elapsed * (game.type === "spin" ? 34 : 6);
+    } else if (game.live) {
       ball.rotation.x += dt * (game.receiving ? 1 : -1) * 13;
       ball.rotation.y += dt * (game.type === "spin" ? 34 : 6);
     }
@@ -232,6 +236,9 @@ function sparkles(scene) {
         vec[i * 3 + 2] = Math.sin(a * 3) * 1.96;
       }
     },
+    clear() {
+      since = -1;
+    },
     draw(t) {
       const d = t - since;
       points.visible = d < 0.235 && d >= 0;
@@ -262,7 +269,20 @@ export function effects(scene) {
   let bounce = -1;
   return {
     sample: path.sample,
-    reset: path.reset,
+    endReplay() {
+      bounce = -1;
+      path.reset("drive");
+      sparks.clear();
+    },
+    replay(m, t) {
+      path.reset(m.type);
+      for (const sample of m.trail) path.sample(sample);
+      path.sample(m);
+      sparks.burst(t - (m.clock - m.strike.clock), m.strike.ball, m.type);
+      bounce = m.impact ? t - m.bounceAge : -1;
+      if (m.impact)
+        splash.position.set(m.impact.point.x, 0.013, m.impact.point.z);
+    },
     hit(m, t) {
       path.reset(m.type);
       path.sample(m);

@@ -120,11 +120,7 @@ export class View extends CourtCamera {
   drawReplay(m, dt) {
     const { cam, prefs } = this;
     this.replayCamera(m);
-    if (this.lastReplayShot !== m.shots) {
-      this.lastReplayShot = m.shots;
-      this.fx.reset(m.type);
-    }
-    this.fx.sample(m);
+    this.fx.replay(m, this.clock + dt);
     this.clock += dt;
     const theme = m.mode === "cup" ? m.stage : (this.game.roomSky ?? prefs.sky);
     this.env.update(

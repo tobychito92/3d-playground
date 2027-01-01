@@ -6,6 +6,7 @@ import { club } from "./club.js";
 import { nickname } from "./friend-room.mjs";
 import { restore, award, equip, train, venues, gear, tour } from "./career.mjs";
 import { Review } from "./review.mjs";
+import { replayPanel } from "./replay-panel.js";
 import { Replay } from "./replay.mjs";
 import { Match, modes } from "./match.mjs";
 import { levels, rivals } from "./opponent.mjs";
@@ -90,6 +91,7 @@ function save() {
     localStorage.setItem(storageKey, JSON.stringify(prefs));
   } catch {}
 }
+const playback = replayPanel($, put);
 const rolling = new Replay();
 const review = new Review();
 let replay = rolling,
@@ -800,6 +802,7 @@ function event(what, m) {
     if (m.shots === 1) rolling.clear();
     rolling.add(m, true);
   }
+  if (what === "bounce" || what === "cord") rolling.add(m, true);
   if (what === "point") {
     rolling.add(m, true);
     review.point(m, rolling);
@@ -956,24 +959,32 @@ document.addEventListener("click", (e) => {
     playReplay(review.log[Number(cmd.slice(5))]?.clip);
   } else if (cmd === "leave") stopReplay();
   else if (cmd === "angle") view.angle = ((view.angle || 0) + 1) % 3;
-  else if (cmd === "rotate") {
+  else if (cmd === "route") playback.route();
+  else if (cmd === "prevStroke" || cmd === "nextStroke") {
+    replay.jump(cmd === "prevStroke" ? -1 : 1);
+    view.resetReplay();
+  } else if (cmd === "rotate") {
     rotation = (rotation + 1) % 3;
     put("#spinMode", ["側旋", "上旋", "下旋"][rotation] + " ↻");
   } else if (cmd?.startsWith("profile")) {
     prefs.profile = Number(cmd.slice(7)) - 1;
     modal("settings");
   } else if (cmd === "rate") {
-    replay.speed = replay.speed === 0.5 ? 1 : 0.5;
+    replay.speed = replay.speed === 0.5 ? 1 : replay.speed === 1 ? 0.25 : 0.5;
     put("#rate", replay.speed + "×");
   } else if (cmd === "run") {
-    if (replay.elapsed >= replay.duration) replay.elapsed = 0;
+    if (replay.elapsed >= replay.duration) {
+      replay.elapsed = 0;
+      view.resetReplay();
+    }
     replay.playing = !replay.playing;
   } else if (cmd === "lobby") lobby();
   else if (cmd === "retry" || cmd === "restart")
     begin(game.mode, game.rallyScoring);
   else if (cmd === "close") dismiss();
   else if (cmd) modal(cmd);
-  controls();
+  if (replay.active) needsDraw = true;
+  else controls();
   fx.play("tap");
 });
 function press(type, id) {
@@ -1025,7 +1036,25 @@ window.onkeydown = (e) => {
   if (menu.open) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (replay.active) {
-    if (e.code === "Escape") stopReplay();
+    if (e.code === "Escape") {
+      if (!e.repeat) stopReplay();
+      e.preventDefault();
+    } else if (
+      e.target.id !== "seek" &&
+      (e.code === "ArrowRight" ||
+        e.code === "ArrowLeft" ||
+        e.code === "Home" ||
+        e.code === "End")
+    ) {
+      e.preventDefault();
+      if (e.code === "Home" || e.code === "End")
+        replay.seek(e.code === "Home" ? 0 : replay.duration);
+      else replay.jump(e.code === "ArrowLeft" ? -1 : 1);
+      view.resetReplay();
+    } else if (e.code === "Space" && !e.target.closest("button")) {
+      e.preventDefault();
+      if (!e.repeat) $("#run").click();
+    }
     return;
   }
   if (
@@ -1310,11 +1339,13 @@ function playReplay(clip = rolling) {
   if (menu.open) menu.close();
   $("#play").hidden = true;
   $("#replay").hidden = false;
-  put("#rate", "0.5×");
+  playback.start(replay);
   view.resetReplay();
 }
 function stopReplay() {
   replay.active = false;
+  playback.clear();
+  view.fx.endReplay();
   reset();
   $("#play").hidden = false;
   $("#replay").hidden = true;
@@ -1326,8 +1357,7 @@ function stopReplay() {
   } else if (game.phase === "done") modal("result");
 }
 $("#seek").oninput = (e) => {
-  replay.elapsed = replay.duration * (e.target.value / 1000);
-  replay.playing = false;
+  replay.seek(replay.duration * (e.target.value / 1000));
   view.resetReplay();
 };
 function frameLoop(now) {
@@ -1351,34 +1381,7 @@ function frameLoop(now) {
     const previous = replay.elapsed;
     const frame = replay.tick(real);
     view.drawReplay(frame, replay.elapsed - previous);
-    put(
-      "#shotType",
-      (frame.partnerHit
-        ? frame.receiving
-          ? "對方"
-          : "隊友"
-        : frame.receiving
-          ? frame.drill
-            ? "教練"
-            : frame.mode === "friends"
-              ? online.rival
-              : rivals[frame.level].name
-          : "你") +
-        " · " +
-        names[frame.type] +
-        "  " +
-        frame.speed +
-        " km/h",
-    );
-    put(
-      "#run",
-      replay.playing
-        ? "暫停"
-        : replay.elapsed >= replay.duration
-          ? "再睇"
-          : "播放",
-    );
-    $("#seek").value = (1000 * replay.elapsed) / replay.duration;
+    playback.show(frame, online.rival);
     requestAnimationFrame(frameLoop);
     return;
   }

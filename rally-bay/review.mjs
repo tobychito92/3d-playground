@@ -149,7 +149,7 @@ export class Review {
         m.phase === "done" ? "返回賽果" : "返回暫停選單",
         true,
       ) +
-      '<p>最新一球排頭。可重播最近 6 球同最長來回，每段保留最後幾秒。</p><div class="decisions">' +
+      '<p>最新一球排頭。可重播最近 6 球同最長來回，撳重播後可逐拍睇球路。</p><div class="decisions">' +
       list +
       "</div>"
     );

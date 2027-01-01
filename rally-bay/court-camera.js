@@ -49,32 +49,62 @@ export class CourtCamera {
   }
   resetReplay() {
     this.layout = "";
-    this.lastReplayShot = -1;
+    this.lastAngle = -1;
   }
   replayCamera(m) {
-    const cam = this.cam;
-    const portrait = cam.aspect < 0.92;
-    if (this.layout !== "replay") {
-      cam.clearViewOffset();
-      cam.aspect = innerWidth / innerHeight;
-      cam.fov = portrait ? 71 : 54;
-      cam.updateProjectionMatrix();
-      this.layout = "replay";
-    }
-    cam.position.set(
-      portrait ? 1.05 : 5.1,
-      portrait ? 9.75 : 6.9,
-      portrait ? 12.9 : 11.92,
-    );
-    cam.lookAt(m.ball.x * 0.15, 0.48, 2.5);
-    if (this.angle === 1) {
-      cam.position.set(0, portrait ? 17 : 15, 0.01);
-      cam.lookAt(0, 0, 0);
-    }
-    if (this.angle === 2) {
+    const cam = this.cam,
+      w = innerWidth,
+      h = innerHeight;
+    const portrait = w / h < 0.92;
+    const angle = this.angle || 0;
+    if (this.layout === "replay" && this.lastAngle === angle && angle !== 2)
+      return;
+    this.lastAngle = angle;
+    this.layout = "replay";
+    cam.zoom = 1;
+    cam.clearViewOffset();
+    cam.aspect = w / h;
+    cam.fov = portrait ? 71 : 54;
+    cam.updateProjectionMatrix();
+    if (angle === 2) {
       cam.position.set(m.ball.x + 3, 3.6, m.ball.z + 4.6);
       cam.lookAt(m.ball.x, 0.6, m.ball.z);
+      return;
     }
+    if (angle === 1) {
+      cam.position.set(0, portrait ? 17 : 15, 0.01);
+      cam.lookAt(0, 0, 0);
+    } else {
+      cam.position.set(
+        portrait ? 1.05 : 5.1,
+        portrait ? 9.75 : 6.9,
+        portrait ? 12.9 : 11.92,
+      );
+      cam.lookAt(0, 0.48, 2.5);
+    }
+    // Fit both baselines to the space between the title and transport,
+    // including room for heads on the far side and shoes behind the line.
+    cam.updateMatrixWorld();
+    const bounds = new T.Box3(),
+      point = new T.Vector3();
+    for (const x of [-3.36, 3.36])
+      for (const z of [-7.5, 7.5])
+        for (const y of [0, 2.14])
+          bounds.expandByPoint(point.set(x, y, z).project(cam));
+    const top =
+      1 -
+      2 * Math.min(0.21, Math.max(0.077, (h <= 510 && w > h ? 51 : 70) / h));
+    const bottom =
+      -1 +
+      2 * Math.min(0.35, Math.max(0.13, (h <= 510 && w > h ? 90 : 122) / h));
+    const { min, max } = bounds;
+    cam.zoom = Math.min(
+      1.92 / (max.x - min.x),
+      (top - bottom) / (max.y - min.y),
+    );
+    const dx = (-cam.zoom * (min.x + max.x)) / 2;
+    const dy = (top + bottom - cam.zoom * (min.y + max.y)) / 2;
+    cam.setViewOffset(w, h, (-dx * w) / 2, (dy * h) / 2, w, h);
   }
   camera(dt, home, kit) {
     const { cam, pos, focus, game: m } = this;
@@ -85,6 +115,7 @@ export class CourtCamera {
     const change = layout !== this.layout;
     if (change) {
       this.layout = layout;
+      cam.zoom = 1;
       cam.clearViewOffset();
       cam.aspect = w / h;
       if (home) {

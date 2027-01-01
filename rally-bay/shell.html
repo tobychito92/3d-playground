@@ -120,7 +120,7 @@
           <svg aria-hidden="true"><use href="#mark" /></svg
           ><span>RALLY <i>BAY</i></span>
         </h1>
-        <div class="wordline">P I C K L E B A L L　5.6</div>
+        <div class="wordline">P I C K L E B A L L　5.7</div>
         <div
           id="difficulty"
           class="switch"
@@ -224,23 +224,107 @@
       </footer>
       <div id="movement"><kbd>WASD</kbd><span></span></div>
     </section>
-    <section id="replay" hidden>
+    <section id="replay" aria-label="逐拍重播" hidden>
       <div class="bar replay-title">
-        <b>REPLAY</b><span id="shotType"></span>
+        <b>REPLAY</b><strong id="hitCount"></strong><span id="shotType"></span>
       </div>
-      <div class="bar replay-track">
-        <button data-cmd="angle">視角</button
-        ><button id="run" data-cmd="run">暫停</button>
-        <input
-          type="range"
-          aria-label="重播進度"
-          id="seek"
-          min="0"
-          max="1000"
-          value="0"
-        />
-        <button id="rate" data-cmd="rate">0.5×</button>
-        <button data-cmd="leave">返回</button>
+      <div id="flight-map" hidden>
+        <svg
+          viewBox="-4.85 -9.1 9.7 18.2"
+          role="img"
+          aria-label="俯視球路，圓環代表落點"
+        >
+          <rect
+            x="-3.05"
+            y="-6.7"
+            width="6.1"
+            height="13.4"
+            fill="#155b8a"
+            stroke="#cadff1"
+            stroke-width=".065"
+          />
+          <path
+            d="M0 -6.7V6.7 M-3.05 -2.13H3.05V2.13H-3.05Z"
+            stroke="#cadff1"
+            stroke-width=".065"
+            fill="#11767e"
+          />
+          <path d="M-3.4 0H3.4" stroke="white" stroke-width=".13" />
+          <polyline
+            id="flight-line"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            stroke-dasharray=".18 .15"
+            stroke-width=".11"
+            fill="none"
+          />
+          <circle
+            id="flight-bounce"
+            r=".32"
+            stroke="#fff"
+            stroke-width=".113"
+            fill="none"
+          />
+          <g stroke="white" stroke-width=".095">
+            <circle id="flight-you" r=".32" fill="var(--kit)" />
+            <circle id="flight-mate" r=".27" fill="#3dccbb" />
+            <circle id="flight-cpu" r=".32" fill="var(--rival)" />
+            <circle id="flight-wing" r=".27" fill="#ff9d6e" />
+          </g>
+          <circle
+            id="flight-ball"
+            r=".255"
+            fill="var(--lime)"
+            stroke="#112342"
+            stroke-width=".075"
+          />
+        </svg>
+        <span id="flight-label"></span>
+      </div>
+      <div class="replay-track">
+        <div class="replay-timing">
+          <span id="elapsed"></span>
+          <div class="seek-wrap">
+            <div id="hitMarkers" aria-hidden="true"></div>
+            <input
+              type="range"
+              aria-label="重播進度"
+              id="seek"
+              min="0"
+              max="1000"
+              step="1"
+              value="0"
+            />
+          </div>
+          <span id="duration"></span>
+        </div>
+        <div class="replay-actions">
+          <button
+            id="prevStroke"
+            data-cmd="prevStroke"
+            aria-label="上一拍"
+            title="上一拍（←）"
+          >
+            <svg class="icon"><path d="M5 5v14M19 5v14L8 12z" /></svg>
+          </button>
+          <button id="run" data-cmd="run">暫停</button>
+          <button
+            id="nextStroke"
+            data-cmd="nextStroke"
+            aria-label="下一拍"
+            title="下一拍（→）"
+          >
+            <svg class="icon"><path d="M19 5v14M5 5v14l11-7z" /></svg>
+          </button>
+          <button id="rate" data-cmd="rate" aria-label="調整重播速度">
+            0.5×
+          </button>
+          <button data-cmd="angle" title="切換重播視角">視角</button>
+          <button id="flightToggle" data-cmd="route" aria-pressed="false">
+            球路
+          </button>
+          <button data-cmd="leave">返回</button>
+        </div>
       </div>
     </section>
     <dialog id="modal" aria-labelledby="title">

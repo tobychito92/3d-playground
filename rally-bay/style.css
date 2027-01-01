@@ -1065,6 +1065,7 @@ h2 {
 .replay-title {
   top: var(--top);
   font-size: 14px;
+  max-width: calc(100vw - var(--left) - var(--right));
 }
 .replay-title b {
   font:
@@ -1073,26 +1074,168 @@ h2 {
     sans-serif;
   color: var(--lime);
 }
+#hitCount {
+  color: #a1eaff;
+  font-variant-numeric: tabular-nums;
+}
+#shotType {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .replay-track {
   bottom: var(--bottom);
-  width: min(91vw, 510px);
-  padding: 7px;
+  width: min(calc(100vw - var(--left) - var(--right)), 560px);
+  padding: 5px 9px 8px;
+}
+.replay-actions,
+.replay-timing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.replay-timing {
+  font-size: 12px;
+  height: 33px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+#elapsed {
+  color: var(--lime);
 }
 .replay-track button {
   font-size: 14px;
   background: #ffffff1e;
   border-radius: 10px;
   min-height: 40px;
-  min-width: 54px;
+  flex: 1;
+  min-width: 0;
+}
+#run {
+  flex: 1.23;
+  background: #285692;
+}
+.replay-track button[aria-pressed="true"] {
+  background: #206e83;
 }
 .replay-track button:last-child {
   background: var(--lime);
   color: var(--ink);
 }
-#seek {
+.replay-actions button:focus-visible {
+  outline: 2px solid #fff;
+}
+.replay-actions button:disabled {
+  opacity: 0.37;
+}
+.seek-wrap {
   flex: 1;
-  min-width: 30px;
+  position: relative;
+  min-width: 35px;
+}
+#seek {
+  position: relative;
+  display: block;
+  margin: 0;
+  width: 100%;
+  height: 32px;
   accent-color: var(--lime);
+  cursor: pointer;
+}
+#hitMarkers {
+  position: absolute;
+  bottom: 4px;
+  left: 8px;
+  right: 8px;
+  height: 4px;
+  pointer-events: none;
+}
+#hitMarkers i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: #9bcfff;
+  border-radius: 50%;
+  transform: translate(-50%, 0);
+}
+#hitMarkers i.away {
+  background: #ff936d;
+}
+#flight-map {
+  position: fixed;
+  left: var(--left);
+  top: 44%;
+  transform: translateY(-50%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 4px 5px 9px;
+  pointer-events: none;
+  width: clamp(82px, min(22vw, 26vh), 158px);
+  text-align: center;
+}
+#flight-map svg {
+  display: block;
+  width: 100%;
+}
+#flight-label {
+  display: block;
+  white-space: nowrap;
+  font-size: clamp(11px, 1.9vmin, 14px);
+  color: var(--lime);
+}
+@media (max-width: 510px) {
+  .replay-actions,
+  .replay-title {
+    gap: 4px;
+  }
+  .replay-track {
+    padding: 2px 5px 5px;
+  }
+  .replay-track button {
+    font-size: 12px;
+  }
+  .replay-title {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .replay-title b {
+    font-size: 16px;
+  }
+  #flight-map {
+    top: calc(var(--top) + 45px);
+    transform: none;
+  }
+}
+@media (max-width: 365px) {
+  .replay-title b {
+    display: none;
+  }
+  .replay-actions {
+    gap: 2px;
+  }
+  #rate {
+    flex: 1.12;
+    font-size: 11px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .replay-track {
+    padding: 0 6px 5px;
+    width: min(calc(100vw - 2 * var(--left)), 485px);
+  }
+  .replay-title {
+    padding: 5px 11px;
+  }
+  .replay-track button {
+    min-height: 34px;
+  }
+  .replay-timing {
+    height: 27px;
+  }
+  #flight-map {
+    top: 39%;
+    width: clamp(72px, 22vh, 105px);
+  }
 }
 #tip[data-state="high"] {
   color: #ffbb87;
@@ -1152,13 +1295,6 @@ h2 {
   }
   #energy {
     width: 32px;
-  }
-  .replay-track button {
-    min-width: 41px;
-    font-size: 12px;
-  }
-  .replay-track {
-    gap: 4px;
   }
   #score {
     gap: 5px;

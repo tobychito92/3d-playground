@@ -1,17 +1,18 @@
 import { Vector3, MathUtils } from "three";
+
 const actor = () => ({
   pos: new Vector3(),
   velocity: new Vector3(),
   reach: new Vector3(),
 });
 const frame = () => ({
-  mate: actor(),
-  wing: actor(),
   you: actor(),
   cpu: actor(),
   ball: new Vector3(),
   target: new Vector3(),
+  landing: new Vector3(),
 });
+
 function pose(out, a, b, t) {
   out.pos.lerpVectors(a.pos, b.pos, t);
   out.velocity.lerpVectors(a.velocity, b.velocity, t);
@@ -20,68 +21,112 @@ function pose(out, a, b, t) {
   out.reach.copy(a.reach);
   out.swing = b.swing > a.swing ? a.swing : MathUtils.lerp(a.swing, b.swing, t);
 }
+const fields = [
+  "doubles",
+  "partnerHit",
+  "phase",
+  "clock",
+  "server",
+  "mode",
+  "level",
+  "stage",
+  "type",
+  "receiving",
+  "drill",
+  "bounced",
+  "live",
+  "goal",
+  "goalSize",
+  "speed",
+  "shots",
+  "serve",
+  "perfect",
+  "lastHand",
+  "cord",
+  "label",
+  "lastWon",
+  "serviceOnly",
+];
 function blend(out, a, b, t = 0) {
-  for (const key of [
-    "doubles",
-    "partnerHit",
-    "phase",
-    "clock",
-    "server",
-    "mode",
-    "level",
-    "stage",
-    "type",
-    "receiving",
-    "drill",
-    "bounced",
-    "live",
-    "goal",
-    "goalSize",
-    "speed",
-    "shots",
-  ])
-    out[key] = a[key];
+  for (const key of fields) out[key] = a[key];
   out.ball.lerpVectors(a.ball, b.ball, t);
   out.target.copy(a.target);
+  out.landing.copy(a.landing);
   if (a.doubles) {
-    pose(out.mate, a.mate, b.mate, t);
-    pose(out.wing, a.wing, b.wing, t);
+    pose((out.mate ??= actor()), a.mate, b.mate, t);
+    pose((out.wing ??= actor()), a.wing, b.wing, t);
   }
   pose(out.you, a.you, b.you, t);
   pose(out.cpu, a.cpu, b.cpu, t);
   return out;
 }
-// Record poses, not pixels or a second run of the AI. The fixed-size ring
-// contains just this rally, ending at the actual point of contact or landing.
+
+// Frames are immutable after capture. A completed clip shares its samples with
+// the recording until the next serve. No second copy of every pose is needed.
 export class Replay {
-  constructor(capacity = 324) {
-    this.ring = Array.from({ length: capacity }, frame);
+  constructor(capacity = 2048) {
+    this.capacity = Math.max(3, Math.floor(capacity));
     this.view = frame();
     this.clear();
   }
   clear() {
-    this.n = 0;
-    this.first = 0;
+    this.frames = [];
     this.last = -1;
     this.active = false;
     this.cursor = 0;
+    this.marks = [];
+    this.interval = 1 / 60;
+    this.duration = 0;
+    this.elapsed = 0;
+  }
+  get n() {
+    return this.frames.length;
   }
   at(i) {
-    return this.ring[(this.first + i) % this.ring.length];
+    return this.frames[i];
+  }
+  // On unusually long rallies, reduce the density of interpolated samples
+  // rather than throwing away the serve. Preserve turns at hits, bounces,
+  // and net contacts in preference to redundant positions in free flight.
+  compact() {
+    const candidates = [];
+    for (let i = 1; i < this.n - 1; i++) {
+      const a = this.at(i - 1),
+        b = this.at(i);
+      const rank =
+        a.shots !== b.shots
+          ? 3
+          : a.bounced !== b.bounced || a.cord !== b.cord
+            ? 2
+            : i % 2
+              ? 0
+              : 1;
+      candidates.push({ i, rank });
+    }
+    candidates.sort((a, b) => a.rank - b.rank);
+    const omit = new Set(
+      candidates.slice(0, Math.max(1, Math.floor(this.n / 3))).map((c) => c.i),
+    );
+    this.frames = this.frames.filter((_, i) => !omit.has(i));
+    this.interval = Math.min(0.125, this.interval * 1.67);
   }
   add(m, force = false) {
-    if (!force && m.clock - this.last < 1 / 60) return;
-    if (this.n === this.ring.length) {
-      this.first = (this.first + 1) % this.ring.length;
-      this.n--;
-    }
-    blend(this.at(this.n++), m, m);
+    if (m.clock < this.last || (!force && m.clock - this.last < this.interval))
+      return;
+    // A bounce and point may occur in the same physics substep.
+    if (m.clock === this.last && this.n) this.frames.pop();
+    if (this.n === this.capacity) this.compact();
+    const sample = blend(frame(), m, m);
+    if (sample.goal) sample.goal = Array.from(sample.goal);
+    this.frames.push(sample);
     this.last = m.clock;
   }
   snapshot() {
     if (this.n < 2 || this.last <= this.at(0).clock) return null;
-    const copy = new Replay(this.n);
-    for (let i = 0; i < this.n; i++) copy.add(this.at(i), true);
+    const copy = new Replay(this.capacity);
+    copy.frames = this.frames.slice();
+    copy.last = this.last;
+    copy.interval = this.interval;
     return copy;
   }
   start() {
@@ -92,18 +137,84 @@ export class Replay {
     this.elapsed = 0;
     this.cursor = 0;
     this.playing = true;
+    this.marks = [];
+    let mark;
+    for (let i = 0; i < this.n; i++) {
+      const f = this.at(i),
+        time = f.clock - this.at(0).clock;
+      if (!mark || mark.shots !== f.shots) {
+        mark = {
+          time,
+          shots: f.shots,
+          receiving: f.receiving,
+          start: i,
+          end: i,
+          bounce: null,
+        };
+        this.marks.push(mark);
+      }
+      if (f.bounced && mark.bounce == null)
+        mark.bounce = { time, point: f.landing };
+      mark.end = i;
+    }
     return true;
+  }
+  get markIndex() {
+    return this.markAt(this.elapsed);
+  }
+  markAt(time) {
+    let lo = 0,
+      hi = this.marks.length;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.marks[mid].time <= time + 1e-8) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  }
+  seek(time) {
+    this.playing = false;
+    this.elapsed = MathUtils.clamp(time, 0, this.duration);
+  }
+  jump(direction) {
+    const i = this.markIndex;
+    if (direction < 0) {
+      const rewind = this.elapsed - this.marks[i].time > 0.22;
+      this.seek(this.marks[rewind ? i : Math.max(i - 1, 0)].time);
+    } else this.seek(this.marks[i + 1]?.time ?? this.duration);
   }
   read(t) {
     const clock = this.at(0).clock + MathUtils.clamp(t, 0, this.duration);
-    while (this.cursor > 0 && this.at(this.cursor).clock > clock) this.cursor--;
-    while (this.cursor + 1 < this.n && this.at(this.cursor + 1).clock <= clock)
-      this.cursor++;
-    const a = this.at(this.cursor),
-      b = this.at(Math.min(this.cursor + 1, this.n - 1));
-    const f = a === b ? 0 : (clock - a.clock) / (b.clock - a.clock);
+    // A small tolerance lets time offsets return precisely to their own hit.
+    let lo = 0,
+      hi = this.n;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.at(mid).clock <= clock + 1e-8) lo = mid;
+      else hi = mid;
+    }
+    this.cursor = lo;
+    const a = this.at(lo),
+      b = this.at(Math.min(lo + 1, this.n - 1));
+    const f =
+      a === b
+        ? 0
+        : MathUtils.clamp((clock - a.clock) / (b.clock - a.clock), 0, 1);
     const v = blend(this.view, a, b, f);
     v.clock = clock;
+    // Rebuild the last fraction of this flight from the recording. A seek
+    // must not draw a trail connecting two unrelated points in the rally.
+    const mark = this.marks[this.markAt(t)];
+    v.trail ??= [];
+    v.trail.length = 0;
+    if (mark) {
+      v.strike = this.at(mark.start);
+      v.impact = mark.bounce && mark.bounce.time <= t ? mark.bounce : null;
+      v.bounceAge = v.impact ? t - v.impact.time : Infinity;
+      for (let i = lo; i >= mark.start && clock - this.at(i).clock < 0.16; i--)
+        v.trail.push(this.at(i));
+      v.trail.reverse();
+    }
     return v;
   }
   tick(dt) {

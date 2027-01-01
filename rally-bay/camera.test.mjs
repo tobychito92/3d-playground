@@ -56,3 +56,41 @@ test("Adaptive camera recovers resolution and retains user quality", () => {
   prefs.quality = 0;
   assert.equal(view.lite, true);
 });
+test("Replay fits both baselines above the transport, then restores the playing camera", () => {
+  for (const [w, h] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [844, 390],
+    [1024, 768],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    globalThis.innerWidth = w;
+    globalThis.innerHeight = h;
+    const m = new Match(seed(11));
+    m.input();
+    const camera = new CourtCamera(m, { motion: false, quality: 1 });
+    camera.camera(0.016, false, false);
+    const playing = camera.cam.projectionMatrix.clone();
+    for (const angle of [0, 1, 2, 0]) {
+      camera.angle = angle;
+      camera.replayCamera(m);
+      camera.cam.updateMatrixWorld();
+      if (angle === 2) continue;
+      for (const x of [-3.28, 3.28])
+        for (const z of [-7.29, 7.29])
+          for (const y of [0, 2.04]) {
+            const projected = new Vector3(x, y, z).project(camera.cam);
+            const top = (1 - projected.y) * h * 0.5;
+            assert.ok(Math.abs(projected.x) < 0.99);
+            assert.ok(
+              top >= (h < 511 ? 47 : 58) && top <= h - (h < 511 ? 83 : 104),
+              [w, h, angle, x, y, z, top].join(","),
+            );
+          }
+    }
+    camera.camera(0.016, false, false);
+    assert.ok(camera.cam.projectionMatrix.equals(playing));
+  }
+});
