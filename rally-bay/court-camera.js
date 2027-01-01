@@ -106,10 +106,47 @@ export class CourtCamera {
     const dy = (top + bottom - cam.zoom * (min.y + max.y)) / 2;
     cam.setViewOffset(w, h, (-dx * w) / 2, (dy * h) / 2, w, h);
   }
-  camera(dt, home, kit) {
-    const { cam, pos, focus, game: m } = this;
+  halves(dt, inputs) {
     const w = innerWidth,
       h = innerHeight,
+      wide = w > h;
+    const a = wide ? Math.floor(w / 2) : w,
+      b = wide ? h : Math.floor(h / 2);
+    if (
+      this.panes?.[1].rig.game !== this.game.other ||
+      this.panes[0].w !== a ||
+      this.panes[0].h !== b ||
+      this.panes[1].w !== (wide ? w - a : w) ||
+      this.panes[1].h !== (wide ? h : h - b)
+    ) {
+      this.panes = [
+        { x: 0, y: 0, w: a, h: b, rig: new CourtCamera(this.game, this.prefs) },
+        {
+          x: wide ? a : 0,
+          y: wide ? 0 : b,
+          w: wide ? w - a : w,
+          h: wide ? h : h - b,
+          rig: new CourtCamera(this.game.other, this.prefs),
+        },
+      ];
+    }
+    this.layout = "split";
+    for (let i = 0; i < 2; i++) {
+      const pane = this.panes[i],
+        rig = pane.rig;
+      rig.clock = this.clock;
+      rig.shake = this.shake;
+      rig.camera(dt, false, false, pane);
+      const { held, charge, aim } = inputs[i];
+      pane.guide = rig.guide(held, charge, aim);
+    }
+    this.shake = damp(this.shake, 0, 19, dt);
+    return this.panes;
+  }
+  camera(dt, home, kit, pane) {
+    const { cam, pos, focus, game: m } = this;
+    const w = pane?.w ?? innerWidth,
+      h = pane?.h ?? innerHeight,
       portrait = w <= h;
     const layout = kit ? "kit" : home ? "home" : "play";
     const change = layout !== this.layout;
@@ -137,7 +174,9 @@ export class CourtCamera {
       } else {
         // Keep high lobs below the score strip on short landscape screens.
         const safeFov = 48 + clamp((532 - h) * 0.072, 0, 14);
-        cam.fov = clamp(53 / cam.aspect, safeFov, 78);
+        cam.fov = pane
+          ? clamp(49 / cam.aspect, Math.max(55, safeFov), 78)
+          : clamp(53 / cam.aspect, safeFov, 78);
         cam.updateProjectionMatrix();
       }
     }
@@ -168,6 +207,15 @@ export class CourtCamera {
         p.x * (narrow ? 0.19 : 0.17) + ballX * (narrow ? 0.21 : 0.053),
         narrow ? 0.25 : 0.47 + clamp(m.ball.y - 1.95, 0, 2.7) * 0.34,
         p.z - 4.04,
+      );
+    }
+    if (pane) {
+      const narrow = cam.aspect < 0.88;
+      pos.set(p.x * 0.51, narrow ? 5.55 : 4.21, p.z + (narrow ? 7.36 : 6.68));
+      focus.set(
+        p.x * 0.2 + (m.live ? m.ball.x * 0.106 : 0),
+        0.47 + clamp(m.ball.y - 2.25, 0, 3) * 0.32,
+        p.z - 4.52,
       );
     }
     if (m.doubles && !home) {

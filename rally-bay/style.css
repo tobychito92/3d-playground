@@ -2084,3 +2084,423 @@ button.decision:hover {
     display: none;
   }
 }
+
+/* Split-screen singles */
+.extras {
+  position: absolute;
+  top: calc(var(--top) + var(--size) + 14px);
+  right: var(--right);
+  display: flex;
+  gap: 9px;
+}
+#home #daily {
+  position: static;
+}
+#localLink {
+  background: linear-gradient(120deg, #06374ff5, #123454ee);
+  box-shadow: 0 5px 18px #061a3633;
+  border: 1px solid #fff7;
+  padding: 9px 14px;
+  gap: 11px;
+  text-align: left;
+  border-radius: 16px;
+}
+#localLink .icon {
+  color: #6df8f0;
+  width: 26px;
+  height: 26px;
+}
+#localLink small {
+  display: block;
+  color: #6df8f0;
+  margin-top: 2px;
+  font-size: 12px;
+}
+#localLink:hover {
+  border-color: #81fcf9;
+  background: #0b4363;
+}
+@media (orientation: portrait), (max-height: 520px), (max-width: 740px) {
+  .extras {
+    gap: 6px;
+    top: calc(var(--top) + var(--size) + 9px);
+  }
+  #localLink {
+    font-size: 13px;
+    padding: 5px 11px;
+    gap: 6px;
+    border-radius: 24px;
+  }
+  #localLink .icon {
+    width: 18px;
+    height: 18px;
+  }
+  #localLink small {
+    display: none;
+  }
+}
+@media (max-width: 620px) and (orientation: landscape), (max-width: 355px) {
+  #home #daily small {
+    display: none;
+  }
+}
+#play.local > :not(.playing-tools):not(#localHud) {
+  display: none !important;
+}
+.local-guide > div {
+  display: grid;
+  grid-template-columns: 1fr 1.23fr 1.23fr;
+  text-align: center;
+  align-items: center;
+  font-size: 13px;
+  padding: 4px 0;
+}
+.local-guide > div:first-child {
+  color: var(--lime);
+}
+.local-guide kbd {
+  display: block;
+  justify-self: center;
+  min-width: 42px;
+}
+#localHud {
+  position: absolute;
+  inset: 0;
+  --p1: #d9ff38;
+  --p2: #6cf0ff;
+  --edgeMix: clamp(8px, 1.8vmin, 22px);
+  --safeTop: max(var(--edgeMix), env(safe-area-inset-top));
+  --safeBottom: max(var(--edgeMix), env(safe-area-inset-bottom));
+  --card: #091d3cf0;
+  --buttonSize: clamp(42px, 7vmin, 62px);
+}
+#play.local .playing-tools {
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+}
+#play.local .square {
+  height: 40px;
+  width: 40px;
+}
+#play.local .playing-tools .sound {
+  display: none;
+}
+.seat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  --side: var(--p1);
+  --seatTop: var(--safeTop);
+  --seatBottom: var(--safeBottom);
+  --seatLeft: var(--edgeMix);
+}
+#seat0 {
+  --seatLeft: max(env(safe-area-inset-left), var(--edgeMix));
+}
+#seat1 {
+  left: 50%;
+  --side: var(--p2);
+  box-shadow: inset 3px 0 #06162f;
+}
+.courtMove {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.courtMove i {
+  position: absolute;
+  display: block;
+  width: 84px;
+  height: 84px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #fff8;
+  border-radius: 100%;
+  background: #0416317a;
+  pointer-events: none;
+}
+.courtMove i:after {
+  content: "";
+  position: absolute;
+  inset: 27px;
+  border-radius: 50%;
+  background: var(--side);
+  transform: var(--nudge);
+}
+#pairScore,
+.seat-tag,
+.seat-note,
+#pairAgain,
+.seat-shots {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  background: var(--card);
+  box-shadow:
+    0 3px 10px #04153538,
+    inset 0 0 0 1px #fff3;
+  border-radius: 14px;
+}
+#pairScore,
+.seat-tag,
+.seat-note {
+  pointer-events: none;
+}
+#pairScore {
+  top: var(--safeTop);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 13px;
+  gap: 13px;
+  white-space: nowrap;
+}
+#pairScore b {
+  color: var(--p1);
+  font-size: 14px;
+  min-width: 32px;
+}
+#pairScore b:last-child {
+  color: var(--p2);
+  text-align: right;
+}
+#pairScore strong {
+  font:
+    30px Racing,
+    Arial,
+    sans-serif;
+}
+#pairScore span {
+  color: var(--faint);
+  font-size: 13px;
+}
+.seat-tag {
+  top: var(--seatTop);
+  left: var(--seatLeft);
+  gap: 10px;
+  font-size: 14px;
+  padding: 7px 12px 9px 7px;
+  overflow: hidden;
+}
+#seat1 .seat-tag {
+  left: auto;
+  right: max(60px, calc(60px + env(safe-area-inset-right)));
+}
+.seat-tag b {
+  font-size: 15px;
+  background: var(--side);
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 3px 7px;
+}
+.seat-tag i {
+  position: absolute;
+  inset: auto 7px 1px 7px;
+  height: 3px;
+  background: #65f3ae;
+  transform-origin: left;
+  border-radius: 6px;
+}
+.on-ball .seat-tag span {
+  color: var(--side);
+}
+.seat-note {
+  bottom: calc(var(--buttonSize) + var(--seatBottom) + 17px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px 9px;
+  white-space: nowrap;
+  font-size: 14px;
+  overflow: hidden;
+}
+.seat-note:empty {
+  display: none;
+}
+.seat-note:after {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  content: "";
+  height: 4px;
+  width: var(--power);
+  background: var(--side);
+}
+#pairAgain {
+  top: calc(var(--safeTop) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 13px;
+  font-size: 13px;
+  color: #ecfcff;
+}
+.seat-shots {
+  bottom: var(--seatBottom);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - var(--edgeMix) * 2), 490px);
+  padding: 5px;
+  gap: 4px;
+}
+.seat-shots button {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  height: var(--buttonSize);
+  color: var(--tone, #fff);
+  font-size: clamp(12px, 1.95vmin, 17px);
+  border-radius: 10px;
+  gap: 3px;
+  white-space: nowrap;
+  background: #ffffff0d;
+  touch-action: none;
+}
+.seat-shots button:first-child,
+.seat-shots button.charging {
+  background: var(--tone);
+  color: var(--ink);
+}
+.seat-shots button.recommended {
+  box-shadow: inset 0 0 0 3px white;
+}
+.seat-shots .turnSpin {
+  background: #254568;
+  font-size: clamp(11px, 1.85vmin, 15px);
+  flex: 1.17;
+}
+.seat-shots kbd {
+  display: block;
+  padding: 1px 4px;
+  line-height: 1.1;
+  color: inherit;
+  font-size: 11px;
+  background: #6586ae33;
+}
+@media (orientation: portrait) {
+  .seat {
+    width: 100%;
+    height: 50%;
+  }
+  #seat0 {
+    --seatTop: calc(var(--safeTop) + 48px);
+    --seatBottom: var(--edgeMix);
+  }
+  #seat1 {
+    top: 50%;
+    left: 0;
+    box-shadow: inset 0 3px #06162f;
+    --seatTop: calc(var(--edgeMix) + 3px);
+  }
+  #seat1 .seat-tag {
+    left: var(--seatLeft);
+    right: auto;
+  }
+  #pairAgain {
+    top: calc(var(--safeTop) + 48px);
+    left: auto;
+    right: var(--edgeMix);
+    transform: none;
+  }
+}
+@media (max-width: 920px), (max-height: 540px) {
+  #play.local .square {
+    height: 34px;
+    width: 34px;
+  }
+  #pairScore {
+    padding: 4px 10px;
+    gap: 7px;
+    border-radius: 10px;
+  }
+  #pairScore b {
+    font-size: 12px;
+    min-width: 28px;
+  }
+  #pairScore strong {
+    font-size: 23px;
+  }
+  #pairScore span {
+    font-size: 11px;
+  }
+  .seat-tag {
+    font-size: 12px;
+    gap: 5px;
+    padding: 5px 8px 7px 5px;
+    border-radius: 10px;
+  }
+  .seat-tag b {
+    font-size: 12px;
+    padding: 2px 5px;
+    border-radius: 6px;
+  }
+  .seat-shots {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 11px;
+  }
+  .seat-shots button {
+    border-radius: 8px;
+  }
+  .seat-note {
+    font-size: 12px;
+    bottom: calc(var(--seatBottom) + var(--buttonSize) + 10px);
+  }
+  .seat-note {
+    padding: 4px 9px 7px;
+  }
+}
+@media (orientation: landscape) and (max-width: 920px) {
+  #seat1 .seat-tag {
+    right: calc(61px + env(safe-area-inset-right));
+  }
+  #pairAgain {
+    top: calc(var(--safeTop) + 40px);
+  }
+}
+@media (pointer: coarse), (max-width: 620px), (max-height: 490px) {
+  .seat-shots kbd {
+    display: none;
+  }
+  #localHud {
+    --buttonSize: 40px;
+  }
+}
+@media (orientation: landscape) and (max-width: 552px) {
+  #seat1 .seat-tag {
+    top: calc(var(--seatTop) + 37px);
+    right: var(--edgeMix);
+  }
+}
+/* Reserve the flight corridor above the far baseline on short phones. */
+@media (orientation: portrait) and (max-height: 900px) and (max-width: 550px) {
+  #seat0 {
+    --seatTop: var(--safeTop);
+  }
+  #pairScore {
+    left: auto;
+    right: max(61px, calc(env(safe-area-inset-right) + 61px));
+    transform: none;
+  }
+}
+@media (orientation: portrait) and (max-width: 355px) {
+  #pairScore {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  #pairScore b {
+    min-width: 21px;
+    font-size: 10px;
+  }
+  #pairScore strong {
+    font-size: 21px;
+  }
+  #seat0 .seat-tag {
+    font-size: 11px;
+    gap: 4px;
+  }
+}
+@media (orientation: landscape) and (max-width: 600px) {
+  .seat-tag {
+    font-size: 11px;
+    gap: 4px;
+  }
+}

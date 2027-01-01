@@ -41,6 +41,16 @@ export class Review {
     const left = this.wins[0],
       right = this.wins[1];
     const rates = (n, all) => (all ? n + " / " + all : "—");
+    if (m.local)
+      return (
+        '<div class="lesson-summary"><span>P1　／　P2</span><b>' +
+        m.score.join(" – ") +
+        '</b></div><div class="record">' +
+        row("P1 發球贏波", rates(left, this.serves[0])) +
+        row("P2 發球贏波", rates(this.serves[1] - right, this.serves[1])) +
+        row("最長來回", this.longest.n + " 拍") +
+        "</div>"
+      );
     const lost = this.log.filter((p) => !p.won);
     const counts = new Map();
     for (const p of lost) {
@@ -98,17 +108,18 @@ export class Review {
     );
   }
   panel(m, button, row) {
-    const side = m.doubles ? "我方" : "你";
+    const side = m.local ? "P1" : m.doubles ? "我方" : "你";
+    const opponent = m.local ? "P2" : "對方";
     const list = this.log
       .map((p, i) => {
         const tag = p.clip ? "button" : "div";
-        const label = p.sideout ? "換發球" : (p.won ? side : "對方") + " +1";
+        const label = p.sideout ? "換發球" : (p.won ? side : opponent) + " +1";
         const end =
           p.reason === "未接到" || p.reason === "對手未接到"
             ? "未接到"
             : p.reason;
-        const by = p.won ? "對方" : side;
-        const serve = p.server === 0 ? side : "對方";
+        const by = p.won ? opponent : side;
+        const serve = p.server === 0 ? side : opponent;
         const extra = p.clip ? ' data-cmd="clip-' + i + '"' : "";
         return (
           "<" +

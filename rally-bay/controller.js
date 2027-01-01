@@ -64,6 +64,8 @@ function navigate(root, dir, accept, step) {
 
 export function gameControllers({
   prefs,
+  local,
+  changed,
   screen,
   press,
   release,
@@ -257,6 +259,21 @@ export function gameControllers({
     const label = $("#padState");
     if (label && label.textContent !== padState())
       label.textContent = padState();
+    if (local() && screen() === "court") {
+      if (active !== null && bank.removed.includes(active)) {
+        leave();
+        active = null;
+      }
+      local().pads(states, layout, {
+        pause,
+        replay,
+        changed: () => {
+          bank.suspend();
+          changed();
+        },
+      });
+      return;
+    }
     if (active !== null && bank.removed.includes(active)) {
       const old = active;
       active = null;
@@ -271,21 +288,24 @@ export function gameControllers({
       const moved = pad.nav || pad.pressed || Math.abs(pad.aim) > 0.25;
       if (!moved && (active !== pad.index || !pad.released)) continue;
       // A second connected controller must not steal a charged hit.
-      if (active !== null && pad.index !== active && mode) continue;
+      if (!local() && active !== null && pad.index !== active && mode) continue;
       if (!mode || active !== pad.index) {
+        const switching = mode && local();
         active = pad.index;
         mode = true;
         updateHints();
         const state = screen();
-        if (state === "menu" || state === "home") {
+        if (!switching && (state === "menu" || state === "home")) {
           focus();
           if (pushed(pad, 9)) onMenu(pad, state);
           continue;
         }
       }
       const state = screen();
-      if (state === "menu" || state === "home") onMenu(pad, state);
-      else if (state === "replay") onReplay(pad);
+      if (state === "menu" || state === "home") {
+        onMenu(pad, state);
+        if (screen() !== state) return;
+      } else if (state === "replay") onReplay(pad);
       else onCourt(pad);
     }
   }

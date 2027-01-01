@@ -94,3 +94,54 @@ test("Replay fits both baselines above the transport, then restores the playing 
     assert.ok(camera.cam.projectionMatrix.equals(playing));
   }
 });
+test("Both split views track high lobs clear of the score and shot buttons", () => {
+  const controls = [{}, {}];
+  for (const [w, h] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [844, 390],
+    [900, 875],
+    [1366, 768],
+    [1024, 1366],
+  ]) {
+    globalThis.innerWidth = w;
+    globalThis.innerHeight = h;
+    const random = seed(417);
+    const m = new Match(seed(412));
+    m.start("local", 1, 0, true, { limit: 11 });
+    m.auto = true;
+    const view = new CourtCamera(m, { motion: true, quality: 1 });
+    let lobs = 0;
+    for (let i = 0; i < 1900 && !m.over; i++) {
+      if (m.phase === "ready")
+        (m.server ? m.other : m).input("drive", random(), random() * 2 - 1);
+      const receiver = m.receiving ? m : m.other;
+      if (m.live && receiver.legal && receiver.close && !receiver.pending) {
+        const r = random();
+        receiver.input(
+          r < 0.35 ? "lob" : r < 0.56 ? "spin" : r < 0.83 ? "drive" : "smash",
+          random(),
+          (random() < 0.5 ? -1 : 1) * random(),
+        );
+      }
+      for (let j = 0; j < 4; j++) m.step(1 / 160);
+      const panes = view.halves(0.025, controls);
+      if (!m.live) continue;
+      if (m.type === "lob") lobs++;
+      for (const pane of panes) {
+        const { rig } = pane;
+        rig.cam.updateMatrixWorld();
+        const b = rig.game.ball.clone().project(rig.cam);
+        const y = ((1 - b.y) * pane.h) / 2;
+        assert.ok(
+          Math.abs(b.x) < 0.99 &&
+            y > 57 &&
+            pane.h - y > (pane.h < 510 ? 63 : 85),
+          [w, h, i, b.x, y].join(","),
+        );
+      }
+    }
+    assert.ok(lobs > 90);
+  }
+});

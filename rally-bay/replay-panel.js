@@ -79,17 +79,22 @@ export function replayPanel($, put) {
   function show(m, rival) {
     const i = active.markIndex,
       mark = active.marks[i];
-    const name = m.partnerHit
-      ? m.receiving
-        ? "對方"
-        : "隊友"
-      : m.receiving
-        ? m.drill
-          ? "教練"
-          : m.mode === "friends"
-            ? rival
-            : rivals[m.level].name
-        : "你";
+    const name =
+      m.mode === "local"
+        ? m.receiving
+          ? "P2"
+          : "P1"
+        : m.partnerHit
+          ? m.receiving
+            ? "對方"
+            : "隊友"
+          : m.receiving
+            ? m.drill
+              ? "教練"
+              : m.mode === "friends"
+                ? rival
+                : rivals[m.level].name
+            : "你";
     const title =
       name +
       " · " +

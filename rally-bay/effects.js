@@ -62,12 +62,14 @@ function pickle(scene) {
   });
   marker.renderOrder = 5;
   const shadow = softShadow(scene, 0.36, 0.36, 0.79);
-  return (game, t, dt, charge) => {
+  return (game, t, dt, charge, far) => {
     const p = ball.position,
       b = game.ball;
     p.copy(b);
     if (game.phase === "ready")
-      p.y += 0.012 * Math.sin(t * 2.7) + (game.server ? 0 : 0.125 * charge);
+      p.y +=
+        0.012 * Math.sin(t * 2.7) +
+        (game.server && !game.local ? 0 : 0.125 * charge);
     if (game.strike) {
       const elapsed = game.clock - game.strike.clock;
       ball.rotation.x = elapsed * (game.receiving ? 1 : -1) * 13;
@@ -77,7 +79,7 @@ function pickle(scene) {
       ball.rotation.y += dt * (game.type === "spin" ? 34 : 6);
     }
     edge.visible = marker.visible = game.live;
-    const scale = game.live ? 1 + Math.max(0, -p.z) * 0.057 : 1;
+    const scale = game.live ? 1 + Math.max(0, far ? p.z : -p.z) * 0.057 : 1;
     ball.scale.setScalar(scale);
     shadow.position.set(p.x, 0.011, p.z);
     shadow.scale.setScalar(0.76 + p.y * 0.18);
@@ -127,9 +129,14 @@ function ribbon(scene) {
       samples[0].copy(m.ball);
       times[0] = m.clock;
     },
-    draw(m, cam) {
+    draw(m, cam, far) {
       o.visible = m.live && n >= 2;
       if (!o.visible) return;
+      const eye = cam.position.clone();
+      if (far) {
+        eye.x *= -1;
+        eye.z *= -1;
+      }
       const len = m.type === "smash" ? 0.157 : 0.122;
       for (let i = 0; i < n; i++) {
         const fade = Math.max(0, 1 - (m.clock - times[i]) / len);
@@ -140,7 +147,7 @@ function ribbon(scene) {
           samples[Math.min(n - 1, i + 1)],
         );
         view
-          .subVectors(cam.position, p)
+          .subVectors(eye, p)
           .cross(tangent)
           .normalize()
           .multiplyScalar(fade * (m.type === "smash" ? 0.085 : 0.053));
@@ -292,12 +299,13 @@ export function effects(scene) {
       bounce = t;
       splash.position.set(m.landing.x, 0.013, m.landing.z);
     },
-    update(m, t, dt, cam, charge, guide) {
-      ball(m, t, dt, charge);
-      path.draw(m, cam);
+    update(m, t, dt, cam, charge, guide, far = false) {
+      ball(m, t, dt, charge, far);
+      path.draw(m, cam, far);
       bullseye(m, t);
       sparks.draw(t);
-      land.visible = inside.visible = m.live && m.receiving && !m.bounced;
+      land.visible = inside.visible =
+        m.live && m.receiving !== far && !m.bounced;
       if (land.visible) {
         land.position.set(m.target.x, 0.014, m.target.z);
         inside.position.copy(land.position);
@@ -305,7 +313,8 @@ export function effects(scene) {
       }
       aim.visible = dot.visible = !!guide;
       if (guide) {
-        aim.position.set(guide.x, 0.029, guide.z);
+        const side = far ? -1 : 1;
+        aim.position.set(side * guide.x, 0.029, side * guide.z);
         dot.position.copy(aim.position);
         aim.material.color.set(guide.color);
         dot.material.color.set(guide.color);

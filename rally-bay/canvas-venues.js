@@ -219,7 +219,7 @@ export function landmarks(view, venue, sky, m) {
       ? "RALLY BAY"
       : m.drill
         ? "TRAINING   " + m.points
-        : m.score.join("      ·      ");
+        : (m.world ?? m).score.join("      ·      ");
     c.fillStyle = "#e8ff5a";
     c.font = "italic 900 1.45px Arial";
     c.textAlign = "center";

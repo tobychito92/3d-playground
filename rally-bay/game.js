@@ -1,3 +1,4 @@
+import { localPlay } from "./local-play.js";
 import { restoreBindings } from "./pads.mjs";
 import { gameControllers } from "./controller.js";
 import { hkDay, dayLabel, recordDaily, restoreDaily } from "./daily.mjs";
@@ -177,8 +178,22 @@ let home = true,
   flash = "",
   newBest = false,
   prev = 0;
+const local = localPlay({
+  game,
+  prefs,
+  button,
+  fx,
+  ready: () => game.local && !menu.open && !replay.active && !home,
+});
 const controllers = gameControllers({
   prefs,
+  local: () => (game.local ? local : null),
+  changed() {
+    if (!menu.open && !game.over) {
+      modal("pause");
+      put("#title", "手掣配對更新 · 已暫停");
+    }
+  },
   save,
   press,
   release,
@@ -240,7 +255,8 @@ function controls() {
   selected("#difficulty button", prefs.level);
   selected("#lighting button", prefs.sky);
   $("#assist").setAttribute("aria-pressed", prefs.auto);
-  game.auto = prefs.auto;
+  game.auto = game.local ? local.settings.auto : prefs.auto;
+  game.other?.sync();
   document.documentElement.style.setProperty(
     "--kit",
     hex(kits[prefs.kit].trim),
@@ -272,6 +288,7 @@ function lobby() {
   reset();
   game.venue = null;
   game.start("quick", prefs.level);
+  local.enter();
   document.body.dataset.screen = "home";
   $("#home").hidden = false;
   $("#play").hidden = true;
@@ -339,15 +356,22 @@ function begin(mode, rallyScoring = false) {
   if (mode !== "friends") {
     game.start(
       mode,
-      mode === "academy" ? 0 : mode === "career" ? stage[2] : prefs.level,
+      mode === "local"
+        ? 1
+        : mode === "academy"
+          ? 0
+          : mode === "career"
+            ? stage[2]
+            : prefs.level,
       mode === "daily"
         ? hkDay()
         : mode === "academy"
           ? lessonIndex
           : prefs.stage,
       rallyScoring,
+      mode === "local" ? local.settings : undefined,
     );
-    if (!game.daily) {
+    if (!game.daily && !game.local) {
       game.venue = mode === "career" ? stage[1] : null;
       game.focusSkill = prefs.career.xp >= 300;
       game.gear = prefs.career.bat;
@@ -359,11 +383,13 @@ function begin(mode, rallyScoring = false) {
     if (
       prefs.profile >= 0 &&
       !game.drill &&
+      !game.local &&
       mode !== "cup" &&
       mode !== "career"
     )
       game.profile = prefs.profile;
   }
+  local.enter();
   document.body.dataset.screen = "play";
   $("#play").hidden = false;
   $("#home").hidden = true;
@@ -383,9 +409,11 @@ function begin(mode, rallyScoring = false) {
   );
   put("#movement span", prefs.auto ? "輔助跑位" : "手動走位");
   controls();
-  hud();
+  if (game.local) local.show(false, controllers);
+  else hud();
 }
 function reset() {
+  local.reset();
   keys.clear();
   held = null;
   padPointer = null;
@@ -420,7 +448,7 @@ function toggle(cmd, label, on) {
   );
 }
 function assistLabel() {
-  return prefs.auto
+  return (game.local ? local.settings.auto : prefs.auto)
     ? "輔助跑位開啟，放開方向鍵自動追波。"
     : "手動走位，企喺黃圈後面半步接波。";
 }
@@ -428,6 +456,7 @@ function recordKey() {
   return game.mode + "-" + game.level;
 }
 function result() {
+  if (game.local) return local.result(row);
   if (game.daily) return dailyResult(game, prefs.daily, newBest, button);
   if (game.session) return learned(game, prefs.school, button);
   const m = game,
@@ -543,6 +572,10 @@ function modal(viewName) {
           "</p>" +
           button("friends", "再試一次", true) +
           button("close", "返回");
+        break;
+      case "localSetup":
+        title = "同機雙人 · 分屏對戰";
+        html = local.setup();
         break;
       case "daily":
         showDaily();
@@ -719,9 +752,15 @@ function modal(viewName) {
       case "settings":
         title = "設定";
         html =
-          toggle("assist", "輔助跑位", prefs.auto) +
+          toggle(
+            "assist",
+            "輔助跑位",
+            m.local ? local.settings.auto : prefs.auto,
+          ) +
           toggle("sound", "音效", prefs.sound) +
-          toggle("leftHand", "左手擊球 · 對調觸控", prefs.leftHand) +
+          (m.local
+            ? ""
+            : toggle("leftHand", "左手擊球 · 對調觸控", prefs.leftHand)) +
           toggle("motion", "鏡頭飄移及震動", prefs.motion) +
           button("controller", "手掣設定") +
           '<p>畫質</p><div class="switch">' +
@@ -781,6 +820,13 @@ function modal(viewName) {
         break;
       case "help":
         title = "點樣打？";
+        if (m.local) {
+          html =
+            local.help +
+            button("controller", "手掣設定") +
+            button("pause", "知道了", true);
+          break;
+        }
         html =
           (home ? button("academy", "去球技學堂試打", true) : "") +
           button("controller", "手掣操作同設定") +
@@ -846,11 +892,12 @@ menu.oncancel = (e) => {
 };
 $("#close").onclick = dismiss;
 function event(what, m) {
+  if (m.local) local.event(what, m);
   if (m.online) online.duel?.event(what, m);
   view.event(what, m);
   fx.play(what, m);
   if (what === "hit") {
-    if (!m.receiving && !m.partnerHit)
+    if (!m.local && !m.receiving && !m.partnerHit)
       controllers.vibrate(m.type === "smash" ? 0.93 : m.perfect ? 0.74 : 0.33);
     if (m.shots === 1) rolling.clear();
     rolling.add(m, true);
@@ -860,6 +907,7 @@ function event(what, m) {
     rolling.add(m, true);
     review.point(m, rolling);
     held = null;
+    if (m.local) return;
     const left = $("#flash");
     left.hidden = false;
     left.classList.toggle("lost", !m.lastWon);
@@ -917,7 +965,7 @@ function event(what, m) {
       }
     }
     if (m.online) online.played();
-    else if (!m.drill) {
+    else if (!m.drill && !m.local) {
       prefs.history.unshift([...m.score, m.level, m.stats.longest]);
       prefs.history.length = Math.min(30, prefs.history.length);
     }
@@ -936,7 +984,14 @@ function event(what, m) {
 document.addEventListener("pointerdown", () => fx.unlock(), { passive: true });
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("button");
-  if (!btn || btn.disabled || btn.dataset.shot) return;
+  if (
+    !btn ||
+    btn.disabled ||
+    btn.dataset.shot ||
+    btn.dataset.localshot ||
+    btn.classList.contains("turnSpin")
+  )
+    return;
   const d = btn.dataset,
     cmd = d.cmd || d.open;
   if (controllers.click(cmd)) {
@@ -947,7 +1002,23 @@ document.addEventListener("click", (e) => {
     fx.play("tap");
     return;
   }
-  if (btn.classList.contains("sound") || cmd === "sound") {
+  if (cmd === "localSetup") {
+    if (!home) lobby();
+    modal(cmd);
+  } else if (cmd === "localStart" || cmd === "localRematch") {
+    if (cmd === "localRematch") local.settings.first = 1 - local.settings.first;
+    begin("local", true);
+  } else if (/^local(Limit|First|Run)\d+$/.test(cmd)) {
+    const n = Number(cmd.match(/\d+$/)[0]);
+    if (cmd.startsWith("localLimit")) local.settings.limit = n;
+    if (cmd.startsWith("localFirst")) local.settings.first = n;
+    if (cmd.startsWith("localRun")) local.settings.auto = !!n;
+    for (const opt of btn.parentNode.children)
+      opt.setAttribute("aria-pressed", opt === btn);
+  } else if (cmd === "assist" && game.local) {
+    local.settings.auto = !local.settings.auto;
+    btn.setAttribute("aria-pressed", local.settings.auto);
+  } else if (btn.classList.contains("sound") || cmd === "sound") {
     prefs.sound = !prefs.sound;
     fx.set(prefs.sound);
     fx.unlock();
@@ -1129,6 +1200,10 @@ window.onkeydown = (e) => {
     modal("pause");
     return;
   }
+  if (game.local) {
+    local.keyboard(e, true);
+    return;
+  }
   if (home && e.code !== "Space") return;
   if (home && e.target.closest("button")) return;
   if (e.code === "KeyV" && !e.repeat) $("#spinMode").click();
@@ -1139,6 +1214,10 @@ window.onkeydown = (e) => {
   }
 };
 window.onkeyup = (e) => {
+  if (game.local && !menu.open && !replay.active) {
+    local.keyboard(e, false);
+    return;
+  }
   keys.delete(e.code);
   release(e.code);
 };
@@ -1463,14 +1542,30 @@ function frameLoop(now) {
         (controllers.pad?.z || 0) +
         pressed("KeyS", "ArrowDown") -
         pressed("KeyW", "ArrowUp");
+    const pair = game.local ? local.input() : null;
     const span = menu.open ? 0 : real * (game.live ? game.tempo : 1);
     for (let rem = span; rem > 0; rem -= 1 / 160) {
       if (game.online) online.duel?.advance(Math.min(rem, 1 / 160), dx, dz);
+      else if (pair)
+        game.step(
+          Math.min(rem, 1 / 160),
+          pair[0].dx,
+          pair[0].dz,
+          pair[1].dx,
+          pair[1].dz,
+        );
       else game.step(Math.min(rem, 1 / 160), dx, dz);
       if (game.live) {
         view.fx.sample(game);
         rolling.add(game);
       }
+    }
+    if (pair) {
+      game.other.sync();
+      local.show(rolling.n > 1, controllers);
+      view.drawLocal(real, pair);
+      requestAnimationFrame(frameLoop);
+      return;
     }
     hud();
   }

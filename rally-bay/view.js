@@ -20,7 +20,9 @@ export class View extends CourtCamera {
     document.body.append(r.domElement);
     this.env = bay(scene);
     this.playerCache = [new Map(), new Map()];
-    this.fx = effects(scene);
+    this.action = new T.Group();
+    scene.add(this.action);
+    this.fx = effects(this.action);
     this.staticTheme = -1;
     r.domElement.addEventListener("webglcontextrestored", () => {
       this.staticTheme = -1;
@@ -28,14 +30,14 @@ export class View extends CourtCamera {
     });
     this.resize();
   }
-  render(theme) {
+  render(theme, cam = this.cam, staticOnly = this.lite) {
     // Directional light and the deck never move during a game. A single
     // clean shadow map survives camera moves, a kit change and replay.
     const shadows = this.r.shadowMap;
-    shadows.autoUpdate = !this.lite;
+    shadows.autoUpdate = !staticOnly;
     if (shadows.autoUpdate) this.staticTheme = -1;
     if (shadows.autoUpdate || this.staticTheme === theme) {
-      this.r.render(this.scene, this.cam);
+      this.r.render(this.scene, cam);
       return;
     }
     const dynamic = [];
@@ -47,7 +49,7 @@ export class View extends CourtCamera {
     });
     shadows.needsUpdate = true;
     try {
-      this.r.render(this.scene, this.cam);
+      this.r.render(this.scene, cam);
       this.staticTheme = theme;
     } finally {
       for (const o of dynamic) o.castShadow = true;
@@ -74,10 +76,12 @@ export class View extends CourtCamera {
     const cache = this.playerCache[+cpu];
     const look = id,
       bat =
-        cpu || this.game.online || this.game.daily ? 0 : this.prefs.career.bat;
+        cpu || this.game.online || this.game.daily || this.game.local
+          ? 0
+          : this.prefs.career.bat;
     id += bat * 5;
     if (!cache.has(id))
-      cache.set(id, athlete(this.scene, cpu, look, gear[bat][3]));
+      cache.set(id, athlete(this.action, cpu, look, gear[bat][3]));
     for (const [i, fn] of cache) fn.root.visible = i === id;
     return cache.get(id);
   }
@@ -88,9 +92,9 @@ export class View extends CourtCamera {
         look = m.level === 0 ? 2 : 0;
       for (const [k, f] of this.teamCache) f.root.visible = false;
       if (!this.teamCache.has(id))
-        this.teamCache.set(id, athlete(this.scene, false, id, 0, true));
+        this.teamCache.set(id, athlete(this.action, false, id, 0, true));
       if (!this.teamCache.has(look + 5))
-        this.teamCache.set(look + 5, athlete(this.scene, true, look, 0, true));
+        this.teamCache.set(look + 5, athlete(this.action, true, look, 0, true));
       this.extras = [this.teamCache.get(id), this.teamCache.get(look + 5)];
     }
     this.extras?.forEach((fn, i) => {
@@ -151,6 +155,49 @@ export class View extends CourtCamera {
     this.team(m, dt);
     this.fx.update(m, this.clock, dt, cam, 0, null);
     this.render(theme + 3 * (this.game.venue ?? prefs.venue));
+  }
+  drawLocal(dt, inputs) {
+    const { game: m, r, prefs, action } = this;
+    const theme = prefs.sky,
+      venue = prefs.venue;
+    this.clock += dt;
+    const panes = this.halves(dt, inputs);
+    const lite = prefs.quality !== 2;
+    this.env.spectators(this.clock, m);
+    this.team(m, dt);
+    for (let i = 0; i < 2; i++) {
+      const state = panes[i].rig.game;
+      this.outfit(i ? m.level : prefs.kit, !!i)(
+        i ? m.cpu : m.you,
+        this.clock,
+        dt,
+        m.ball,
+        inputs[i].charge,
+        state.phase === "ready" && !state.server,
+        state.live && state.receiving,
+        inputs[i].held,
+      );
+    }
+    // Only the play layer changes orientation for the opposite end. Share
+    // the venue, player meshes, shadow atlas, ball and all transient effects.
+    r.setScissorTest(true);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const { x, y, w, h, rig, guide } = panes[i];
+        const bottom = innerHeight - y - h;
+        r.setViewport(x, bottom, w, h);
+        r.setScissor(x, bottom, w, h);
+        action.rotation.y = i * Math.PI;
+        this.env.update(this.clock, theme, rig.cam, venue, lite, m);
+        const charge = inputs[m.server].charge;
+        this.fx.update(m, this.clock, i ? 0 : dt, rig.cam, charge, guide, !!i);
+        this.render(theme + 3 * venue, rig.cam, lite);
+      }
+    } finally {
+      action.rotation.y = 0;
+      r.setScissorTest(false);
+      r.setViewport(0, 0, innerWidth, innerHeight);
+    }
   }
   draw(dt, home, kit, held, charge, aim) {
     const { game: m, prefs, cam } = this;

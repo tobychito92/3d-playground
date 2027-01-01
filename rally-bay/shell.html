@@ -120,7 +120,7 @@
           <svg aria-hidden="true"><use href="#mark" /></svg
           ><span>RALLY <i>BAY</i></span>
         </h1>
-        <div class="wordline">P I C K L E B A L L　5.9</div>
+        <div class="wordline">P I C K L E B A L L　6.0</div>
         <div
           id="difficulty"
           class="switch"
@@ -139,11 +139,20 @@
           ></span>
         </button>
       </div>
-      <button id="daily" data-open="daily">
-        <svg class="icon"><use href="#calendar" /></svg>
-        <span>每日挑戰<small></small></span>
-        <svg class="icon"><use href="#chev" /></svg>
-      </button>
+      <div class="extras">
+        <button id="localLink" data-open="localSetup">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <rect x="2" y="4" width="20" height="16" rx="3" />
+            <path d="M12 4v16M5 12h4m-2-2v4m8-2h.25m3-1h.25" />
+          </svg>
+          <span>同機雙人<small>分屏對戰</small></span>
+        </button>
+        <button id="daily" data-open="daily">
+          <svg class="icon"><use href="#calendar" /></svg>
+          <span>每日挑戰<small></small></span>
+          <svg class="icon"><use href="#chev" /></svg>
+        </button>
+      </div>
       <div id="utility">
         <div
           id="lighting"
@@ -172,6 +181,7 @@
       </button>
     </div>
     <section id="play" hidden>
+      <div id="localHud" hidden></div>
       <div class="game-name">
         <svg><use href="#mark" /></svg><span id="matchName"></span
         ><small id="latency" hidden></small>

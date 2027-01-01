@@ -137,6 +137,35 @@ export class CanvasCourt extends CourtCamera {
     this.camera(dt, home, kit);
     this.paint(this.game, this.guide(held, charge, aim), charge);
   }
+  drawLocal(dt, inputs) {
+    this.clock += dt;
+    const { cam, w, h, c } = this;
+    const panes = this.halves(dt, inputs);
+    for (let i = 0; i < 2; i++) {
+      const pane = panes[i];
+      c.save();
+      try {
+        this.w = pane.w;
+        this.h = pane.h;
+        this.cam = pane.rig.cam;
+        c.translate(pane.x, pane.y);
+        c.beginPath();
+        c.rect(0, 0, pane.w, pane.h);
+        c.clip();
+        this.paint(
+          pane.rig.game,
+          pane.guide,
+          inputs[i].charge,
+          inputs[1 - i].charge,
+        );
+      } finally {
+        c.restore();
+        this.w = w;
+        this.h = h;
+        this.cam = cam;
+      }
+    }
+  }
   drawReplay(m, dt) {
     this.clock += dt;
     this.replayCamera(m);
@@ -416,6 +445,10 @@ export class CanvasCourt extends CourtCamera {
     }
     if (this.impact && m.live) {
       let { x, z, t } = this.impact;
+      if (m.world) {
+        x *= -1;
+        z *= -1;
+      }
       let u = (this.clock - t) * 3.8;
       if (u >= 0 && u < 1) {
         this.c.globalAlpha = 1 - u;
@@ -428,16 +461,22 @@ export class CanvasCourt extends CourtCamera {
     const { c, prefs } = this;
     const back = p.side > 0,
       mate = p === m.mate || p === m.wing;
-    const kit = back
+    const homeKit = m.world ? !back : back;
+    const kit = homeKit
       ? kits[mate ? (prefs.kit === 2 ? 0 : 2) : prefs.kit]
       : rivals[mate ? (m.level === 0 ? 2 : 0) : m.level];
     const shirt = hex(kit.color),
       trim = hex(kit.trim || 0xffe1a5),
       accent = hex(kit.accent || 0xafffff);
-    const skin = back ? "#ef9964" : "#d57d51",
-      hair = back ? "#4e2545" : "#42223b";
+    const skin = homeKit ? "#ef9964" : "#d57d51",
+      hair = homeKit ? "#4e2545" : "#42223b";
     const rim =
-      back && !mate && !this.game.online && !this.game.daily && prefs.career.bat
+      homeKit &&
+      !mate &&
+      !this.game.online &&
+      !this.game.daily &&
+      !this.game.local &&
+      prefs.career.bat
         ? hex(gear[prefs.career.bat][3])
         : accent;
     const [x, y, s, d] = this.point(p.pos.x, 0, p.pos.z);
@@ -508,7 +547,7 @@ export class CanvasCourt extends CourtCamera {
     if (overhead) {
       oval(c, shirt, 0, 0, 0.37, 0.21);
       oval(c, hair, 0, 0, 0.26);
-      oval(c, back ? cream : shirt, 0, -0.05 * batting, 0.254);
+      oval(c, homeKit ? cream : shirt, 0, -0.05 * batting, 0.254);
       oval(c, trim, 0, -0.26 * batting, 0.22, 0.076);
       const hx = MathUtils.lerp(0.41 * batting, wristX, strike),
         hy = MathUtils.lerp(-0.24 * batting, wristY, strike);
@@ -612,7 +651,7 @@ export class CanvasCourt extends CourtCamera {
       c.save();
       c.scale(0.01, 0.01);
       c.font = "italic 900 21px Arial";
-      c.fillText(mate ? "12" : "07", 0, -90);
+      c.fillText(mate ? "12" : homeKit ? "07" : "01", 0, -90);
       c.restore();
     } else line(c, accent, 0.036, [-0.19, -1.17], [0.19, -1.03]);
     oval(c, hair, 0, -1.505, 0.242, 0.246);
@@ -629,9 +668,9 @@ export class CanvasCourt extends CourtCamera {
       }
       line(c, hair, 0.012, [-0.049, -1.392], [0.049, -1.392]);
     }
-    oval(c, back ? cream : shirt, 0, -1.641, 0.264, 0.18);
-    oval(c, back ? shirt : cream, 0, -1.566, 0.274, 0.048);
-    oval(c, back ? cream : shirt, 0, -1.593, 0.262, 0.037);
+    oval(c, homeKit ? cream : shirt, 0, -1.641, 0.264, 0.18);
+    oval(c, homeKit ? shirt : cream, 0, -1.566, 0.274, 0.048);
+    oval(c, homeKit ? cream : shirt, 0, -1.593, 0.262, 0.037);
     oval(c, accent, 0, -1.816, 0.03, 0.018);
     if (back) oval(c, hair, 0, -1.572, 0.087, 0.045);
     const resting = batting * (1.03 - 0.55 * charge - 0.37 * follow);
@@ -650,7 +689,8 @@ export class CanvasCourt extends CourtCamera {
         const a = this.trail[j],
           age = m.clock - a.t;
         if (age < 0 || age > 0.14) continue;
-        const next = this.point(a.p.x, a.p.y, a.p.z);
+        const side = m.world ? -1 : 1;
+        const next = this.point(a.p.x * side, a.p.y, a.p.z * side);
         c.globalAlpha = 0.76 * (1 - age / 0.14);
         line(c, hex(colors[m.type]), r * (1 - age / 0.14), last, next);
         last = next;
@@ -673,7 +713,7 @@ export class CanvasCourt extends CourtCamera {
       oval(c, "#728a09", x, y, r * 0.148);
     }
   }
-  paint(m, guide, charge) {
+  paint(m, guide, charge, otherCharge = 0) {
     const { cam, prefs } = this;
     const sky = m.mode === "cup" ? m.stage : (this.game.roomSky ?? prefs.sky);
     const venue = this.game.venue ?? prefs.venue;
@@ -681,7 +721,7 @@ export class CanvasCourt extends CourtCamera {
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     this.focal = (this.h * cam.projectionMatrix.elements[5]) / 2;
     this.background(sky);
-    landmarks(this, venue, sky, this.layout === "play" ? m : null);
+    landmarks(this, venue, sky, this.layout === "play" || m.local ? m : null);
     this.floor(venue, sky);
     this.markings(m, guide);
     const actors = m.doubles ? [m.cpu, m.you, m.wing, m.mate] : [m.cpu, m.you];
@@ -690,7 +730,7 @@ export class CanvasCourt extends CourtCamera {
       this.ring(p.pos.x, p.pos.z, 0.435, "#05173965");
       objects.push({
         z: p.pos.z,
-        draw: () => this.athlete(m, p, p === m.you ? charge : 0),
+        draw: () => this.athlete(m, p, p === m.you ? charge : otherCharge),
       });
     }
     this.ring(m.ball.x, m.ball.z, 0.123, "#0817348a");
