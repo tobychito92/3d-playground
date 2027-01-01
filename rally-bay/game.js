@@ -1,3 +1,5 @@
+import { restoreBindings } from "./pads.mjs";
+import { gameControllers } from "./controller.js";
 import { hkDay, dayLabel, recordDaily, restoreDaily } from "./daily.mjs";
 import { dailyInfo, dailyResult, copyScore } from "./daily-panel.js";
 import { lessons, progress, spinType } from "./training.mjs";
@@ -49,6 +51,8 @@ const prefs = {
   leftHand: false,
   motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   sound: true,
+  bindings: restoreBindings(),
+  rumble: false,
   champion: false,
   bests: {},
 };
@@ -56,6 +60,8 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
     prefs.alias = nickname(saved.alias);
+    prefs.bindings = restoreBindings(saved.bindings);
+    prefs.rumble = saved.rumble === true;
     prefs.school = progress(saved.school);
     prefs.daily = restoreDaily(saved.daily);
     if (Array.isArray(saved.friends))
@@ -171,16 +177,50 @@ let home = true,
   flash = "",
   newBest = false,
   prev = 0;
+const controllers = gameControllers({
+  prefs,
+  save,
+  press,
+  release,
+  dismiss,
+  screen: () =>
+    menu.open ? "menu" : home ? "home" : replay.active ? "replay" : "court",
+  pause: () => {
+    if (!game.over) modal("pause");
+  },
+  replay: () => {
+    if (!game.online && game.phase === "ready" && rolling.n > 1) playReplay();
+  },
+  disconnected(index, inUse) {
+    if (inUse || String(held?.id).startsWith("pad/" + index + "/")) {
+      if (!home && !menu.open && !game.over && !replay.active) {
+        modal("pause");
+        put("#title", "手掣斷線 · 已暫停");
+      } else if (replay.active) {
+        replay.playing = false;
+        needsDraw = true;
+      } else reset();
+    }
+  },
+});
 const pressed = (a, b) => +(keys.has(a) || keys.has(b));
 const horizontal = () =>
   Math.max(
     -1,
     Math.min(
       1,
-      joy[0] + pressed("KeyD", "ArrowRight") - pressed("KeyA", "ArrowLeft"),
+      joy[0] +
+        (controllers.pad?.x || 0) +
+        pressed("KeyD", "ArrowRight") -
+        pressed("KeyA", "ArrowLeft"),
     ),
   );
-const aim = () => (keys.has("KeyQ") ? -1 : keys.has("KeyE") ? 1 : horizontal());
+const aim = () =>
+  keys.has("KeyQ")
+    ? -1
+    : keys.has("KeyE")
+      ? 1
+      : controllers.pad?.aim || horizontal();
 const power = () =>
   held ? Math.min(1, (performance.now() - held.since) / 800) : 0;
 function selected(s, val) {
@@ -672,6 +712,10 @@ function modal(viewName) {
             .join("") +
           button("settings", "返回");
         break;
+      case "controller":
+        title = "手掣設定";
+        html = controllers.panel(button, toggle);
+        break;
       case "settings":
         title = "設定";
         html =
@@ -679,6 +723,7 @@ function modal(viewName) {
           toggle("sound", "音效", prefs.sound) +
           toggle("leftHand", "左手擊球 · 對調觸控", prefs.leftHand) +
           toggle("motion", "鏡頭飄移及震動", prefs.motion) +
+          button("controller", "手掣設定") +
           '<p>畫質</p><div class="switch">' +
           ["慳電", "自動", "高清"]
             .map(
@@ -738,6 +783,7 @@ function modal(viewName) {
         title = "點樣打？";
         html =
           (home ? button("academy", "去球技學堂試打", true) : "") +
+          button("controller", "手掣操作同設定") +
           "<strong>走位同擊球</strong><p>用 WASD、方向鍵或搖桿走位。" +
           assistLabel() +
           "V 切換側旋、上旋、下旋，近網吊球會變小球。綠條係體力。輕按即打，長按儲力，放手擊球。出拍時向左或右瞄準，鍵盤亦可用 Q / E。細圈係預計落點。</p>" +
@@ -764,9 +810,14 @@ function modal(viewName) {
   $("#close").hidden = viewName === "result";
   if (!menu.open) menu.showModal();
   menu.scrollTop = 0;
+  controllers.focus();
   online.sync();
 }
 function dismiss() {
+  if (menu.dataset.view === "controller") {
+    modal("settings");
+    return;
+  }
   if (menu.dataset.view === "review") {
     modal(game.phase === "done" ? "result" : "pause");
     return;
@@ -799,6 +850,8 @@ function event(what, m) {
   view.event(what, m);
   fx.play(what, m);
   if (what === "hit") {
+    if (!m.receiving && !m.partnerHit)
+      controllers.vibrate(m.type === "smash" ? 0.93 : m.perfect ? 0.74 : 0.33);
     if (m.shots === 1) rolling.clear();
     rolling.add(m, true);
   }
@@ -886,6 +939,10 @@ document.addEventListener("click", (e) => {
   if (!btn || btn.disabled || btn.dataset.shot) return;
   const d = btn.dataset,
     cmd = d.cmd || d.open;
+  if (controllers.click(cmd)) {
+    fx.play("tap");
+    return;
+  }
   if (online.click(cmd)) {
     fx.play("tap");
     return;
@@ -1293,6 +1350,11 @@ function hud() {
   if (m.session && !waiting) [msg, state] = guidance(m, spins[rotation]);
   $("#spinMode").classList.toggle("suggest", state === "rotate");
   $("#flash").classList.toggle("teaching", !!m.session);
+  if (controllers.pad && !m.session && !m.helping) {
+    if (ready && !(m.online && m.server))
+      msg = controllers.key("drive") + " · " + msg;
+    if (state === "smash") msg = controllers.key("smash") + " · " + msg;
+  }
   if (held) {
     const percent = Math.floor(power() * 100);
     msg =
@@ -1361,6 +1423,7 @@ $("#seek").oninput = (e) => {
   view.resetReplay();
 };
 function frameLoop(now) {
+  controllers.poll(now);
   if (home && displayDay !== hkDay()) {
     if (menu.open && menu.dataset.view === "daily") modal("daily");
     else showDaily();
@@ -1395,7 +1458,11 @@ function frameLoop(now) {
     if (game.live) view.adjust(real);
     const aiming = game.auto && (held || game.pending) && game.receiving;
     const dx = aiming ? 0 : horizontal(),
-      dz = joy[1] + pressed("KeyS", "ArrowDown") - pressed("KeyW", "ArrowUp");
+      dz =
+        joy[1] +
+        (controllers.pad?.z || 0) +
+        pressed("KeyS", "ArrowDown") -
+        pressed("KeyW", "ArrowUp");
     const span = menu.open ? 0 : real * (game.live ? game.tempo : 1);
     for (let rem = span; rem > 0; rem -= 1 / 160) {
       if (game.online) online.duel?.advance(Math.min(rem, 1 / 160), dx, dz);

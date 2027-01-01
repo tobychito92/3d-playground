@@ -2005,3 +2005,82 @@ button.decision:hover {
     padding: 8px;
   }
 }
+
+/* Standard controller, always reversible by keyboard or touch. */
+.using-pad button:focus,
+.using-pad input:focus {
+  outline: 3px solid #8fffff;
+  outline-offset: 3px;
+}
+#padState {
+  color: #91f4fc;
+}
+#padPrompt {
+  display: block;
+  margin: 0 0 10px;
+}
+#padBindings {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+#padBindings button {
+  flex-direction: column;
+  background: #ffffff12;
+  border: 1px solid var(--line);
+  height: 76px;
+  gap: 7px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+#padBindings button[aria-pressed="true"] {
+  background: #024774;
+  border-color: #7bfffb;
+}
+#padBindings kbd {
+  padding: 6px;
+  color: var(--lime);
+}
+.using-pad #movement kbd {
+  font-family: inherit;
+  font-size: 13px;
+}
+.using-pad footer kbd {
+  border-radius: 19px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .using-pad footer button kbd {
+    display: block;
+    border: 0;
+    min-width: 0;
+    padding: 3px;
+    font-size: 12px;
+  }
+  .using-pad footer button {
+    gap: 3px;
+  }
+  .using-pad footer button[data-shot="drive"] {
+    flex-direction: column;
+  }
+  .using-pad footer button:not([data-shot="drive"]) kbd {
+    font-size: 10px;
+    padding: 2px;
+  }
+}
+#controllerHint {
+  position: absolute;
+  bottom: var(--bottom);
+  right: calc(var(--right) + var(--size) + 14px);
+  font-size: 13px;
+  line-height: 1.35;
+  padding: 8px 12px;
+  background: var(--panel);
+  color: #dbf2ff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+@media (max-width: 845px), (max-height: 510px) {
+  #controllerHint {
+    display: none;
+  }
+}
